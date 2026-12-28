@@ -3,7 +3,7 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from golazo import __version__, backtest, rundir, sheet
+from golazo import __version__, backtest, formats, rundir, sheet
 from golazo.errors import GolazoError
 
 
@@ -29,6 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--goal-weight", metavar="W", type=float)
     command.set_defaults(func=_backtest)
 
+    check = commands.add_parser("check", help="check the worker files in a run folder")
+    check.add_argument("run_dir", metavar="RUN_DIR", type=Path)
+    check.set_defaults(func=_check)
+
     return parser
 
 
@@ -45,6 +49,15 @@ def _sheet(args: argparse.Namespace) -> int:
 
 def _backtest(args: argparse.Namespace) -> int:
     print(backtest.season_report(args.league, args.season, args.half_life, args.goal_weight), end="")
+    return 0
+
+
+def _check(args: argparse.Namespace) -> int:
+    problems = formats.check_run(args.run_dir)
+    if problems:
+        print(*problems, sep="\n", file=sys.stderr)
+        return 1
+    print("OK")
     return 0
 
 
