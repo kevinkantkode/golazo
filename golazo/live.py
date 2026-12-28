@@ -28,6 +28,8 @@ FIRST_HALF_ADDED_TIME = "minute 45: first-half added time is not modelled, so th
 # A side has eleven, and one with nobody left cannot play. remainder can price any number up to this one.
 MOST_REDS = 10
 LATE_COMMENTARY = "counted from the commentary, which can arrive late, so these counts can run below Totals"
+# The heading in live.md over the lines that match-so-far.md quotes.
+SUBSTITUTIONS = "Substitutions"
 
 
 @dataclass(frozen=True)
@@ -226,6 +228,28 @@ def _state(found: Mapping[str, Any], team_ids: tuple[str, str]) -> dict[str, Any
     }
 
 
+def substitution_lines(run_dir: Path) -> list[str]:
+    """The lines under Substitutions in live.md, as build_live printed them.
+
+    Only they have the positions, which come from the feed's line-up and are in no other file.
+    """
+    try:
+        text = (run_dir / "live.md").read_text("utf-8")
+    except FileNotFoundError as exc:
+        # A worker's file is being held to it, so the folder is past writing it again.
+        raise GolazoError(f"{run_dir}: live.md is missing; {rundir.NEW_RUN}") from exc
+    except (OSError, ValueError) as exc:
+        raise GolazoError(f"{run_dir}: live.md cannot be read: {exc}; {rundir.NEW_RUN}") from exc
+    _, heading, rest = f"\n{text}".partition(f"\n## {SUBSTITUTIONS}\n")
+    if not heading:
+        raise GolazoError(
+            f"{run_dir}: live.md is not as golazo live writes it (no {SUBSTITUTIONS} section);"
+            f" {rundir.NEW_RUN}"
+        )
+    section = rest.partition("\n## ")[0]
+    return [line for line in section.splitlines() if line and line != "none"]
+
+
 def final_scores(
     baseline: Mapping[str, Any], score: tuple[int, int], now: Mapping[str, Any]
 ) -> dict[tuple[int, int], float]:
@@ -274,7 +298,7 @@ def build_live(run_dir: Path) -> None:
             f"clock shown: {_clock(*s.clock) if s.clock else fmt(None)}",
         ],
         "Events": [_event(event, names) for event in s.events if event.kind in SHOWN] or ["none"],
-        "Substitutions": [
+        SUBSTITUTIONS: [
             f"{minute}' {names[team]}: {on} ({positions[team].get(on, UNKNOWN)})"
             f" for {off} ({positions[team].get(off, UNKNOWN)})"
             for minute, team, on, off in state.substitutions
