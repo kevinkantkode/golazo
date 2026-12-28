@@ -19,6 +19,16 @@ def test_season_code_and_current_season():
     assert history.current_season(date(2027, 7, 1)) == 2027
 
 
+@pytest.mark.parametrize("season", [26, 1992, 2100])
+def test_a_season_that_is_not_a_four_digit_year_is_an_error(season):
+    with pytest.raises(GolazoError, match=f"^season must be the four-digit year it starts in, not {season}$"):
+        history.season_code(season)
+
+
+def test_the_first_and_last_seasons_accepted():
+    assert (history.season_code(1993), history.season_code(2099)) == ("9394", "9900")
+
+
 def test_parse_first_row():
     rows = history.parse_season("eng.1", TEXT, strict=True)
     assert len(rows) == 160

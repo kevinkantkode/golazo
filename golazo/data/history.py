@@ -47,6 +47,9 @@ class _BadLine(GolazoError):
 
 
 def season_code(season: int) -> str:
+    # The files start in 1993/94. The code keeps two digits, so 26 would pass for 2026.
+    if not 1993 <= season <= 2099:
+        raise GolazoError(f"season must be the four-digit year it starts in, not {season}")
     return f"{season % 100:02}{(season + 1) % 100:02}"
 
 
