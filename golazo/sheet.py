@@ -13,6 +13,7 @@ from golazo.data.espn_team import Fixture, ResultRef, SquadPlayer, TableRow
 from golazo.data.history import MatchRow
 from golazo.errors import GolazoError
 from golazo.grid import Markets, markets, score_grid
+from golazo.remainder import RED_OPP, RED_OWN
 from golazo.squad import Eleven, PlayerLine
 from golazo.teamstats import Record
 
@@ -33,10 +34,6 @@ BANDS = ("0-15", "16-30", "31-45+", "46-60", "61-75", "76-90+")
 # MIN_TIMING_GOALS goals. Upgrade: each league's own spread, from its last full season.
 FALLBACK_TIMING = (0.13, 0.15, 0.17, 0.16, 0.17, 0.22)
 MIN_TIMING_GOALS = 100
-# ponytail: published averages used as constants, though the effect varies with minute and score.
-# Upgrade: fit them from the red cards in the season files.
-RED_OWN = 0.67
-RED_OPP = 1.25
 # The standings and the roster cannot be cut off at the kickoff date, as the other figures are.
 PUBLISHED = "as published when this sheet was written; may include matches from kickoff day on"
 
