@@ -12,7 +12,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from golazo.data import http
+from golazo.data import history, http
 from golazo.data.names import LEAGUES, normalise
 from golazo.errors import GolazoError
 
@@ -26,9 +26,7 @@ def espn_teams(league: str) -> dict[str, str]:
 
 
 def csv_names(league: str) -> set[str]:
-    today = date.today()
-    start = today.year if today.month >= 7 else today.year - 1
-    season = f"{start % 100:02}{(start + 1) % 100:02}"
+    season = history.season_code(history.current_season(date.today()))
     url = f"https://www.football-data.co.uk/mmz4281/{season}/{LEAGUES[league]}.csv"
     rows = csv.DictReader(io.StringIO(http.get_text(url)))
     return {row[side] for row in rows for side in ("HomeTeam", "AwayTeam") if row[side]}
