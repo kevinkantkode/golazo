@@ -1,11 +1,13 @@
+import json
 import re
 from pathlib import Path
 
 import pytest
 
-from golazo.formats import CHANGE_LABELS, FRAGILE_SECTIONS, KIND_CAPS, NET_CAPS
+from golazo.formats import CASE_FILES, CHANGE_LABELS, FRAGILE_SECTIONS, KIND_CAPS, NET_CAPS
 
-AGENTS = Path(__file__).parent.parent / ".claude" / "agents"
+ROOT = Path(__file__).parent.parent
+AGENTS = ROOT / ".claude" / "agents"
 EXPECTED = {
     "gatherer": ("Read, Write, WebSearch, WebFetch", "sonnet", "medium"),
     "match-reader": ("Read, Write", "sonnet", "medium"),
@@ -58,3 +60,43 @@ def test_the_prompts_carry_the_values_the_parsers_use():
     assert f"on `home_rate` or `away_rate` may not exceed {home}, and on `tempo` {tempo}." in body["judge"]
     assert tuple(re.findall(r"^\| `([\w-]+)` \|", body["match-reader"], re.MULTILINE)) == CHANGE_LABELS
     assert f"is one of: {', '.join(FRAGILE_SECTIONS)}." in body["wildcard"]
+
+
+def test_settings_allow_the_command_and_the_web_tools():
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
+    assert settings == {"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch"]}}
+
+
+def test_skill_frontmatter():
+    text = (ROOT / ".claude" / "skills" / "match" / "SKILL.md").read_text()
+    head = text[4:].split("\n---\n", 1)[0]
+    fields = dict(line.split(": ", 1) for line in head.splitlines())
+    assert fields["name"] == "match"
+    assert fields["disable-model-invocation"] == "true"
+    assert "$ARGUMENTS" in text
+    for name in EXPECTED:
+        assert f"`{name}`" in text
+    assert "golazo open" in text
+    assert "golazo price" not in text.split("## What you must not do")[0]
+
+
+def test_the_skill_names_every_worker_file_as_check_does():
+    # `check` skips a file it does not find, so a misspelled output path would go unchecked.
+    text = (ROOT / ".claude" / "skills" / "match" / "SKILL.md").read_text()
+    for brief, file in CASE_FILES.items():
+        assert f"brief `{brief}`, output `<run>/{file}`" in text
+    assert "output path `<run>/notes-home.md`" in text
+    assert "the same sheet, and `<run>/notes-away.md`" in text
+    assert "output path `<run>/match-so-far.md`" in text
+    assert "`wildcard`, output `<run>/wildcard.md`" in text
+
+
+def test_the_skill_runs_every_command_on_both_paths():
+    text = (ROOT / ".claude" / "skills" / "match" / "SKILL.md").read_text()
+    before, rest = text.split("\n## Before kickoff\n")[1].split("\n## Live\n")
+    live, finish = rest.split("\n## Finish\n")
+    for path in (before, live):
+        assert "Run `golazo sheet <run>`" in path
+        assert path.count("then run `golazo check <run>`") == 2
+    assert "run `golazo live <run>`" in live
+    assert "Run `golazo record <run>`" in finish
