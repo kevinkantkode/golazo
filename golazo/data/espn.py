@@ -8,6 +8,9 @@ from golazo.errors import GolazoError
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 FULL_TIME = "STATUS_FULL_TIME"
+BETTING_KEYS = ("odds", "pickcenter", "news", "article", "videos")
+# What reading a body of the wrong shape raises.
+UNREADABLE = (AttributeError, KeyError, TypeError, ValueError)
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,97 @@ class BoardMatch:
     away_corners: int | None
 
 
+@dataclass(frozen=True)
+class Player:
+    """red means sent off while on the pitch, at off_minute: the side is a man short.
+
+    A card shown on the bench, or after being substituted, does not set it.
+    """
+
+    athlete_id: str
+    name: str
+    starter: bool
+    position: str
+    on_minute: int | None
+    off_minute: int | None
+    shots: int
+    shots_on_target: int
+    goals: int
+    assists: int
+    yellow: bool
+    red: bool
+
+    @property
+    def minutes(self) -> int:
+        """Minutes played in a finished match. In play it is too high: nothing here has the clock."""
+        end = 90 if self.off_minute is None else min(self.off_minute, 90)
+        if self.starter:
+            return end
+        return 0 if self.on_minute is None else max(end - self.on_minute, 0)
+
+
+@dataclass(frozen=True)
+class Side:
+    team_id: str
+    name: str
+    formation: str | None
+    goals: int | None
+    players: tuple[Player, ...]
+    totals: dict[str, float]
+
+
+@dataclass(frozen=True)
+class Event:
+    """An own goal's team_id is the side credited with it, as in the feed."""
+
+    minute: int
+    added: int
+    kind: str
+    team_id: str | None
+    players: tuple[str, ...]
+    text: str
+
+
+@dataclass(frozen=True)
+class Play:
+    minute: int
+    added: int
+    kind: str | None
+    team: str | None
+    text: str
+
+
+@dataclass(frozen=True)
+class RecentGame:
+    date: date
+    competition: str
+    opponent_id: str
+    home: bool
+    goals_for: int
+    goals_against: int
+
+
+@dataclass(frozen=True)
+class Summary:
+    event_id: str
+    league: str
+    kickoff: datetime
+    venue: str
+    state: str
+    status: str
+    clock: tuple[int, int] | None
+    home: Side
+    away: Side
+    events: tuple[Event, ...]
+    plays: tuple[Play, ...]
+    recent: dict[str, tuple[RecentGame, ...]]
+
+    @property
+    def at_half_time(self) -> bool:
+        whistles = [e.kind for e in self.events if e.kind in ("halftime", "start-2nd-half")]
+        return self.state == "in" and whistles[-1:] == ["halftime"]
+
+
 def parse_clock(text: str | None) -> tuple[int, int] | None:
     found = re.fullmatch(r"(\d+)'(?:\+(\d+)')?", text or "")
     return (int(found[1]), int(found[2] or 0)) if found else None
@@ -55,11 +149,24 @@ def scoreboard(league: str, day: date, *, cache: bool = False) -> list[BoardMatc
     board = http.get_json(url, cache=cache)
     try:
         return [_board_match(event) for event in board["events"]]
-    except (KeyError, TypeError, ValueError) as exc:
-        if cache:
-            http.forget(url)
-        reason = f"missing {exc}" if isinstance(exc, KeyError) else exc
-        raise GolazoError(f"ESPN scoreboard {league} {day}: {reason}") from exc
+    except UNREADABLE as exc:
+        raise _unreadable(f"ESPN scoreboard {league} {day}", url, cache, exc) from exc
+
+
+def summary(league: str, event_id: str, *, cache: bool = False) -> Summary:
+    url = f"{BASE}/{league}/summary?event={event_id}"
+    raw = http.get_json(url, cache=cache)
+    try:
+        return _summary(_clean(raw))
+    except UNREADABLE as exc:
+        raise _unreadable(f"ESPN summary {event_id}", url, cache, exc) from exc
+
+
+def _unreadable(source: str, url: str, cache: bool, exc: Exception) -> GolazoError:
+    if cache:
+        http.forget(url)
+    reason = f"missing {exc}" if isinstance(exc, KeyError) else exc
+    return GolazoError(f"{source}: {reason}")
 
 
 def _board_match(event: dict[str, Any]) -> BoardMatch:
@@ -118,14 +225,164 @@ def _first(node: dict[str, Any], key: str) -> dict[str, Any]:
     return entry
 
 
-def _minute(detail: dict[str, Any]) -> int:
+def _clock(detail: dict[str, Any]) -> tuple[int, int]:
     text = detail["clock"]["displayValue"]
     clock = parse_clock(text)
     if clock is None:
         raise ValueError(f"unreadable clock '{text}'")
-    return clock[0]
+    return clock
+
+
+def _minute(detail: dict[str, Any]) -> int:
+    return _clock(detail)[0]
 
 
 def _player(detail: dict[str, Any]) -> str:
     name: str = _first(detail, "athletesInvolved")["displayName"]
     return name
+
+
+def _clean(raw: Any) -> Any:
+    """Without the betting keys at any depth: the header repeats the odds."""
+    if isinstance(raw, dict):
+        return {key: _clean(value) for key, value in raw.items() if key not in BETTING_KEYS}
+    return [_clean(value) for value in raw] if isinstance(raw, list) else raw
+
+
+def _summary(d: dict[str, Any]) -> Summary:
+    header = d["header"]
+    competition = _first(header, "competitions")
+    status = competition["status"]
+    state = status["type"]["state"]
+    plays = tuple(_play(line) for line in d.get("commentary") or [])
+    clock = parse_clock(status.get("displayClock"))
+    if clock is None and state == "in":
+        clock = next(((p.minute, p.added) for p in reversed(plays) if p.minute), None)
+    return Summary(
+        event_id=header["id"],
+        league=header["league"]["slug"],
+        kickoff=datetime.fromisoformat(competition["date"]).astimezone(UTC),
+        venue=d["gameInfo"]["venue"]["fullName"],
+        state=state,
+        status=status["type"]["name"],
+        clock=clock,
+        home=_side(d, competition, "home", state),
+        away=_side(d, competition, "away", state),
+        events=tuple(
+            _event(event, at)
+            for event in d.get("keyEvents") or []
+            if (at := parse_clock(event["clock"]["displayValue"]))
+        ),
+        plays=plays,
+        recent={
+            entry["team"]["id"]: tuple(
+                _recent_game(game, entry["team"]["id"]) for game in entry.get("events") or []
+            )
+            for entry in d.get("lastFiveGames") or []
+        },
+    )
+
+
+def _side(d: dict[str, Any], competition: dict[str, Any], which: str, state: str) -> Side:
+    def entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
+        return {one["homeAway"]: one for one in entries}[which]
+
+    side = entry(competition["competitors"])
+    sheet = entry(d["rosters"]) if d.get("rosters") else {}
+    started = state != "pre"
+    # Before kick-off the feed's team statistics are season figures.
+    totals = entry(d["boxscore"]["teams"]).get("statistics") or [] if started else []
+    return Side(
+        team_id=side["team"]["id"],
+        name=side["team"]["displayName"],
+        formation=sheet.get("formation"),
+        goals=int(side["score"]) if started else None,
+        players=tuple(_squad_player(p, started) for p in sheet.get("roster") or []),
+        totals={total["name"]: float(total["displayValue"]) for total in totals},
+    )
+
+
+def _squad_player(p: dict[str, Any], started: bool) -> Player:
+    stats = {stat["name"]: stat["value"] for stat in p.get("stats") or []}
+
+    def count(name: str) -> int:
+        # Nobody has done anything before kick-off, so only then is a missing count a zero.
+        return int(stats[name] if started else stats.get(name, 0))
+
+    plays = p.get("plays") or []
+    if count("redCards") and not any(play["redCard"] for play in plays):
+        raise ValueError(f"no minute for {p['athlete']['displayName']}'s red card")
+    moves = [play for play in plays if play["substitution"] or play["redCard"]]
+    on_minute = off_minute = None
+    on_pitch, red = p["starter"], False
+    # On the same clock the substitution came first: nobody is substituted after being sent off.
+    for play in sorted(moves, key=lambda play: (_clock(play), play["redCard"])):
+        if on_pitch:
+            off_minute, red = _minute(play), play["redCard"]
+            break
+        # A red card shown to a player on the bench takes nobody off the pitch.
+        if play["substitution"]:
+            on_minute, on_pitch = _minute(play), True
+    return Player(
+        athlete_id=p["athlete"]["id"],
+        name=p["athlete"]["displayName"],
+        starter=p["starter"],
+        position=p["position"]["abbreviation"],
+        on_minute=on_minute,
+        off_minute=off_minute,
+        shots=count("totalShots"),
+        shots_on_target=count("shotsOnTarget"),
+        goals=count("totalGoals"),
+        assists=count("goalAssists"),
+        # The feed's count leaves out the first yellow of a player sent off for a second.
+        yellow=count("yellowCards") > 0 or any(play.get("yellowCard") for play in plays),
+        red=red,
+    )
+
+
+def _event(event: dict[str, Any], at: tuple[int, int]) -> Event:
+    slug = event["type"]["type"]
+    if slug.startswith(("goal", "penalty---scored", "own-goal")):
+        kind = "goal"
+    elif slug in ("substitution", "yellow-card", "red-card", "halftime", "start-2nd-half"):
+        kind = slug
+    else:
+        kind = "other"
+    return Event(
+        minute=at[0],
+        added=at[1],
+        kind=kind,
+        team_id=(event.get("team") or {}).get("id"),
+        # A card for a member of staff may name nobody.
+        players=tuple(
+            who["athlete"]["displayName"]
+            for who in event.get("participants") or []
+            if who.get("athlete")
+        ),
+        text=event.get("text") or "",
+    )
+
+
+def _play(line: dict[str, Any]) -> Play:
+    minute, added = parse_clock(line["time"]["displayValue"]) or (0, 0)
+    play = line.get("play")
+    return Play(
+        minute=minute,
+        added=added,
+        kind=play["type"]["type"] if play else None,
+        team=(play.get("team") or {}).get("displayName") if play else None,
+        text=line["text"],
+    )
+
+
+def _recent_game(game: dict[str, Any], team_id: str) -> RecentGame:
+    home = game["homeTeamId"] == team_id
+    ours, theirs = ("home", "away") if home else ("away", "home")
+    return RecentGame(
+        date=datetime.fromisoformat(game["gameDate"]).astimezone(UTC).date(),
+        competition=game["leagueName"],
+        opponent_id=game[f"{theirs}TeamId"],
+        home=home,
+        goals_for=int(game[f"{ours}TeamScore"]),
+        goals_against=int(game[f"{theirs}TeamScore"]),
+    )
