@@ -2,6 +2,7 @@ import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from golazo.data.espn import Player, Side, Summary
 
@@ -24,14 +25,39 @@ def eleven(prefix: str) -> tuple[Player, ...]:
     return tuple(make_player(f"{prefix}{n}") for n in range(1, 12))
 
 
-def make_summary(**overrides) -> Summary:
+def make_summary(*, state="pre", **overrides) -> Summary:
+    """The feed has no score before kickoff, so then a side given here needs goals=None too."""
+    goals = None if state == "pre" else 0
     base = Summary(
         event_id="1", league="eng.1", kickoff=datetime(2026, 12, 30, 19, 30, tzinfo=UTC),
-        venue="Ground", state="pre", status="STATUS_SCHEDULED", clock=None,
-        home=make_side("10", "Home", eleven("H")), away=make_side("20", "Away", eleven("A")),
+        venue="Ground", state=state, status="STATUS_SCHEDULED", clock=None,
+        home=make_side("10", "Home", eleven("H"), goals=goals),
+        away=make_side("20", "Away", eleven("A"), goals=goals),
         events=(), plays=(), recent={},
     )
-    return replace(base, **overrides)
+    made = replace(base, **overrides)
+    assert state != "pre" or made.home.goals is made.away.goals is None, "a score before kickoff"
+    return made
+
+
+# Written out, not taken from the code: these keys carry the bookmakers' prices and the news.
+BETTING_KEYS = {"odds", "pickcenter", "news", "article", "videos"}
+BOOKMAKER = "Bookmaker 185/100"
+
+
+def with_betting(node: Any) -> Any:
+    """A body of the feed with every betting key in every object of it, at any depth."""
+    if isinstance(node, list):
+        return [with_betting(one) for one in node]
+    if not isinstance(node, dict):
+        return node
+    planted = {key: [{"details": BOOKMAKER}] for key in BETTING_KEYS}
+    return {key: with_betting(value) for key, value in node.items()} | planted
+
+
+def keys_at_every_depth(node: Any) -> set[str]:
+    inner = node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()
+    return set(node if isinstance(node, dict) else ()).union(*map(keys_at_every_depth, inner))
 
 
 BASELINE = {
@@ -57,7 +83,7 @@ DEEP_DAMAGE = [
     {"corners": {**BASELINE["corners"], "home": {"won": 5.0}}},
     {"players": {**BASELINE["players"], "home": [{**BASELINE["players"]["home"][0], "figure": "0.6"}]}},
 ]
-THIN = "CASE {brief} 401878735\nPROPOSE NONE\n\nThe case is thin.\n"
+THIN = "CASE {brief} 401878735\nPROPOSE NONE\n\nThe case is thin.\n\nKILL | the team sheet\n"
 CASES = {
     "case-home.md": ("CASE home 401878735\n"
                      "PROPOSE away_rate -6 lineup | first-choice striker out, 82% of minutes | sheet: Eleven\n"

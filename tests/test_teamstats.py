@@ -45,7 +45,7 @@ def test_scoring_by_venue_and_recent():
 def test_no_matches_gives_none_not_zero():
     assert teamstats.scoring([], ARSENAL) == Split(0, *([None] * 10))
     assert teamstats.profile([], ARSENAL) == Profile(0, *([None] * 7))
-    assert teamstats.corners([], ARSENAL) == teamstats.Corners(None, None, None, None, False)
+    assert teamstats.corners([], ARSENAL) == teamstats.Corners(None, None, None, None, None)
 
 
 def test_xg_is_none_when_no_row_has_it():
@@ -292,7 +292,7 @@ def test_teams_level_on_corners_share_a_rank():
     ]
     assert [teamstats.corners(rows, team).rank_won for team in ("h0", "a0", "h1", "a1", "h2", "h3", "a3")] == [1, 2, 2, 2, 5, 6, 8]
     unknown = [*rows, replace(ROWS[0], home="h4", away="a4", home_corners=None, away_corners=None)]
-    assert teamstats.corners(unknown, "h4") == teamstats.Corners(None, None, None, None, False)
+    assert teamstats.corners(unknown, "h4") == teamstats.Corners(None, None, None, None, None)
     assert teamstats.corners(unknown, "a3").rank_won == 8
 
 
@@ -342,3 +342,37 @@ def test_an_unknown_zone_label_gives_none():
     table = [replace(row, zone=f"New name for {row.zone}") for row in GERMANY]
     view = teamstats.table_view(table, "1")
     assert (view.gap_cl, view.gap_drop) == (None, None)
+
+
+def test_no_corners_flag_before_six_matches():
+    # Palace win the fewest corners after five matches and after six.
+    palace = [r for r in ROWS if PALACE in (r.home, r.away)]
+    others = [r for r in ROWS if PALACE not in (r.home, r.away)]
+    early, enough = (teamstats.corners([*others, *palace[:n]], PALACE) for n in (5, 6))
+    assert early.rank_won == enough.rank_won == 20
+    assert (early.flag, enough.flag) == (None, True)
+    unknown = [replace(r, home_corners=None, away_corners=None) for r in palace[5:]]
+    assert teamstats.corners([*others, *palace[:5], *unknown], PALACE).flag is None
+
+
+def test_the_flag_is_for_the_first_three_and_the_last_three_places():
+    # Five pairs, each met six times. Team n wins 11 - n corners a match, so it ranks nth of ten for
+    # corners won, and its opponent's rank is the one for corners conceded.
+    pairs = [(3, 5), (6, 8), (4, 7), (1, 2), (9, 10)]
+    rows = [
+        replace(ROWS[0], home=str(home), away=str(away), home_corners=11 - home, away_corners=11 - away)
+        for home, away in pairs
+        for _ in range(6)
+    ]
+    found = {n: teamstats.corners(rows, str(n)) for n in range(1, 11)}
+    assert [(found[n].rank_won, found[n].rank_conceded) for n in (3, 5, 8, 6, 4, 7)] == [
+        (3, 5), (5, 3), (8, 6), (6, 8), (4, 7), (7, 4),
+    ]
+    assert [n for n in found if not found[n].flag] == [4, 7]
+
+
+@pytest.mark.parametrize("teams, left", [(18, 17), (20, 21)])
+def test_the_games_left_go_by_the_size_of_the_league(teams, left):
+    table = zoned(*((rank, 60 - rank, None) for rank in range(1, teams + 1)))
+    # Everyone has played 17.
+    assert teamstats.table_view(table, "9").games_left == left

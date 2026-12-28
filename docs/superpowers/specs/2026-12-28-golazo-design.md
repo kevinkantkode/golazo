@@ -181,8 +181,8 @@ Base: `https://site.api.espn.com/apis/site/v2/sports/soccer/<league>`. League co
 | `/scoreboard?dates=YYYYMMDD` | That date's matches: id, kickoff in UTC, status, score, team totals (possession, shots, shots on target, corners won, fouls), and `details`: every goal and card with minute, type, team id, player, and flags for penalty, own goal and red card. | Fixture resolution, including a match in play. Goal times for the season. Results newer than the CSV. |
 | `/summary?event=<id>` | One match. See below. | Lineups, minutes, the live state. |
 | `/teams/<id>/schedule` | The team's finished league matches this season with ids, dates and scores. No goal details. | The list of matches to fetch. |
-| `/all/teams/<id>/schedule?fixture=true` | The team's upcoming fixtures across competitions. League, FA Cup and Champions League fixtures were all present. | Fixture resolution, rest days, next opponents. |
-| `/teams/<id>/roster` | The squad: listed position (`G`, `D`, `M`, `F`), season totals (appearances, substitute appearances, goals, assists, shots, shots on target, cards) and the coach. | A substitute's position. Player name checks. |
+| `/all/teams/<id>/schedule?fixture=true` | The team's upcoming fixtures across competitions, each with its status. League, FA Cup and Champions League fixtures were all present. | Fixture resolution, rest days, next opponents. |
+| `/teams/<id>/roster` | The squad: listed position (`G`, `D`, `M`, `F`), season totals (appearances, substitute appearances, goals, assists, shots, shots on target, cards) and the coach. | The season columns, the squad shares and the two checks in Players. A substitute's position, which can be missing. The substitute appearances, the cards and the coach are not read. |
 | `https://site.api.espn.com/apis/v2/sports/soccer/<league>/standings` | The table: played, wins, draws, losses, points, goals for and against, rank. A `note` on each entry marks the Champions League, Europa League and relegation zones. | The table and the gaps. |
 
 Findings that shape the build:
@@ -192,6 +192,7 @@ Findings that shape the build:
 - **Before team sheets**, a summary is about 18 KB. `rosters` is present for both teams with an empty `roster` and no `formation`. `keyEvents` and `commentary` are empty.
 - **After the match**, a summary is about 400 KB. Each `rosters` entry has the `formation` (for example `3-4-2-1`) and twenty players. Each player has `starter`, `subbedIn`, `subbedOut`, `formationPlace`, a `position` abbreviation (`G`, `CD`, `CD-L`, `CM-R`, `LM`, `F`, `CF-L` and so on) and match stats: `totalShots`, `shotsOnTarget`, `totalGoals`, `goalAssists`, `foulsCommitted`, `yellowCards`, `redCards`.
 - **A substitute's position is the literal `SUB`.** What kind of player came on is not in the match feed. It comes from the roster endpoint (coarse) and from his earlier starts (precise).
+- **A position can be missing.** In event `401874772` (`ita.1`, 2026-10-25) nine substitutes have no `position`. The tool reads a missing position as unknown, in a summary and on a roster, for a starter too: the sheet prints `N/A` and `live.md` prints `unknown`.
 - **Minutes played are not in the feed.** They are derived: 90 for a starter who stays on, the substitution minute for a starter who goes off, 90 minus the minute for a substitute, and the minute of a red card for a player sent off.
 - **`keyEvents`** has the minute (`71'`, `45'+1'`), a type (`Goal`, `Goal - Header`, `Substitution`, `Yellow Card`, `Halftime`), the team, and the players involved. For a substitution the players are the one coming on, then the one going off. For a goal they are the scorer, then the assister.
 - **`commentary`** is minute-stamped text with a play type. One match had 104 lines: 49 fouls, 10 corners awarded, 9 substitutions, 6 shots on target, 4 shots blocked, 3 shots off target, 5 offsides, 5 yellow cards and 2 goals.
@@ -204,7 +205,7 @@ Findings that shape the build:
 - **The `injuries` field on the roster was empty for every player.** It is not relied on.
 - **The roster's `coach` field named a manager who left the club years ago.** It is not used. A manager is a `gatherer` fact.
 - **No referee is listed before the match.**
-- **The payload carries bookmaker odds and news** in `odds`, `pickcenter`, `news`, `article` and `videos`. The data module drops these keys. They are never written into a run folder.
+- **The payload carries bookmaker odds and news** in `odds`, `pickcenter`, `news`, `article` and `videos`. A summary has them at more than one depth. `espn.summary` drops them at every depth before anything is read, and `scripts/capture_live.py` drops them from the summary it saves. The scoreboard and the team feeds are not stripped: their parsers read named fields only, and none of those is a betting key. The cache keeps each body as it was fetched, with its betting keys. It is git-ignored, and no worker is given its path. No betting key is written into a run folder.
 
 ### football-data.co.uk
 
@@ -220,9 +221,10 @@ Columns used:
 | `HC`, `AC` | Corners. |
 | `HR`, `AR` | Red cards. |
 | `HxG`, `AxG` | xG. In the 2026/27 files only, filled for every match. The 2025/26, 2024/25 and 2023/24 files do not have these columns. |
-| `AvgCH`, `AvgCD`, `AvgCA` | Average closing odds for the result. Used only by `score` and `backtest`. |
-| `AvgC>2.5`, `AvgC<2.5` | Average closing odds for over and under 2.5. Used only by `score` and `backtest`. |
+| `AvgCH`, `AvgCD`, `AvgCA` | Average closing odds for the result, from 2019/20 on. Used only by `score` and `backtest`. |
+| `AvgC>2.5`, `AvgC<2.5` | Average closing odds for over and under 2.5, from 2019/20 on. Used only by `score` and `backtest`. |
 
+- When a match has no complete closing set for a market, `score` and `backtest` use the average prices from before the close: `AvgH`, `AvgD` and `AvgA`, or `Avg>2.5` and `Avg<2.5`. A set is never mixed. Both commands print how many matches or runs that was, beside the closing figure.
 - The files have no odds for both teams to score.
 - `Referee` exists only in the English file. Unused.
 - **The files lag.** On 28 December the English file ended on 21 December, with 160 matches. Results since the last row are topped up from ESPN scoreboards.
@@ -237,7 +239,7 @@ Confirmed elevens are published about an hour before kickoff. A run earlier than
 
 ### Request budget
 
-A first run in a fresh session makes about a hundred requests, most of them small: two season files, one standings call, and for each team a schedule, a fixtures list, a roster, ten match summaries and a scoreboard for each date it has played. Responses for finished matches never change and are cached on disk. A second run in the same session makes a handful.
+A first run in a fresh session makes about a hundred requests, most of them small: two season files, one standings call, and for each team a schedule, a fixtures list, a roster, ten match summaries and a scoreboard for each date it has played. Summaries and scoreboards from the day before yesterday back, and the files of finished seasons, no longer change and are cached on disk. A second run in the same session makes a handful.
 
 ## 7. Approaches considered
 
@@ -326,17 +328,17 @@ All runs of one match share the match folder, so a live run can find the earlier
 
 | File | Written by | Read by | First line |
 |---|---|---|---|
-| `match.json` | `open` | Every command | |
+| `match.json` | `open` | Every command that takes a run folder, and the dispatcher | |
 | `sheet.md` | `sheet` | Every worker | `SHEET` |
-| `baseline.json` | `sheet` | `live`, `price` | |
+| `baseline.json` | `sheet` | `live`, `check`, `price` | |
 | `live.md` | `live` | `match-reader`, advocates, `wildcard`, `judge` | `LIVE` |
-| `live.json` | `live` | `price` | |
-| `notes-home.md`, `notes-away.md` | `gatherer` | `match-reader`, advocates, `wildcard`, `judge` | `NOTES` |
-| `match-so-far.md` | `match-reader` | Advocates, `wildcard`, `judge` | `SOFAR` |
-| `case-home.md`, `case-away.md`, `case-open.md`, `case-tight.md` | `advocate` | `judge`, `price` | `CASE` |
-| `wildcard.md` | `wildcard` | `judge`, `price` | `WILDCARD` |
-| `rulings.md` | `judge` | `price` | |
-| `priced.md` | `price` | `judge` | `PRICED` |
+| `live.json` | `live` | `check`, `price` | |
+| `notes-home.md`, `notes-away.md` | `gatherer` | `check`, advocates, `wildcard`, `judge`, and `match-reader` in a later live run | `NOTES` |
+| `match-so-far.md` | `match-reader` | `check`, advocates, `wildcard`, `judge` | `SOFAR` |
+| `case-home.md`, `case-away.md`, `case-open.md`, `case-tight.md` | `advocate` | `check`, `judge`, `price` | `CASE` |
+| `wildcard.md` | `wildcard` | `check`, `judge`, `price` | `WILDCARD` |
+| `rulings.md` | `judge` | `price`, and `judge` in a later live run | |
+| `priced.md` | `price` | `judge`, and the dispatcher for its first lines | `PRICED` |
 | `priced.json` | `price` | `record` | |
 | `read.md` | `judge` | The owner | |
 | `record.json` | `record` | `score` | |
@@ -345,16 +347,20 @@ In every machine line the field separator is space, vertical bar, space. A field
 
 ## 9. Commands
 
-The console script is `golazo`. It uses the standard-library argument parser and never calls a model. Success prints to stdout and exits 0. Failure prints the reason to stderr, writes no output file, and exits 1. A usage error, such as a missing argument, exits 2. A value that cannot be fetched or computed is printed as `N/A` with the reason. It is never printed as zero.
+The console script is `golazo`. It uses the standard-library argument parser and never calls a model. Success prints to stdout and exits 0. Failure prints the reason to stderr, writes no output file, and exits 1. A usage error, such as a missing argument, exits 2. A value that cannot be fetched or computed is printed as `N/A`, and never as zero. A bare `N/A` means that the source does not have the figure, or that there is no match to take it from. Three uses have their reason beside them or in a note above them: the corners `flag`, `own goals for`, and the `league rank` of a club from outside the league.
 
-Network access lives in one data package. All ESPN requests go through one client, so moving to a keyed provider is a change to one module. The client sends a generic client name and paces its requests.
+Network access lives in one data package. All ESPN requests go through one client, so moving to a keyed provider is a change to one module. The client sends a generic client name and paces its requests. It tries a request up to three times, two seconds apart, on a connection error, a timeout, HTTP 429 or 5xx, and once on any other failure. A connection that breaks off in the TLS handshake is a connection error. A refused certificate and a proxy fault each have their own message, which names the setting to check. A 403 or a 404 says what was asked for.
+
+An error says what to do next where there is something to do: open a new run, run the command again in a minute, or correct a named file.
 
 ### `golazo open HOME AWAY [--date YYYY-MM-DD]`
 
 Resolves the fixture, creates the run folder, writes `match.json`, and prints the folder's absolute path on one line.
 
-- Each name is matched against the name mapping (see Repository). No match, or more than one, exits 1 and lists the candidates.
-- The fixture is looked for first on the scoreboards for yesterday, today and tomorrow in UTC, which include a match in play. If it is not there, it is the home team's next match against that opponent on the fixtures list. `--date` picks between two.
+- Each name is matched against the name mapping (see Repository). No match exits 1 with the nearest names and the leagues covered. More than one exits 1 and lists them.
+- When the names were typed away side first, the run is still opened with the real home side, and a line on stderr that begins with `note:` says so. stdout has the path alone.
+- The fixture is looked for first on the scoreboards for yesterday, today and tomorrow in UTC, which include a match in play. If it is not there, it is the next league match between the two on the fixtures list. When those scoreboards have the match as finished or called off, `open` exits 1 with its status and says to pass `--date` for a later meeting.
+- `--date` looks at that one day. It takes `YYYY-MM-DD` and no other form: anything else is a usage error. With no fixture found, the message says to pass a date, or to leave it out.
 - The state comes from the match summary:
 
 | Summary | State |
@@ -363,9 +369,11 @@ Resolves the fixture, creates the run folder, writes `match.json`, and prints th
 | `state` is `pre`, and both rosters have eleven starters | `pre-confirmed` |
 | `state` is `in`, and the events show a half-time whistle with no second-half start after it | `half-time` |
 | `state` is `in`, in play | `live-<minute>` |
+| `state` is `in`, not at half-time, and the feed has no clock | Exit 1 |
 | `state` is `post`, or the match is postponed, cancelled or abandoned | Exit 1 with the status |
+| The match is delayed or suspended | Exit 1 with the status. The message says that it can be opened after the restart |
 
-`match.json` holds the event id, the league, both teams' ESPN ids and names, the kickoff in UTC, the venue, the state, and the time the run was opened.
+`match.json` holds the event id, the league, both teams' ESPN ids and names, the kickoff in UTC, the venue, the state, and the time the run was opened. An `open` that fails leaves no folder.
 
 ### `golazo sheet RUN_DIR`
 
@@ -375,9 +383,35 @@ Writes `sheet.md` and `baseline.json`. The first line of `sheet.md` is:
 SHEET <event_id> <as-of YYYY-MM-DD> <home> <away>
 ```
 
-Section 10 lists the contents. `baseline.json` is the machine copy of what `price` needs: the two rates, the correction parameter, the timing weights, the red-card factors, every squad player's scoring figure, the confirmed eleven when published, the corners figures and ranks, the baseline probabilities, and the fit's parameters.
+Section 10 lists the contents. `baseline.json` is the machine copy. It has these keys:
 
-It exits 1 when either team has no matches in the season file and no prior for a promoted side can be formed, when a team name has no mapping, or when a required ESPN field is absent. The message names the field.
+| Key | Value | Read by a command |
+|---|---|---|
+| `event_id` | The match | Yes |
+| `rates` | The two goal rates, `home` and `away` | Yes |
+| `rho` | The low-score correction parameter | Yes |
+| `timing` | The share of goals in each of the six bands | Yes |
+| `red` | The two red-card factors, `own` and `opp` | Yes |
+| `players` | For each side, every squad player: `id`, `name`, `listed_position`, `usual_position` and the scoring `figure`, null with no minutes in the window | Yes |
+| `eleven` | For each side, the confirmed eleven, or null | Yes |
+| `corners` | For each side, `won`, `conceded`, `rank_won`, `rank_conceded` and `flag`. Too few matches for a flag is `false` here | Yes |
+| `most_likely` | `home`, `draw` or `away` | Yes |
+| `fit` | `half_life_days`, `goal_weight` and `version` | Yes |
+| `league`, `state`, `as_of` | The league, the run's state and the date the sheet was written | No |
+| `home`, `away` | Each side's `id` and `name` | No |
+| `goals_per_sot` | The league's goals per shot on target, from the fit | No |
+| `probabilities` | The baseline's `home`, `draw`, `away`, `over25` and `btts` | No |
+
+`live`, `check` and `price` take only the keys marked Yes. The other keys are for a reader who goes back over a run.
+
+It exits 1 and writes nothing when:
+
+- the folder already has a file that rests on the sheet: `priced.md`, `live.md`, `rulings.md` or any worker's file. Until then the sheet can be written again
+- a team name in the current season file has no mapping. The message names the script that drafts one
+- football-data has no file for the current season yet. The message says that the tool works again once it is published
+- a required ESPN field is absent. The message names the field
+
+A team with no matches yet still gets a sheet. Its rate rests on the prior for promoted sides, and its averages are `N/A`.
 
 ### `golazo live RUN_DIR`
 
@@ -391,31 +425,55 @@ The minute is 45 at half-time and never more than 90. Contents:
 
 - **State**: score, minute, period (`first half`, `half-time` or `second half`), and the clock shown, such as `45'+2'`.
 - **Events**: goals, yellow cards, red cards and substitutions in order, each as `<minute>' <team>: <kind>: <the feed's text>`.
-- **Substitutions**: for each, `<minute>' <team>: <on> (<position>) for <off> (<position>)`. The player off has the position he started in. The player on has his usual position from earlier starts, or his roster position, or `unknown`.
+- **Substitutions**: for each, `<minute>' <team>: <on> (<position>) for <off> (<position>)`. The player off has the position he started in. The player on has his usual position from earlier starts, or his roster position. Either position is `unknown` when the feed has none.
 - **On the pitch**: the eleven or fewer for each side now, with positions.
 - **Sent off**: players and minutes.
-- **By period**: for each 15-minute band so far and each side, shots, shots on target and corners, counted from the commentary's play types.
+- **By period**: for each 15-minute band so far and each side, shots, shots on target and corners, counted from the commentary's play types. A line under the table says that the commentary can arrive late, so these counts can run below Totals.
 - **Totals**: possession, shots, shots on target, corners, from the feed's own team totals.
 - **Last 15 minutes**: the commentary lines, verbatim.
-- **Baseline from here**: `goals still expected in the time left` for each side, the probabilities for the final result, the most likely final result, and who is likelier to score next. All of it is at the baseline's rates, with no adjustment, and is read from the grid of final scores that the remainder function gives (section 12), low-score correction included. The most likely final result is the one the wild card argues against.
+- **Baseline from here**: `goals still expected in the time left` for each side, the probabilities for the final result, the most likely final result, and who is likelier to score next. All of it is at the baseline's rates, with no adjustment, and is read from the grid of final scores that the remainder function gives (section 12), low-score correction included. The most likely final result is the one the wild card argues against. In added time a last line says what is left out, as below.
+
+The last line of Baseline from here, and of Rates in `priced.md`, in added time:
+
+| Moment | Line |
+|---|---|
+| The second half's | `minute 90: added time is not modelled, so the score is taken as final` |
+| The first half's, before the whistle | `minute 45: first-half added time is not modelled, so the half is priced as over` |
 
 With no commentary, By period and Last 15 minutes read `commentary not available`. So does By period when the commentary has no play types, because a table of zeros would say that there were no shots. The rest is still written.
 
-`live.json` has exactly seven keys: `minute`, `home_goals`, `away_goals`, `reds`, `sent_off`, `substitutions` and `on_pitch`. `price` compares the match with it.
+`live.json` has exactly seven keys: `minute`, `home_goals`, `away_goals`, `reds`, `sent_off`, `substitutions` and `on_pitch`. `price` compares the match with it, and `check` compares the first line of `match-so-far.md`.
 
 The command exits 1 and writes nothing when:
 
 - the run is not a live one, or the match is not in play
 - the folder already has `live.md`. A second live file would hide from `price` what happened after the workers read the first. A new run is opened with `golazo open`
-- the feed has no clock during play, no score or no line-up for a side, no minute for a sending-off, or a substitution without a team and two players
+- `baseline.json` is missing, is not as `golazo sheet` writes it, at any depth, or is for another match
+- the feed has no clock during play, no score or no line-up for a side, or a substitution without a team and two players
+- the feed has not settled on a sending-off: a red card has no minute yet, or the events list a red card for a player whom the line-up still has on the pitch. The message says to run the command again in a minute. A card for a member of staff, for a player on the bench or for one already substituted takes nobody off the pitch and is not refused
 
 ### `golazo check RUN_DIR`
 
-Validates whichever worker files exist in the folder against their formats: the first line, every machine line, the limit of three proposals in a case, the allowed direction for each brief, and the kinds and the sources a proposal may use in the run's state (section 13). It prints `OK`, or each bad line with the rule it breaks, and exits 1. It reads only. The dispatcher runs it after each batch so a malformed file is caught while its worker can still be sent back.
+Validates whichever worker files exist in the folder against their formats: the first line, every machine line, the limit of three proposals in a case, the one `KILL` line every case needs, the allowed direction for each brief, and the kinds and the sources a proposal may use in the run's state (section 13). It also refuses:
+
+- notes with no `FACT` and no `QUIET` line for `availability`, `selection`, `manager` or `player-xg`
+- a first line for another match, team or brief
+- a `SOFAR` line whose minute or score is not that of `live.json`
+- a wild card against a result that is not the most likely one: the baseline's before kickoff, and the most likely final result of `live.md` in a live run
+
+| Case | Output | Exit |
+|---|---|---|
+| Nothing wrong | `OK checked` and the names of the files it read, on one line | 0 |
+| No worker file yet | `OK no worker file in the folder yet, so nothing was checked` | 0 |
+| A bad line | On stderr, one line for each: the file's name, the line's number and the rule it breaks | 1 |
+| `baseline.json` or `live.json` is missing or damaged, and a worker's file is compared with it | On stderr, a line that begins with that file's name | 1 |
+| `match.json` is missing or damaged | On stderr, a line that begins with the run folder | 1 |
+
+It reads only. The dispatcher runs it after each batch so a malformed file is caught while its worker can still be sent back. It does not read `rulings.md`, which `price` checks.
 
 ### `golazo price RUN_DIR`
 
-Reads `baseline.json`, the four case files, `rulings.md` and `wildcard.md`, and in a live run `live.json`. Writes `priced.md`, and `priced.json` as its machine copy. The first line of `priced.md` is:
+Reads `baseline.json`, the four case files, `rulings.md` and `wildcard.md`, and in a live run `live.json`. Writes `priced.md`, and `priced.json` as its machine copy. The first two lines of `priced.md` are:
 
 ```text
 PRICED <event_id> <state> <home%> <draw%> <away%>
@@ -424,9 +482,17 @@ PRICED_AT <time in UTC> [minute <minute> score <home>-<away>]
 
 The second line carries the minute and score in a live run. The read takes its time, minute and score from it.
 
+A run opened before kickoff and priced after the kickoff time has a third line. The prices are still those from before kickoff:
+
+```text
+PRICED_LATE the kickoff time, <YYYY-MM-DD HH:MM> UTC, has passed: these are prices from before kickoff
+```
+
 - If `priced.md` already exists in that folder, the command exits 1. A run is priced once. A failed attempt writes nothing, so it can be repeated.
+- It refuses a `baseline.json` that is not as `golazo sheet` writes it, at any depth, or is of another match, and in a live run a `live.json` that is not as `golazo live` writes it. The rates must be above 0 and at most 10, the red-card factors above 0 and at most 1 (`own`) and 1.4 (`opp`), a player's figure from 0 to 10, `rho` within the fit's bound, and the six timing shares from 0 to 1 with a sum of 1. The state in `live.json` must have a minute from 0 to 90, no goals below zero, from 0 to 10 players sent off on each side, and no substitution of a team that is not playing.
+- It refuses a case or a wild card of another match, and a wild card against a result that is not the most likely one.
 - It validates the rulings (section 13). A failure prints the line and the rule, and exits 1. Nothing is clamped silently.
-- In a live run it fetches the match state again at that moment and prices from it. `priced.md` is stamped with that minute and score. If the score, the players sent off or the substitutions differ from `live.json`, `priced.md` has one `CHANGED` line for each difference, directly under the `PRICED_AT` line. The rulings are still applied. The run is not repeated automatically.
+- In a live run it fetches the match state again at that moment and prices from it. It refuses a feed that `live` would refuse. `priced.md` is stamped with that minute and score. If the score, the players sent off or the substitutions differ from `live.json`, `priced.md` has one `CHANGED` line for each difference, directly under the `PRICED_AT` line. The rulings are still applied. The run is not repeated automatically.
 
 The `CHANGED` lines go in both directions, because the feed can take something back:
 
@@ -444,15 +510,15 @@ A sending-off is matched by team and player, and a substitution by team and both
 
 ### `golazo record RUN_DIR`
 
-Writes `record.json` into the run folder, atomically. It exits 1 if the file exists. It reads `match.json` and `priced.json`, not `rulings.md`. It exits 1 unless `read.md` exists. Section 17 has the fields.
+Writes `record.json` into the run folder, atomically. It exits 1 if the file exists. It reads `match.json` and `priced.json`, not `rulings.md`. It exits 1 unless `priced.md` and `read.md` exist. Section 17 has the fields.
 
 ### `golazo score`
 
-Reads every `runs/**/record.json` and the season files, and prints a report. It writes nothing. Section 17 has the report.
+Reads every `runs/**/record.json` and the season files, and prints a report. It writes nothing. In a folder with no `runs/` it exits 1 and says to go to the repository. Section 17 has the report.
 
 ### `golazo backtest LEAGUE SEASON`
 
-`golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]`. Walks one past season in date order. For each match day it fits the baseline on earlier matches only, prices that day's matches, and accumulates the log loss. It prints one line for the result market and one for over 2.5. Each has three figures: the closing odds, the baseline, and the league's base rates as a floor. Section 11 has the pass mark.
+`golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]`. Walks one past season in date order. For each match day it fits the baseline on earlier matches only, prices that day's matches, and accumulates the log loss. It prints one line for the result market and one for over 2.5. Each has the number of matches, three figures (the closing odds, the baseline, and the league's base rates as a floor) and the gap between the first two. When some matches had no closing prices, `(earlier prices for 3 of 380)` stands after the closing figure. The last line, `fits=98 rho_at_bound=20`, has the number of match days fitted and how many of those fits had `rho` at the end of its search range. The season before is needed for the fit, so the first season of the files, 1993/94, is refused. A season before 2019/20 is refused too, because its file does not have the odds columns of section 6. Both messages name 2019/20. Section 11 has the pass mark.
 
 ## 10. The sheet
 
@@ -461,19 +527,19 @@ The sheet is the shared fact file. Every section has a fixed heading, so a worke
 | Section | Contents | Source |
 |---|---|---|
 | Match | Competition, kickoff in UTC, venue, state, the size of the minutes window. | ESPN summary |
-| Baseline | League average goals home and away. Each team's attack and defence strength. Home advantage. The two rates. Baseline probabilities for the result, over 2.5 and both teams to score. | The fit |
+| Baseline | What the fit uses: the weights of goals and shots on target, the half-life, and that xG is not used. League average goals home and away. Each team's attack and defence strength. Home advantage. The two rates. Baseline probabilities for the result, over 2.5 and both teams to score. | The fit |
 | Scoring | Matches played. Per match, for and against: goals, shots, shots on target, xG. Each for the season, the last six, and home or away only. Goals minus xG, for and against. The number of matches behind the xG figures, and a line `no xG for: <date> v <opponent>` for each match they leave out. Penalties scored and conceded. | Season file, scoreboards |
 | Timing | Goals for and against in bands: 0 to 15, 16 to 30, 31 to 45 with added time, 46 to 60, 61 to 75, 76 to 90 with added time. Share of goals for and against after minute 75. | Scoreboards |
-| Game state | Record after scoring first. Record after conceding first. Record by half-time position: leading, level, trailing. Matches where a lead was not converted into a win. | Scoreboards, season file |
+| Game state | Record after scoring first. Record after conceding first. Record by half-time position: leading, level, trailing. Matches where a lead was not converted into a win. `sent off`: the team's own players sent off this season, with the match and the minute. `opponent sent off`: the same for its opponents, without the player. Two lines under them say which matches they cover, and that the feed does not say whether a carded player was on the pitch, so a card shown on the bench or after a substitution is in them too. | Scoreboards, season file |
 | Scoreline profile | Share of matches over 2.5, with both teams scoring, with a clean sheet, without scoring, drawn, and 0-0. Average total goals. Each for the season, and home or away only. | Season file |
 | Style | Averages over the minutes window: possession, passes, crosses, long balls, tackles plus interceptions, clearances, fouls. | Summaries |
 | Players | One row per player with minutes in the window: listed position, usual position, starts, share of the team's minutes, and per 90: goals, assists, shots, shots on target. Season totals. Shares of the squad's goals and of its shots on target: of those by the players on the roster, own goals not counted. A label says that the season columns and the squad shares come from the feed's roster and can be a match behind or ahead of the window columns. `season figures behind the window for:` names each player with more goals, assists, shots or shots on target in the window than in the season. `roster goals` and `on the roster with no minutes in the window:`, as below. | Summaries, roster, season file, scoreboards |
-| Eleven | The usual eleven and its most-used formation. The confirmed eleven, formation and bench when published, otherwise `team sheet not published`. `MISSING`: each usual starter not in the confirmed eleven, with his share of minutes. `NEW`: each confirmed starter with under half the minutes. The last two starting elevens in the window, as below. | Summaries |
-| Schedule | The last matches the feed lists: date, competition, opponent, result. The current league runs, as below. Days since. Matches in the last 14 days. The next two fixtures: date, competition, opponent. Days until the next. | ESPN, season file |
+| Eleven | The usual eleven and its most-used formation. The confirmed eleven, formation and bench when published, otherwise `team sheet not published`. `MISSING`: each usual starter not in the confirmed eleven, with his share of minutes. `NEW`: each confirmed starter with under half the minutes. With nobody to name, or no team sheet yet, both read `none`. With a team sheet and no line-up in the window, both read `not available (no line-up in the window)`. The last two starting elevens in the window, as below. | Summaries |
+| Schedule | The last matches the feed lists: date, competition, venue, opponent, result. The current league runs, as below. `still to be played before this match`: the fixtures between the run and the match, when there are any. Days since the last match and matches in the last 14 days, both counted at kickoff with those fixtures in them. The next two fixtures. Days until the next. Every opponent has its `league rank`, `N/A` for a club from outside the league. A postponed or cancelled fixture is left out. | ESPN, season file, standings |
 | Table | Rank, played, points, goal difference, games left. The gap in points to first place. The Champions League places and the relegation zone, each worded for the side of the line the team is on, as below. | Standings |
-| Corners | Corners won and conceded per match, the league rank of each, and `flag: yes` when either rank is in the league's top three or bottom three. | Season file |
+| Corners | Corners won and conceded per match, the league rank of each, and `flag: yes` when either rank is in the league's top three or bottom three. A team with fewer than six league matches with corner figures has `flag: N/A (fewer than 6 league matches with corner figures)`. | Season file |
 
-The **minutes window** is the team's last ten league matches this season, or all of them when fewer. The usual eleven and every player figure use it. A summer signing counts from his first match and a player who has left drops out. When the window has fewer than three matches, the Eleven section says the usual eleven is unreliable.
+The **minutes window** is the team's last ten league matches this season, or all of them when fewer. The usual eleven and every player figure use it. A summer signing counts from his first match and a player who has left drops out. When fewer than three of its matches have a line-up, the Eleven section says the usual eleven is unreliable.
 
 The season file is topped up from ESPN scoreboards for every date after its last row.
 
@@ -520,7 +586,7 @@ on the roster with no minutes in the window: Emile Smith Rowe (4 appearances, 0 
 ```
 
 - **`roster goals`** prints only when the roster's goals and the own goals scored for the team do not add up to the team's league goals this season. `short` means that the roster has fewer. The cause is a roster that has not caught up with the latest match, or a scorer who is no longer on the roster, and the tool cannot tell which. `over` means that it has more, which can be a match the sheet's league rows leave out. `own goals for N/A` means that the scoreboards did not list every goal, so the own goals are unknown: the line then ends after the team's goals and gives no verdict. An empty roster prints no line, because its goals are unknown and not zero.
-- **`on the roster with no minutes in the window:`** names each player on the roster who has an appearance this season and no minutes in the window, with the most appearances first. Substitute appearances are in the count. One is singular: `1 appearance`, `1 goal`. It does not say that a player is unavailable. Coming on in added time counts as no minutes. It does not print when there is no such player, or when no match in the window has a line-up.
+- **`on the roster with no minutes in the window:`** names each player on the roster who has an appearance this season and no minutes in the window, with the most appearances first. Substitute appearances are in the count. One is singular: `1 appearance`, `1 goal`. It does not say that a player is unavailable. Coming on in added time counts as no minutes. It does not print when there is no such player, or when no match in the window has a line-up. When only some have one, the line begins `on the roster with no minutes in the window (8 of its 10 matches have a line-up):`, and the note above the table says that a listed player may have played in one that has none.
 
 ## 11. The baseline
 
@@ -536,13 +602,13 @@ away rate = attack[j] x defence[i]
 - **What is fitted.** Goals and shots on target, which is what `backtest` can test over full seasons. A match's observation is a blend of its goals and its shots on target scaled by the league's goals per shot on target. The blend weight is chosen by `backtest`.
 - **xG.** Printed on the sheet as a fact the advocates and the wild card argue from. It enters the fit only if a backtest over this season's matches shows it does no worse. A full back-test of xG has to wait for a second season of it.
 - **Promoted teams.** They start from the average strengths of promoted teams in earlier seasons and move with this season's matches.
-- **Low scores.** The grid uses the Dixon and Coles correction for 0-0, 1-0, 0-1 and 1-1, with one parameter per league fitted on actual goals.
+- **Low scores.** The grid uses the Dixon and Coles correction for 0-0, 1-0, 0-1 and 1-1, with one parameter per league, `rho`, fitted on actual goals. It is searched from -0.20 to 0.20 in steps of 0.01.
 
 ### The pass mark
 
 `backtest` prints the log loss of the result market for the closing odds, for the baseline, and for the league's base rates (the share of home wins, draws and away wins, applied to every match). A forecast that knows nothing scores 1.0986.
 
-The baseline and `backtest` are built first. The decay and the blend weight are chosen on 2024/25, one pair of values for all five leagues, and stored in the package for `sheet` to use. The prior for promoted teams is computed from seasons up to 2024/25 only. The mark is then judged on 2025/26 with those values untouched, so the gate is not tuned on the season it is judged on. If the baseline's result log loss is more than 5% worse than the closing odds' in any of the five leagues, the build stops and the owner is told before any worker is written. The base-rate line shows how much of that gap a know-nothing forecast would cover.
+The baseline and `backtest` are built first. The decay and the blend weight are chosen on 2024/25, one pair of values for all five leagues, and stored in the package for `sheet` to use. The prior for promoted teams is computed from seasons up to 2024/25 only. The mark is then judged on 2025/26 with those values untouched, so the gate is not tuned on the season it is judged on. A new tuning computes the prior first, because the choice of the pair depends on it. If the baseline's result log loss is more than 5% worse than the closing odds' in any of the five leagues, the build stops and the owner is told before any worker is written. The base-rate line shows how much of that gap a know-nothing forecast would cover.
 
 ## 12. Pricing
 
@@ -574,13 +640,13 @@ A player's expected goals in the match are his team's adjusted rate, times his s
 
 In a `pre-expected` run the scorers line says to wait for the team sheets. A rate adjustment for a missing striker does not remove him from the shares, so a list before the team sheet could name a player who is out.
 
-In a live run the list covers the players on the pitch. A player's expected goals are the goals his side is still expected to score, from the grid, times 0.9, times his share of the scoring figures of the rated players on the pitch. The other tenth is for substitutes still to come and for own goals. The formula treats those goals as a Poisson count. In play they are not quite one, because of the low-score correction, so a player with two fifths of his side's goals can be out by up to about a point.
+In a live run the list covers the players on the pitch. A player's expected goals are the goals his side is still expected to score, from the grid, times 0.9, times his share of the scoring figures of the rated players on the pitch. The other tenth is for substitutes still to come and for own goals. The formula treats those goals as a Poisson count. In play they are not quite one, because of the low-score correction, so a player with two fifths of his side's goals can be out by about a point, and by up to 1.3 for a strong side that trails.
 
 ### The remainder function
 
 One function prices the rest of a match from a given minute, score and set of players sent off. It scales each adjusted rate by the share of scoring still to come and by the red-card factors, builds the grid for the remainder, and adds the current score. It then weights each final score by the low-score correction at the full-match rates, and renormalises. A state priced live therefore equals the pre-match grid given that state. This is exact with no sending-off, and an approximation after one.
 
-- **Share of scoring still to come.** From the league's goals this season by minute band. At half-time it is the second half's share, a little over half.
+- **Share of scoring still to come.** From the league's goals this season by minute band, on the scoreboards the sheet fetched. While those hold fewer than 100 goals, one typical spread is used for every league. At half-time it is the second half's share, a little over half.
 - **Red cards.** A side with a player sent off scores at about two thirds of its rate, and its opponent at about one and a quarter. These are published estimates used as constants.
 - **Next goal.** Read from the grid of final scores this function gives. With *i* home goals and *j* away goals still to come, the next goal is the home side's with chance `i / (i + j)` and the away side's with chance `j / (i + j)`. Each is summed over the grid. No further goal is the chance that the current score is final.
 - **Goals still expected.** Read from the same grid: the mean of a side's final goals, minus its goals now. The low-score correction is in it.
@@ -604,7 +670,7 @@ One function gives the goals still expected, and `live.md`, `priced.md`, `priced
 | `goals still expected in the time left` | The goals still expected, from the grid |
 | `full-match goal rate, sendings-off not counted` | The two rates for the whole match, before the remainder function |
 
-Before kickoff there is one table, headed `goal rate`.
+Before kickoff there is one table, headed `goal rate`. In added time a line under the two live tables says what is not modelled (section 9).
 
 The correction is a required input. It has no default, because a price without the headline's own correction would contradict the headline. Live pricing, the next goal and the live branches all use this function at the current state.
 
@@ -660,8 +726,9 @@ adjusted away rate = away rate x product(1 + s/100 for applied away_rate lines)
 
 This is the guard against counting a fact twice.
 
-- An absence counts only if the player had at least half of his team's minutes over the minutes window. Otherwise his absence is already in the baseline.
+- An absence counts only if the player had at least half of his team's minutes over the minutes window. Otherwise his absence is already in the baseline, or, for a player with no minutes in the window, there is no share to test him on.
 - A return counts only if he had less than half, and is in the confirmed eleven or is reported to start.
+- When a side's Players table has no rows, no share is known, and no absence or return of that side counts.
 
 A published team sheet outranks the notes. A side's team sheet is published when the sheet's Eleven section shows a confirmed eleven. From then on a player who starts is not absent, and a player who does not start is not a starter, whatever the notes say. A player `live.md` shows on the pitch is not absent either. "Reported to start" counts only while the team sheet is not out.
 
@@ -746,10 +813,10 @@ Collects what Python cannot see about one team, and passes on the team news abou
 | | |
 |---|---|
 | Given | The team, the sheet path, its output path. |
-| Must find | Who is unavailable and why (injury, suspension, illness, other). The expected eleven when the team sheet is not out. A predicted line-up on a preview or a line-up site counts as one, and is `reported`. At least two sites are tried before `QUIET selection`. Each different eleven is its own fact, and one that two sites share is one fact that names both. The statement says what the page calls it, such as a writer's prediction or a fan vote. It says so when the page is older than the team's last match, and says `undated page` when the page has no date. A change of manager this season. A stated selection decision, such as a confirmed rest. |
-| May add | The season xG of the team's two or three players with the highest xG, when an open page states it, labelled as that source's figure, with the competition when the page names it. Their goals may be quoted beside it when that page gives them, never copied from the sheet. |
-| Must | Give every fact a source it actually opened, a date, and `confirmed` or `reported`. The date is the source's, never the event's. Prefer the club or the league over a rewrite. When two sources disagree about a player, report both, each on its own line. Use the player's name as the sheet spells it. Report what a page opened for its own team says about the opponent's absences, returns, rests or expected eleven, as an `availability` or `selection` fact that names the opponent. Report a quote for what it was said about: when a player will train is not when he will play. |
-| Must not | Add a detail the source does not state, or drop a doubt it does. Retype a sheet number. Predict a result. Suggest an adjustment or a size. Describe mood. Fill a quiet topic with an older story. Search for the opponent's news. Carry a price, odds or a pick from a betting preview into the notes. Run `golazo`. |
+| Must find | Who is unavailable and why (injury, suspension, illness, other), and for a ban the card and the match it was shown in. Who is back. The expected eleven when the team sheet is not out. A predicted line-up on a preview or a line-up site counts as one, and is `reported`. At least two sites that do not carry the same article are tried before `QUIET selection`. Each different eleven is its own fact. One that two sites share is one fact that names both, unless the two pages carry one article. The statement says what the page calls it, such as a writer's prediction or a fan vote. It says so when the page is older than the team's last match, and says `undated page` when the page has no date. A change of manager this season. A stated selection decision, such as a confirmed rest. |
+| May add | The season xG of the team's two or three players with the highest xG, and of its two leading scorers by the sheet, when an open page states it, labelled as that source's figure, with the competition when the page names it. Their goals may be quoted beside it when that page gives them, never copied from the sheet. |
+| Must | Give every fact a source it actually opened, a date, and `confirmed` or `reported`. The date is the source's, never the event's. Prefer the club or the league over a rewrite. When two sources disagree about a player, report both, each on its own line. Use the player's name as the sheet spells it. Report what a page opened for its own team says about the opponent's absences, returns, rests or expected eleven, as an `availability` or `selection` fact that names the opponent. Report a quote for what it was said about: when a player will train is not when he will play, and a quote about an earlier match names that match. Give a period, such as "three or four weeks", with the day it was said or is counted from, when the page gives it. Write the manager's quote and the page's own claim as two facts, `confirmed` and `reported`. Count two pages with one article as one source: the source is the page that was opened, and the statement says whose article it is. Look for a printed date at the top, under the headline and at the foot before calling a page undated. |
+| Must not | Add a detail the source does not state, or drop a doubt it does. Say of each player what a page says of a group. Write from a page that no longer holds, or that is about another match and says nothing that still holds for this one, an old or undated expected eleven excepted. Retype a sheet number. Predict a result. Suggest an adjustment or a size. Describe mood. Fill a quiet topic with an older story. Search for the opponent's news. Carry a price, odds or a pick from a betting preview into the notes. Run `golazo`. |
 
 A coach's press conference is a source for who is available and who is rested. It is not a source for how the team feels.
 
@@ -768,7 +835,7 @@ FACT player-xg reported | <player> 7.4 xG and 5 goals in 15 matches, <competitio
 QUIET selection | no expected eleven found
 ```
 
-The categories are `availability`, `selection`, `manager`, `player-xg` and `other`. A topic with nothing found gets a `QUIET` line, which is about the gatherer's own team only. The file contains nothing else. The recency rule is about news, not about states still in effect: a long-term absence whose expected return is after the match, a suspension still being served, or a manager appointed this season is reported with the date of its source however old that is. An older story that is no longer in effect, or was only ever a one-off report, never fills a quiet topic.
+The categories are `availability`, `selection`, `manager`, `player-xg` and `other`. A topic with nothing found gets a `QUIET` line, which is about the gatherer's own team only. `golazo check` refuses a file with no line for one of the first four categories. The file contains nothing else. The recency rule is about news, not about states still in effect: a long-term absence whose expected return is after the match, a suspension still being served, or a manager appointed this season is reported with the date of its source however old that is. An older story that is no longer in effect, or was only ever a one-off report, never fills a quiet topic.
 
 ### `match-reader`
 
@@ -778,8 +845,8 @@ Describes the match so far. It decides nothing.
 |---|---|
 | Given | The sheet, `live.md`, earlier notes for this match when they exist, its output path. |
 | Must describe | What each substitution changed in personnel and shape. Which side has had the chances in each period and in the last 15 minutes. Cards, and who is at risk of a second. An injury or a knock the commentary shows. |
-| Must | Quote counts from `live.md`. Take positions from `live.md`. Say `unknown` when a position is unknown. Count the last 15 minutes from the lines under that heading, because `live.md` prints no totals for them. Write minutes as whole numbers: `live.md` prints `45'+2'`, and that is `45`. When `live.md` says `commentary not available`, say that, and not none or zero. |
-| Must not | Predict. Suggest an adjustment or a size. Search the web. Run `golazo`. |
+| Must | Quote counts from `live.md`. Take positions from `live.md`. Say `unknown` when a position is unknown. Count the last 15 minutes from the lines under that heading, because `live.md` prints no totals for them. Write minutes as whole numbers: `live.md` prints `45'+2'`, and that is `45`. When `live.md` says `commentary not available`, say that, and not none or zero. Read counts by period that are below Totals as late commentary, and not as an event. |
+| Must not | Predict. Suggest an adjustment or a size. Describe Baseline from here, which is a calculation. Write that the match or the half is over when `live.md` has an added-time line. Search the web. Run `golazo`. |
 
 Output:
 
@@ -807,8 +874,8 @@ Argues one brief. It does not see the other three cases or the wild card.
 | | |
 |---|---|
 | Given | Its brief, the sheet, the notes when they exist, and in a live run `live.md` and `match-so-far.md`, and its output path. It is never given an earlier run's rulings. |
-| Must | Propose at most three adjustments in its allowed direction. Tie each to a fact with its source. For an absence or a return, give the player, his minutes share, and whether the news is `confirmed` or `reported`. End a fact from the sheet with the strongest figure against the proposal in the same section, from either team's block, in one clause and without answering it. Name the strongest objection the facts support, and say why it does not win. End with the fact that would kill the case. |
-| Must not | Add a fact that is not in its inputs. Count two measures of the same thing as two reasons. Upgrade a `reported` fact to `confirmed`, or a `QUIET` topic to a fact. Propose on a notes fact that the published team sheet or `live.md` contradicts. Say that a figure covers more than the sheet says it does. Search the web. Run `golazo`. State a probability or a result. |
+| Must | Propose at most three adjustments in its allowed direction. Tie each to a fact with its source. For an absence or a return, give the player, his minutes share, and whether the news is `confirmed` or `reported`. End a fact from the sheet with the strongest figure against the proposal in the same section, from either team's block, in one clause and without answering it. In Scoring and Scoreline profile, look for it first in the venue column beside the figure quoted. When a proposal rests on recent results, give in the prose the `league rank` of the opponents that Schedule lists, and any sending-off in those matches. Name the strongest objection the facts support, and say why it does not win. End with the fact that would kill the case, in a thin case too. |
+| Must not | Add a fact that is not in its inputs. Count two measures of the same thing as two reasons. Upgrade a `reported` fact to `confirmed`, or a `QUIET` topic to a fact. Call an absence from this match confirmed on a quote about an earlier one. Write that a side was a man short because of a `sent off` line. Argue from an added-time line that the result or the half is settled. Propose on a notes fact that the published team sheet or `live.md` contradicts. Say that a figure covers more than the sheet says it does. Search the web. Run `golazo`. State a probability or a result. |
 
 If the facts do not support the brief, it says the case is thin and proposes nothing. It does not manufacture a case.
 
@@ -831,7 +898,7 @@ then the argument in prose, then:
 KILL | <the fact that would kill this case>
 ```
 
-A thin case has `PROPOSE NONE` in place of the proposals.
+A thin case has `PROPOSE NONE` in place of the proposals. It still has its prose and its `KILL` line: `golazo check` refuses a case with no `KILL` line, or with two.
 
 ### `wildcard`
 
@@ -841,10 +908,10 @@ The one voice that assumes the consensus is wrong. It writes how the most likely
 |---|---|
 | Given | The same files as an advocate, and its output path. |
 | Target | The result with the highest baseline probability, from the sheet's Baseline section, or from `live.md` in a live run. |
-| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. When a step runs against its figure, say so in the step and give the figure. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
-| Must not | Write a `FRAGILE` line with no sheet number behind it. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Propose an adjustment or a size. State a probability. Search the web. Run `golazo`. |
+| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. Give both sides' figure in every step. When a step runs against its figure, say so in the step and give the figure. In added time, take the route through what is still to be played. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
+| Must not | Write a `FRAGILE` line with no sheet number behind it. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Write as settled an absence that the notes report, doubt, or take from a quote about an earlier match. Write that a side was a man short because of a `sent off` line. Call a side weak that has no `league rank` on the sheet. Propose an adjustment or a size. State a probability. Search the web. Run `golazo`. |
 
-What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents, a key player just back.
+What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents by their `league rank`, a key player just back.
 
 Output:
 
@@ -864,7 +931,7 @@ Rules, prices, and writes the read.
 |---|---|
 | Given | Every file in the run folder, and an earlier run's notes and rulings for the same match when they exist. |
 | Rulings | One per proposal: accept, shrink or reject. It cannot originate one. |
-| Must check | Every figure the fact quotes, each in the file it comes from. For an absence or a return, the player's minutes share in the Players section too. The minutes rule. That no proposal rests on a notes fact that the published team sheet or `live.md` contradicts. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no proposal, whatever its kind, rests on a sending-off in this match. The figure against that the advocate gives, or one it finds itself when the fact has none. Every proposal with the same kind of evidence by the same test, whichever side it helps: a last-six figure against the season and against that side's split at this venue, and a `tempo` figure against the home side's home split and the away side's away split. The reason says what the check showed. |
+| Must check | Every figure the fact quotes, each in the file it comes from. For an absence or a return, the player's minutes share in the Players section too. The minutes rule. That no proposal rests on a notes fact that the published team sheet or `live.md` contradicts. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no proposal, whatever its kind, rests on a sending-off in this match. The figure against that the advocate gives, or one it finds itself when the fact has none. Every proposal with the same kind of evidence by the same test, whichever side it helps: a last-six figure against the season and against that side's split at this venue, and a `tempo` figure against the home side's home split and the away side's away split. When two proposals fail the same test by about the same share, they are cut by about the same share. The reason says what the check showed. |
 | Must shrink | While the team sheet is not out, a proposal that rests on a `reported` selection. A proposal that relies on a number a `FRAGILE` line flags staying as it is. A flag is cited only against a proposal that rests on the flagged number. |
 | Order | Write `rulings.md`. Run `golazo price` once. Write `read.md` from `priced.md`. |
 | Must not | Add a fact. Edit `rulings.md` after pricing. Put a probability or a goal rate for this match in `read.md` that is not in `priced.md`. Compute a new figure: no sum, difference, average, rate, share or percentage. It may count the rows a list shows. A figure quoted from the sheet, the notes or the live files is quoted as its file has it. Advise a bet, a stake or a price. Search the web. Run any command but `golazo price`. |
@@ -875,23 +942,23 @@ A `FRAGILE` line is a reason to shrink or reject a proposal only when the propos
 
 `read.md`, in this order:
 
-1. **Title.** The match, the state, and when it was priced.
-2. **State now.** Live runs only: the minute and score from the `PRICED_AT` line, each goal and any sending-off so far, and every `CHANGED` line with the rulings it undercuts.
+1. **Title.** The match, the state, and when it was priced. With a `PRICED_LATE` line, that the kickoff time had passed and that these are prices from before kickoff.
+2. **State now.** Live runs only: the minute and score from the `PRICED_AT` line, each goal and any sending-off so far, and every `CHANGED` line with the rulings it undercuts. With an added-time line under Rates, that the match or the first half is still being played. The read then nowhere calls the result certain or the half over.
 3. **Headline.** A table of the result, margin, totals and both teams to score, then the likeliest scores and the two goal rates. Adjusted, with the baseline in brackets. In a live run the two figures are the goals still expected in the time left, called by that name. Then at most three sentences, below.
 4. **How it plays out.** The script in a few sentences, then the branches as a table, then which way the result and the total goals moved from the baseline. A live run begins with who is likelier to score next.
 5. **The match.** Who is in and who is out, where the sides stand and how they come in, how each scores and concedes, what is around this match, and style when there is a clear contrast.
-6. **Scorers and corners.** The scorers as `priced.md` has them, or that they wait for the team sheets. The corners line, or that neither side is flagged for corners.
+6. **Scorers and corners.** The scorers as `priced.md` has them, or that they wait for the team sheets. The corners line, or that neither side is flagged for corners. A side with too few matches for a flag is said to have too few.
 7. **The wild card.** The route, the probability that the most likely result does not happen, and the `FRAGILE` lines.
 8. **What would change this read.** Facts, such as the team sheet in a `pre-expected` run, a named substitution, or the first goal.
 9. **What the numbers do with that.** One sentence for each applied ruling, one for the rejections together, one for the players who are not in the numbers, and at most one for a figure on the sheet that no case used.
 
 The order lets the owner stop at any point. The answer comes first, the football next, and the arithmetic of the rulings last. The match is the longest section.
 
-**The three sentences after the headline.** Who is favourite, with the two sides' chances of winning next to each other and no difference worked out. What the first goal does, or in a live run the next one, from the branches. Who is missing, by the test below, each with `confirmed` or `reported` unless the team sheet has settled it.
+**The three sentences after the headline.** Who is favourite, with the two sides' chances of winning next to each other and no difference worked out. What the first goal does, or in a live run the next one, from the branches. Who is missing, by the test below, each with `confirmed` or `reported` unless the team sheet has settled it. For a side with no rows in its Players table, that the sheet cannot show who its regular starters are.
 
 **The branch table.** One row for each branch in `priced.md`: its chance, then the home, draw and away figures, under the teams' names. The script does not recite them. The read does not say which case carried or won, because a case can have its ruling applied while the figures move the other way.
 
-**Who is missing, and who is not in the numbers.** Two tests decide, and not the judge's view of who matters. They cover the players the notes report as out, doubtful or back, and those on the `MISSING` line once the team sheet is out. A *regular* has at least half of his team's minutes in the window. A player *outside the window* is on the `on the roster with no minutes in the window` line. Being on that line never makes a player missing.
+**Who is missing, and who is not in the numbers.** Two tests decide, and not the judge's view of who matters. They cover the players the notes report as out, doubtful or back, and those on the `MISSING` line once the team sheet is out. A *regular* has at least half of his team's minutes in the window. A player *outside the window* is on the `on the roster with no minutes in the window` line. Being on that line never makes a player missing. When a side's Players table has no rows, nobody belongs to either group.
 
 | Test | A player passes when |
 |---|---|
@@ -900,9 +967,19 @@ The order lets the owner stop at any point. The answer comes first, the football
 
 A player outside the window is not in the numbers although the minutes rule rejects a proposal on his absence, because the sheet has no minutes share to test him on.
 
+Once the team sheet is out, a player on the `MISSING` line counts as out in both tests, whatever the notes say. So does any other player who does not start and whom a note calls out of this match or doubtful for it, unless a later `confirmed` fact says that he is available. Neither holds for a player whom `live.md` shows on the pitch. While the team sheet is not out, a player is out only when a source says so of this match, or of a period that covers it. A period is counted from the date the note gives for it, or else from the date of its source, and the read gives that date with it. The notes can disagree:
+
+| The notes | The read |
+|---|---|
+| A `confirmed` fact says that he is out of this match, or for a period that covers it, and no `confirmed` fact of the same day or later says otherwise | He is out, even when another note calls him a doubt |
+| A `confirmed` fact says that he is available for this match, and no note of the same day or later says otherwise | He is back, and neither out nor a doubt |
+| Otherwise, when a note calls him a doubt, when they disagree about him, or when the only quote about him was about an earlier match | He is a doubt, with the status of the note that the doubt comes from. The match gives what each note says |
+
+A side's long-term absentees, who have not played this season as far as the sheet shows, share one clause.
+
 **Density.** Each paragraph of The match opens with its point in plain words and then gives the two or three figures that carry it. They are the figures that separate the two sides, or that would surprise someone who knows the table. A record of wins, draws and defeats counts as one figure. The judge looks first for a long league run, a near-empty or crowded band in Timing, a one-sided record in Game state, a dated absence that lines up with a change in results, and many changes between the last two elevens.
 
-**Qualifiers stay.** Who said it, that he only thinks so, that an eleven is a fan vote, or that a page dates from before the side's last match all stay in the read. When the notes give two reasons for one absence, the read gives both. Two sources that agree on an eleven are not stronger evidence than one when either is undated or older than the side's last match. A predicted eleven is compared with the last two elevens on the sheet.
+**Qualifiers stay.** Who said it, that he only thinks so, that an eleven is a fan vote, or that a page dates from before the side's last match all stay in the read. When the notes give two reasons for one absence, the read gives both. Two sources that agree on an eleven are not stronger evidence than one when either is undated or older than the side's last match. A predicted eleven is compared with the last two elevens on the sheet. One that includes a player whom its own page marks as out is left out of the read.
 
 **Season counts that differ.** A count in the notes is the later one only when the note names this league, its count is higher, and that side's `roster goals` line ends in `short`. A count for another competition, or for all of them, is a different count, and the read says what each covers. Otherwise the read gives both figures with their files, and says that they differ or that the note does not name its competition.
 
@@ -952,7 +1029,7 @@ Claude Code allows a subagent to start further subagents. This design does not u
 4. Four `advocate` runs and `wildcard` together.
 5. `golazo check`.
 6. `judge`.
-7. Confirm that `priced.md` begins with `PRICED` and that `read.md` exists. Run `golazo record`. Commit the run folder and push. Tell the owner the `PRICED` line and the path to `read.md`. Do not recap the argument.
+7. Confirm that `priced.md` begins with `PRICED` and that `read.md` exists. Run `golazo record`. Commit the run folder and push. Tell the owner the `PRICED` line, the `PRICED_LATE` line if there is one, any `CHANGED` lines, and the path to `read.md`. Do not recap the argument.
 
 ### Live
 
@@ -967,8 +1044,9 @@ Claude Code allows a subagent to start further subagents. This design does not u
 ### Failure
 
 - A failed `check` sends that worker back once with the bad lines. A second failure ends the run.
+- A line from `check` that is not about a worker's file ends the run, because no worker can fix it: one about `baseline.json`, `live.json` or `match.json`.
 - A worker that errors ends the run.
-- Any other command that exits 1 ends the run, and its stderr is shown to the owner.
+- Any other command that exits 1 ends the run, and its stderr is shown to the owner. When the message says to run the command again in a minute, he is told to start `/match` again in a minute: the run itself is not continued.
 - A run that ends early is not recorded. Its folder is left in place.
 
 ### Time
@@ -1030,13 +1108,13 @@ The file is never edited. There is no shared ledger, so two runs cannot conflict
 
 ### The `score` report
 
-For each record whose match appears in a season file, `score` computes the log loss of the baseline and of the adjusted numbers for the result, over 2.5 and both teams to score. For runs before kickoff it adds the closing odds' log loss for the result and for over 2.5, with the margin removed by normalising the inverse odds. The files have no odds for both teams to score.
+For each record whose match appears in a season file, `score` computes the log loss of the baseline and of the adjusted numbers for the result, over 2.5 and both teams to score. For runs before kickoff it adds the closing odds' log loss for the result and for over 2.5, with the margin removed by normalising the inverse odds. When some of those runs had no closing prices in the file, `(earlier prices for 1 of 2)` stands after the figure. The files have no odds for both teams to score.
 
 The report has these sections, in the order below, apart from the last, which prints second:
 
 - **By state** (`pre-expected`, `pre-confirmed`, `half-time`, live): the count, and baseline, adjusted and market log loss for each market.
 - **Wild card**: runs with a `FRAGILE` line against runs without. The count, the adjusted log loss, the share of runs where the most likely result failed, and the share the model expected.
-- **Pending**: recorded matches not yet in a season file.
+- **Pending**: recorded matches not yet in a season file, with the days since kickoff, `N/A` before it. A match moved by more than a day after its run is not recognised in the season file and stays here.
 - **No closing odds**, printed only when there are some: runs left out of a market's comparison because the season file has no usable prices for it.
 
 In every table `n` counts runs, not matches: a match priced more than once appears more than once in a row. In the wild card table, read `failed` against `expected` within a row and not `adjusted` across rows, because the rows mix runs from different stages of a match and a late live run has a low log loss whatever was flagged.
@@ -1125,25 +1203,40 @@ The favourite scored first and still drew. Before kickoff the model gave that se
 
 | Case | Behaviour |
 |---|---|
-| A name matches no team, or two | `open` exits 1 and lists the candidates |
+| A name matches no team, or two | `open` exits 1 with the nearest names and the leagues covered, or with the names that match |
+| The names are typed away side first | The run has the real home side. A `note:` line on stderr says so |
 | Two fixtures between the same teams ahead | The earlier one, unless `--date` is given |
 | Match postponed, cancelled, abandoned or finished | `open` exits 1 with the status |
+| Match delayed or suspended | The same, and the message says that it can be opened after the restart |
 | Team sheet published after `open` | The run stays `pre-expected`. A new run is `pre-confirmed` |
-| Fewer than three matches in the minutes window | The sheet says the usual eleven is unreliable |
+| Fewer than three matches with a line-up in the minutes window | The sheet says the usual eleven is unreliable |
+| A team sheet, and no line-up in the minutes window | `MISSING` and `NEW` read `not available (no line-up in the window)` |
+| Fewer than six league matches with corner figures | The corners flag is `N/A`, with that reason |
 | Promoted team | Strengths start from earlier promoted teams' average |
 | Season file behind | Topped up from ESPN scoreboards |
-| Season file has a team name with no mapping | Exit 1, naming it |
+| The current season's file is not published yet | Exit 1, saying that the tool works again once it is |
+| Season file has a team name with no mapping | Exit 1, naming it and `scripts/build_names.py` |
+| A bad cell in a cached file of a finished season | Exit 1, naming the cached copy to delete once the source is corrected |
+| `fit_settings.json` is missing, not JSON, or has a missing or unusable value | Exit 1, naming the file and the key |
 | An ESPN field is missing or renamed | Exit 1, naming it. No default is substituted |
-| Network failure | Exit 1. No partial file |
-| A substitute with no earlier start | Roster position, or `unknown` |
+| ESPN gives a player no position | Unknown, and not an error. `N/A` on the sheet, `unknown` in `live.md` |
+| Connection error, one in the TLS handshake included, timeout, HTTP 429 or 5xx | Exit 1 after three attempts. No partial file |
+| HTTP 403 or 404 | Exit 1 after one attempt, saying what was asked for |
+| A refused certificate or a proxy fault | Exit 1 after one attempt, naming the setting to check |
+| A substitute with no earlier start | Roster position, or `unknown` when the roster has none |
 | A player with no minutes in the window in the eleven | Listed under `NEW` |
 | Own goal | Counts for the team's rate, for no player |
-| Minute in added time (`45'+2'`) | Treated as minute 45, or 90 in the second half |
+| Minute in added time (`45'+2'`) | Treated as minute 45, or 90 in the second half. `live.md` and `priced.md` have a line saying that the time left is not modelled |
 | Empty commentary in a live run | `live.md` says so. Pricing still runs |
 | A goal, red card or substitution during the run | `CHANGED` lines. The read has them under State now, before any price |
 | A goal, red card or substitution that the feed takes back during the run | `CHANGED` lines too. It is priced as if it had not happened |
 | The feed corrects the minute of a red card or a substitution | No `CHANGED` line |
+| A red card in the events for a player whom the line-up still has on the pitch, or one with no minute yet | `live` and `price` exit 1 and say to run the command again in a minute |
 | `golazo live` in a folder that has a live file | Exit 1. A new run is opened |
+| `golazo sheet` in a folder where a worker has written, or that has `live.md`, `rulings.md` or `priced.md` | Exit 1. A new run is opened |
+| `match.json`, `baseline.json` or `live.json` damaged, or a baseline of another match | Exit 1 in every command that reads it, naming the file and what is wrong |
+| A run opened before kickoff and priced after it | Priced as before kickoff, with a `PRICED_LATE` line |
+| `golazo score` outside the repository | Exit 1, saying to go to the repository |
 | A play in the commentary ahead of the clock | Counted, in the band of its own minute |
 | A proposal over its cap | The judge may shrink it to the cap. Applied over the cap, `price` exits 1 |
 | A proposal in the wrong direction or of a disallowed kind | Must be rejected, or `price` exits 1 |
@@ -1169,15 +1262,28 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | Scorers use goals and shots on target, not xG | Rewards volume over chance quality | A player xG source |
 | The starters share 85% of a side's goals, with the same minutes for each | A starter who usually goes off early is over-read | Each player's expected minutes |
 | In a live run the players on the pitch share 90% of the goals still expected, whatever the minute | Too little late in the match, when few substitutions are left | A share that grows as the substitutions run out |
-| Live scorers treat the goals still expected as a Poisson count | The low-score correction bends the count. A player with two fifths of his side's goals can be out by up to about a point | Sum `1 - (1 - share) ^ goals` over the grid |
+| Live scorers treat the goals still expected as a Poisson count | The low-score correction bends the count. A player with two fifths of his side's goals can be out by about a point, and by up to 1.3 for a strong side that trails | Sum `1 - (1 - share) ^ goals` over the grid |
 | After a sending-off the low-score correction still uses the full-match rates | Approximate for the low scores of a match with a red card. Exact without one | Rates that join the part before the card to the part after it, from the minute of the card |
 | Under the low-score correction the order and timing of goals within a match are an assumption: every order of a given final count is equally likely, and both sides share one timing shape | The "scores first", "next goal" and "0-0 at 60" figures rest on it, and so does "no goal in the next 15 minutes" | A model of goal times |
 | League runs are counted within this season | A run that began last season is cut at the first match | Pass both seasons' rows, and say so in the label |
 | The last two elevens are from league matches | The eleven of a cup match in between is not seen | Fetch the summaries of the other competitions too |
 | The fit ignores xG | Slower to see a real change in chance creation | Add it after a full season can be back-tested |
+| The search for the low-score correction `rho` stops at 0.20 either way (`model.RHO_BOUND`) | A league that needs more is held at the bound: 20 of the 98 fits of `ger.1` 2024/25 are at -0.20, and none in the other nine league seasons of 2024/25 and 2025/26. `golazo backtest` prints how many fits sat on the bound | A wider search, checked with `backtest` |
+| One match that a value of `rho` makes impossible rules that value out, whatever the match's weight | An old match with an extreme rate can limit `rho` for the league. Not seen on real seasons | Leave out a match whose weight is negligible |
+| A score whose chance the low-score correction would make negative is set to zero | Only at extreme rates, where the fitted `rho` is outside the range the correction is valid for | Bound `rho` for each match |
+| The prior for promoted teams counts as six matches | The same in every league and at every half-life, and untested | Choose it with `backtest` |
+| A prior of 0.85 and 1.15 stands in when no past season given shows a promoted team | A guess. The commands use the pair in `fit_settings.json`, which was computed from past seasons | More past seasons |
+| With no shots on target in any match, a shot on target counts as 0.3 goals | One figure for every league | The league's own ratio from an earlier season |
+| One spread of goals over the match for every league while the scoreboards hold fewer than 100 goals | The league's own spread is not in the first weeks' live prices, nor in the chance of 0-0 at minute 60 before kickoff | Each league's spread from its last full season |
+| A player's scoring figure is pulled toward zero as if by six full matches without a goal or a shot on target | The same for every position. A single goal is over-read for a player with very few minutes | Shrink toward his season rate or the average of his position |
 | The minutes rule is applied by the judge | A model can misread a table | Name players on proposals and check in `price` |
-| Added time is folded into minutes 45 and 90 | Understates late scoring a little | Model added time |
+| Added time is folded into minutes 45 and 90 | Understates late scoring a little. At minute 90 the score is final however long is still to play, and in the first half's added time the half is priced as over. A line in `live.md` and `priced.md` says so | Model added time |
 | Corners are a flag, not a model | No probability | A count model, if the owner comes to rely on corners |
+| Teams level on corners all take the highest of their places | Four teams level at the bottom of 20 all rank 17th, and none is flagged | Rank from the bottom as well |
+| A proposal line with neither its keyword nor a vertical bar reads as prose | It is lost without a message, because a sentence about a rate can look the same | Refuse a line that starts with a target, a signed number and a kind |
+| In the notes, a fact about the opponent covers its topic for `check` | Nobody may have looked for the team's own news | A field in `FACT` for the team it is about |
+| The corners and the fit's settings in `baseline.json` are checked for type and not for range | One edited by hand to -1 is printed | A range for each figure |
+| A goal rate, and a player's figure, may be at most the ten goals a side that the grid counts (`grid.MAX_GOALS`) | A rate near ten is priced low, because many of its goals are outside the grid. The largest in any fit of the five leagues from 2024/25 to December 2026 is 5.1 | A higher `MAX_GOALS` |
 | ESPN is undocumented | It can change without notice | The keyed fallback behind the same module |
 | The gatherer relies on web search | It can miss a late injury | A structured injury source |
 
@@ -1189,6 +1295,7 @@ A suggested layout. The module split is the builder's.
 golazo/                 the package: cli, model, pricing, sheet, rulings, record, rundir
 golazo/data/            the only place that makes a network request
 golazo/names/           one mapping file per league
+scripts/                   build_names.py, and capture_live.py for the test fixtures
 .claude/agents/            gatherer.md, match-reader.md, advocate.md, wildcard.md, judge.md
 .claude/skills/match/      SKILL.md
 .claude/settings.json      pre-approved commands
@@ -1198,9 +1305,9 @@ tests/                     with saved responses as fixtures
 docs/superpowers/specs/    this document
 ```
 
-- **Python** 3.11 or later. `requests` is the only runtime dependency. The fit and the grid are small enough for the standard library. `pytest` and `ruff` for development.
-- **Cache.** Responses for finished matches are cached under a directory that is not committed.
-- **Name mapping.** For each league, each team's ESPN id, ESPN name, season-file name and aliases the owner might type. Built once from the standings and the season file, and updated when teams are promoted.
+- **Python** 3.11 or later. `requests` is the only runtime dependency. The fit and the grid are small enough for the standard library. `pytest`, `ruff` and `mypy` for development.
+- **Cache.** Summaries and scoreboards from the day before yesterday back, and the files of finished seasons, are cached as fetched under a directory that is not committed: `.cache/golazo` in the folder the command runs in, or the one named in `GOLAZO_CACHE`.
+- **Name mapping.** For each league, each team's ESPN id, ESPN name, season-file name and aliases the owner might type. `python scripts/build_names.py LEAGUE` drafts the file from the standings and the season file, and is run again when teams are promoted. It overwrites the aliases written by hand, so the result is compared with git before it is kept.
 - **Network.** The session must be able to reach `site.api.espn.com` and `football-data.co.uk`. Both answered from the default cloud environment.
 
 ### Agent files
@@ -1250,7 +1357,12 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 ## 22. Tests
 
-`pytest`, with no network. Fixtures are saved responses. The finished-match summary has its odds and news keys removed. The pre-match summary and the two dated scoreboards keep theirs, so the stripping can be tested. The one-event own-goal scoreboard and the two summaries of a match in play, one at the interval, have them removed. One test asserts that only the data package imports the HTTP client.
+`pytest`, with no network. `ruff check .` and `mypy golazo` are clean. Fixtures are saved responses. The finished-match summary has its odds and news keys removed. The pre-match summary and the two dated scoreboards keep theirs, so the tests can show that a summary is stripped and that nothing is read from a scoreboard's. The one-event own-goal scoreboard and the two summaries of a match in play, one at the interval, have them removed. One test asserts that only the data package imports the HTTP client.
+
+**Whole runs**
+
+- One run before kickoff and one live run, from `open` to `score`, on the `baseline.json` that `sheet` wrote.
+- A run with players for whom the feed gives no position.
 
 **Pricing**
 
@@ -1281,22 +1393,27 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 - A substitute with earlier starts gets his usual position. One without gets his roster position. One with neither gets `unknown`.
 - A season file that ends before the last match is topped up.
 - An unmapped team name exits 1 and names it.
-- A missing ESPN field exits 1 and names it.
+- A missing ESPN field exits 1 and names it. A missing position is unknown.
+- A request is tried three times for a failure that can pass, and once for any other.
 - The league runs of three or more, at all venues and at one, and a run that is only a second name for another is left out.
 - The last two elevens and the changes between them, by player id.
 - The `roster goals` line in each form: `short`, `over`, `own goals for N/A`, and absent when the goals add up.
 - The players with no minutes in the window, with `1 appearance` and `1 goal` in the singular.
 - A live fixture counts shots and corners into the right bands, and they equal the feed's totals.
 - A state change between `live.md` and pricing prints a `CHANGED` line. So does a sending-off or a substitution that is taken back. A corrected minute prints none.
+- `live` and `price` refuse a red card that the line-ups do not show yet.
+- `sheet` refuses a folder with a file that rests on the sheet.
 - `live` refuses a folder that has a live file, and `live.json` has its seven keys and no other.
 - The labels of the sheet and of the live files that the definitions cite are the ones the code prints.
-- No file written into a run folder contains an odds key.
+- No file written into a run folder contains a betting key, and nothing is read from one, on feeds that have all five keys in every object.
 
 **Check, record, score, backtest**
 
-- `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, and a missing first line.
+- `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, a missing first line, a case with no `KILL` line, notes that leave out a topic, and a first line that differs from the run's own files.
+- `price`, `live` and `check` refuse a `baseline.json` with a key missing or a value of the wrong type at any depth, and one with a rate, `rho`, timing share or red-card factor out of range. `price` and `check` refuse a `live.json` with a minute, a number of goals or a number of players sent off out of range, and read every state that `live` writes from the two captured matches.
 - `record` writes once and refuses to overwrite.
 - `score` writes nothing and lists an unfinished match as pending.
+- `score` and `backtest` count the matches compared with earlier prices.
 - `backtest` on a fixture season uses only earlier matches for each fit.
 - A `pre-expected` run prints no scorer probabilities.
 
@@ -1328,7 +1445,7 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 ## 25. Left to the builder
 
 - The fitting method, the decay, the blend weight, the handling of promoted teams, and whether a maintained library is less code than a small fit of its own.
-- The red-card constants and the timing table, with a fixed fallback when the league's goal times are not cached.
+- The red-card constants and the timing table, with a fixed fallback while the scoreboards hold too few goals.
 - The scorer formula's constants: the share carried by the starters, and expected minutes.
 - Module layout, dependencies, the mapping file's format, the cache's location, and request pacing.
 - The exact wording of each worker definition and of the skill.
@@ -1345,8 +1462,8 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - **Scorers.** Only once the eleven is confirmed.
 - **Records.** One `record.json` per run. No shared ledger.
 - **Caps.** 12, 8, 4 and 10 percent by kind. 20 percent net on a rate and 10 percent net on tempo.
-- **Machine checks.** `price` enforces that every ruling answers a real proposal and only shrinks it. `check` validates worker files after each batch.
-- **Odds.** Only in `score` and `backtest`, never in a run. The data module strips them from ESPN's payload.
+- **Machine checks.** `price` enforces that every ruling answers a real proposal and never enlarges it. `check` validates worker files after each batch.
+- **Odds.** Only in `score` and `backtest`, never in a run. The data module strips them from ESPN's match summary, and reads named fields only from the other feeds.
 - **Live runs.** No gatherers. Workers may reuse an earlier run's notes. Only the judge sees its rulings. A state change during the run is flagged, not rerun.
 - **Dispatch.** The main session dispatches. Nested subagents are possible and not used.
 - **Models.** Sonnet at medium effort for the gatherer, the match reader, the advocates and the wild card. Opus at high effort for the judge.
@@ -1381,3 +1498,47 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - The goals still expected in a live run come from the grid. With the baseline of the third real run, at 75' and 0-0, the rates left were 0.353 and 0.317, beside a 61.4% chance of no further goal from a grid that expects 0.296 and 0.263.
 - A live `priced.md` prints the goals still expected and the full-match rates in two tables, each with its own heading. The live path first printed one table, headed `goal rate from here`, which could be read as either. No live run on a league match has been made yet.
 - In a live read the figure beside the wild card's route is named for the result it is about. The review of the live path priced a match at 3-1 whose wild card had been written at 0-1, and the figure was then for the other side.
+- A request that fails for a reason that can pass is tried three times. The final review counted about a hundred requests in a first run, and one more inside `price` after six workers have finished: one dropped connection at half-time would have lost a live run.
+- A certificate fault, a proxy fault, a 403 and a 404 are tried once, and each has its own message. The triage scan found the first two reported as a site that is down, and `golazo backtest eng.1 2030` ending in a bare `HTTP 404`.
+- A connection that breaks off in the TLS handshake is tried three times, and only a refused certificate is called a certificate fault. The review of those messages found that both raise the same exception, so a dropped connection got one try and advice about the computer's clock.
+- A name that matches no team is answered with the nearest names and the leagues covered. In the final review `Wolves` and `FC Barcelona` gave only `no team matches`.
+- `--date` takes `YYYY-MM-DD` only, and `open` says when the names were typed away side first. The triage found that `20261230` was taken too, and the final review that only the folder's name showed the real home side.
+- The rest days count the matches still to be played before this one, and a postponed fixture is left out. In the final review a side with a match on 26 December and fixtures on 2 and 5 January had 10 days of rest before the 5th, and not 3.
+- The sheet gives each opponent's league rank. In the third real run the wild card called Leeds United weak while they were sixth.
+- The sheet names the sendings-off of both sides, and says that the feed does not show whether the player was on the pitch. The final review found that they were fetched and printed nowhere.
+- The Baseline section begins with what the fit uses. In the third real run a case gave as its `KILL` line that the baseline might already be built on xG.
+- A corners flag needs six league matches with corner figures. The triage found that after one or two rounds the ranks say little, and that a flag was given all the same.
+- With a team sheet and no line-up in the window, `MISSING` and `NEW` are not available. The triage got `MISSING none` in that case, from which the read could have said that nobody is missing.
+- The no-minutes line says how many of the window's matches have a line-up when some have none. The review of that line found that it could name a player who had played in one of the others.
+- A position that the feed does not give is unknown, and not an error. ESPN event `401874772` (Lecce v Juventus, 2026-10-25) has nine substitutes with no position, and `golazo sheet` stopped for either side while that match was in its window.
+- Only the match summary is stripped of the betting keys. The triage found that the design said so of every feed. The scoreboard and the team parsers read named fields only, and the tests put all five keys into every feed to show that nothing is read from them.
+- Notes must have a line for each of the four topics. In the final review a notes file with only its first line passed `check`, and the judge would then have written that no regular starter is reported missing.
+- `check` compares the first lines that repeat a file with that file. In the final review a `SOFAR` line with minute 12 and 5-0 passed beside a `live.json` with minute 60 and 0-2, and a wild card against the draw passed where the away side was the most likely winner.
+- Every case has one `KILL` line, a thin one too, and `check` refuses a case without it. The final review found that the definition asked for it and nothing tested it.
+- `check` names the files it read. The triage scan got `OK` for a folder with no worker file in it.
+- `sheet` refuses a folder once a file rests on its sheet. In the final review it rewrote the sheet of a priced run, and in the triage scan the sheet that a case had already quoted.
+- `record` needs `priced.md`. The final review recorded a folder that had only `priced.json`, which is what a `price` that was cut off leaves.
+- `match.json`, `baseline.json` and `live.json` are checked at every depth before they are used, and the figures that a price rests on for their range too. The final review priced a baseline of another match, and the triage ended `check` and `price` in a traceback with a null in `live.json`.
+- The state in `live.json` has a range, and a kickoff with no UTC time is refused with `match.json`. The review of those checks got a division by zero from a `live.json` with 40 players sent off, and an overflow from a kickoff in the first hours of year 1.
+- The rates, the red-card factors and the players' figures in `baseline.json` have an upper bound as well, and a substitution in `live.json` must be of one of the two teams. The review got a division by zero from a rate of 800, prices without a word from a rate of 100, and a `KeyError` from an unknown team.
+- A run opened before kickoff and priced after it says so in a `PRICED_LATE` line. The final review found that only the time on the `PRICED_AT` line showed it.
+- In added time `live.md` and `priced.md` say what is not modelled. The final review found that at minute 90 the current score is given 100%, and the triage scan that only `priced.md` said why, and that in first-half added time nothing did.
+- `live` and `price` refuse a red card that the line-ups do not show yet, and say to run the command again in a minute. The triage reproduced a feed in which such a card was passed over and the price assumed eleven men. No real feed has shown one yet: of 111 red cards in 105 finished matches none was refused.
+- By period says that its counts can run below Totals. In the match watched in play, commentary lines came minutes late.
+- A price from before the close is counted wherever it stands in for a closing price. The triage found that `score` and `backtest` printed it as `closing` without a word.
+- `backtest` prints how many fits had `rho` at its bound. The triage found 20 of the 98 fits of `ger.1` 2024/25 there. The bound stays at 0.20.
+- `backtest` works from 2019/20 on, and its refusals name that season. The review of the documents ran 2018 and 2019 in all five leagues: no file of 2018/19 has the average odds columns, and every file of 2019/20 has them.
+- A new tuning computes the prior for promoted teams first. The first tuning chose the pair with an interim prior. With the final one, 120 days and 0.4 is ahead of 240 days and 0.6 by 0.0002.
+- `score` prints the days since kickoff for a pending match. The triage found that a match moved by more than a day after its run stays pending for ever, and nothing showed it.
+- One fact has one speaker, and a quote about an earlier match names that match. In the third real run a writer's "don't expect" was passed on under the manager's `confirmed`, and the read called van Dijk out by one page, `confirmed`.
+- The gatherer looks for a printed date, gives the reason for a ban, and counts two copies of one article as one source. In the third real run a page dated 26 December was called undated, the cause of a ban was on three opened pages and in neither notes file, and one article stood as two sources.
+- A source is a page that was opened, and a page about another match may be used for what still holds. The re-review of the first wording found that it sent the gatherer to cite an original nobody had opened, and banned the club's own press conference after its last match.
+- A player whom a `confirmed` fact rules out of this match is out, and a doubt carries the status of its note. The same re-review found that one site's doubt could undo the club's word, and that every doubt read `reported`.
+- A `confirmed` fact that gives a period covering the match rules a player out as well, and a `confirmed` doubt of the same day leaves him a doubt. The review of the judge's rule found that it named neither, and that its wording could make a doubt of every other absence.
+- A player whom the club has since called available is neither out nor a doubt, and no note makes a doubt of a player once the team sheet is out. The review of that wording found that both came out as `a doubt`.
+- The wild card keeps an absence as the notes have it. The review of the definitions found that the gatherer, the advocate and the judge had that rule, and that the wild card could still write a reported absence as settled.
+- A period such as "three or four weeks" is counted from the day it was said. The third real read gave one as if it began on the day of the run.
+- An expected eleven that includes a player its own page marks as out is left out of the read, and long-term absentees share one clause. In the third real run team news was 519 of the 1,172 words of The match.
+- A point about one side is checked against the same row for the other, in the read and in every step of the wild card's route. The third real read said that Liverpool start fast, while Aston Villa had as many goals in the same band.
+- Proposals that fail the same test by about the same share are cut by about the same share. In the third real run one was cut by a third and another by three fifths.
+- An advocate looks for the figure against a proposal first in the venue column. In the third real run the away case left it out twice.

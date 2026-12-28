@@ -7,13 +7,18 @@ from golazo import cli, live
 from golazo.data import espn
 from golazo.data.espn import Event, Play
 from golazo.errors import GolazoError
+from golazo.formats import NET_CAPS
+from tests.conftest import FIXTURES
 from tests.factory import (
     BASELINE,
+    BETTING_KEYS,
+    BOOKMAKER,
     DEEP_DAMAGE,
     eleven,
     make_player,
     make_side,
     make_summary,
+    with_betting,
     write_run,
 )
 from tests.test_remainder import UNEVEN, conditioned, result
@@ -43,6 +48,8 @@ def test_half_time_is_minute_45():
 
 def test_added_time_never_passes_90():
     assert live.live_state(make_summary(state="in", clock=(90, 6))).minute == 90
+    # The feed can also count on past 90.
+    assert live.live_state(make_summary(state="in", clock=(94, 0))).minute == 90
 
 
 def test_a_sending_off():
@@ -146,10 +153,25 @@ def test_build_live(tmp_path, in_play, monkeypatch):
     last = text.split("## Last 15 minutes")[1].split("## Baseline from here")[0]
     assert len([line for line in last.splitlines() if line.strip()]) == 21
     assert "draw 100.0" in text.split("## Baseline from here")[1]
+    assert text.endswith("\nminute 90: added time is not modelled, so the score is taken as final\n")
     state = json.loads((run / "live.json").read_text())
     assert set(state) == {"minute", "home_goals", "away_goals", "reds", "sent_off", "substitutions", "on_pitch"}
     assert (state["minute"], state["home_goals"], state["away_goals"]) == (90, 1, 1)
-    assert "odds" not in text.lower()
+
+
+def test_no_betting_data_reaches_the_folder(tmp_path, web):
+    raw = json.loads((FIXTURES / "summary_live.json").read_text())
+    written = []
+    for body in (raw, with_betting(raw)):
+        # The saved match, under the id that write_run gives.
+        web.add("eng.1/summary?event=401878735", json.dumps(body).encode())
+        run = tmp_path / str(len(written))
+        run.mkdir()
+        live.build_live(write_run(run, state="live-48", baseline=with_betting(BASELINE) if written else None))
+        written.append((run / "live.md").read_text() + (run / "live.json").read_text())
+    plain, planted = written
+    assert planted == plain and BOOKMAKER not in planted
+    assert not [key for key in BETTING_KEYS if key in planted.lower()]
 
 
 def test_no_commentary(tmp_path, monkeypatch):
@@ -163,7 +185,9 @@ def test_no_commentary(tmp_path, monkeypatch):
 def test_live_refuses_a_run_that_is_not_live(tmp_path, capsys):
     run = write_run(tmp_path)
     assert cli.main(["live", str(run)]) == 1
-    assert "not a live run" in capsys.readouterr().err
+    assert capsys.readouterr().err == (
+        f"{run}: not a live run, it was opened before kickoff; open a new run with golazo open once the match is in play\n"
+    )
 
 
 def test_live_needs_the_low_score_correction(tmp_path):
@@ -176,7 +200,7 @@ def test_live_needs_the_low_score_correction(tmp_path):
 
 def test_live_refuses_a_baseline_of_another_match(tmp_path):
     run = write_run(tmp_path, state="live-30", baseline={"event_id": "7"})
-    with pytest.raises(GolazoError, match="match 7.*; run golazo sheet on this folder"):
+    with pytest.raises(GolazoError, match="match 7.*; open a new run with golazo open"):
         live.build_live(run)
     assert not list(tmp_path.glob("live.*"))
 
@@ -211,7 +235,12 @@ def section(text, heading):
 
 def built(tmp_path, monkeypatch, fetched, baseline=None):
     run = write_run(tmp_path, state="live-30", baseline=baseline)
-    monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: fetched)
+
+    def summary(league, event_id, cache=False):
+        assert cache is False, "the state of a match in play must not come from the cache"
+        return fetched
+
+    monkeypatch.setattr("golazo.live.espn.summary", summary)
     live.build_live(run)
     return (run / "live.md").read_text(), json.loads((run / "live.json").read_text())
 
@@ -228,7 +257,9 @@ def test_counts_that_are_unknown_are_not_zeros(tmp_path, monkeypatch, plays, las
 def test_the_bands_reached_so_far(tmp_path, monkeypatch):
     plays = (Play(0, 0, None, None, "Line-ups."), Play(9, 0, "shot-blocked", "Home", "Blocked."))
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
-    assert section(text, "By period").splitlines()[2:] == ["| 0-15 | 1 | 0 | 0 | 0 | 0 | 0 |"]
+    assert section(text, "By period").splitlines()[2:] == [
+        "| 0-15 | 1 | 0 | 0 | 0 | 0 | 0 |", "",
+        "counted from the commentary, which can arrive late, so these counts can run below Totals"]
     # A line with no clock is not a line from minute 0.
     assert section(text, "Last 15 minutes") == "9' Blocked."
 
@@ -240,7 +271,7 @@ def test_the_bands_reached_so_far(tmp_path, monkeypatch):
         (dict(status="STATUS_SUSPENDED"), "STATUS_SUSPENDED"),
         (dict(home=make_side("10", "Home")), "no line-up for Home"),
         (dict(away=make_side("20", "Away", eleven("A"), goals=None)), "no score for Away"),
-        (dict(home=make_side("10", "Home", (make_player("H1", red=True),))), "no minute for H1's red card"),
+        (dict(home=make_side("10", "Home", (make_player("H1", red=True),))), "no minute for H1's red card; run the command again in a minute"),
         (dict(events=(Event(20, 0, "substitution", "20", ("A12",), "A12 is on."),)), "minute 20: A12 is on."),
         (dict(plays=(Play(9, 0, "shot-blocked", "Hame", ""),)), "not playing: Hame"),
     ],
@@ -249,6 +280,12 @@ def test_a_feed_that_cannot_be_read_writes_nothing(tmp_path, monkeypatch, broken
     with pytest.raises(GolazoError, match=message):
         built(tmp_path, monkeypatch, make_summary(**(dict(state="in", clock=(30, 0)) | broken)))
     assert not list(tmp_path.glob("live.*"))
+
+
+def test_a_substitution_of_a_team_that_is_not_playing_is_refused(tmp_path, monkeypatch, in_play):
+    foreign = [replace(e, team_id="999") if e.kind == "substitution" else e for e in in_play.events]
+    with pytest.raises(GolazoError, match="unreadable substitution in minute"):
+        built(tmp_path, monkeypatch, replace(in_play, events=tuple(foreign)))
 
 
 def test_the_command_prints_the_path(tmp_path, in_play, monkeypatch, capsys):
@@ -270,7 +307,7 @@ def test_a_play_ahead_of_the_clock_is_still_shown(tmp_path, monkeypatch):
     # Event 401913213: the clock read 34' beside commentary from minute 35.
     plays = (Play(31, 0, "corner-awarded", "Away", "Corner."),)
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(30, 0), plays=plays))
-    assert section(text, "By period").splitlines()[-1] == "| 31-45+ | 0 | 0 | 0 | 0 | 0 | 1 |"
+    assert section(text, "By period").splitlines()[-3] == "| 31-45+ | 0 | 0 | 0 | 0 | 0 | 1 |"
 
 
 @pytest.mark.parametrize("fixture, minute", [("summary_live.json", 48), ("summary_halftime.json", 45)])
@@ -284,6 +321,23 @@ def test_a_real_match_in_play(web, fixture, minute):
     for side, bands in zip((s.home, s.away), live.band_counts(s).values(), strict=True):
         counted = [sum(row[key] for row in bands) for key in ("shots", "on_target", "corners")]
         assert counted == [side.totals[key] for key in ("totalShots", "shotsOnTarget", "wonCorners")]
+
+
+def test_the_totals_of_a_real_match(tmp_path, in_play, monkeypatch):
+    text, _ = built(tmp_path, monkeypatch, in_play)
+    assert section(text, "Totals").splitlines() == [
+        "| total | Crystal Palace | Arsenal |",
+        "| --- | --- | --- |",
+        "| possession, % | 33.5 | 66.5 |",
+        "| shots | 6 | 9 |",
+        "| shots on target | 1 | 7 |",
+        "| corners | 1 | 9 |",
+    ]
+
+
+def test_the_first_half_is_a_period_too(tmp_path, monkeypatch):
+    text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(30, 0)))
+    assert "period: first half" in section(text, "State").splitlines()
 
 
 @pytest.mark.parametrize("fixture, period", [("summary_live.json", "second half"), ("summary_halftime.json", "half-time")])
@@ -312,3 +366,179 @@ def test_the_baseline_from_here_has_the_low_score_correction(tmp_path, monkeypat
     lines = section(text, "Baseline from here").splitlines()
     assert lines[1] == f"final result, %: home {home} draw {draw} away {away}"
     assert f" none {100 * final[0, 0]:.1f} " in lines[3]
+
+
+def red_card(*players, team="10"):
+    return Event(29, 0, "red-card", team, players, "")
+
+
+def test_a_red_card_the_line_ups_do_not_show_yet_is_refused():
+    playing = make_summary(state="in", clock=(30, 0))
+    for team in ("10", None):
+        with pytest.raises(GolazoError) as err:
+            live.live_state(replace(playing, events=(red_card("H1", team=team),)))
+        assert str(err.value) == (
+            "the feed has not settled: it lists a red card for H1 and its line-up still has the player on the pitch;"
+            " run the command again in a minute"
+        )
+    # A substitute who has come on is on the pitch too.
+    on = make_player("H12", starter=False, on_minute=20)
+    came_on = make_side("10", "Home", (replace(playing.home.players[0], off_minute=20), *playing.home.players[1:], on))
+    with pytest.raises(GolazoError, match="has not settled.* H12 "):
+        live.live_state(replace(playing, home=came_on, events=(red_card("H12"),)))
+
+
+def test_a_red_card_that_takes_nobody_off_the_pitch_is_ignored():
+    off, bench = make_player("H1", off_minute=20), make_player("H12", starter=False)
+    home = make_side("10", "Home", (off, *eleven("H")[1:], bench))
+    playing = make_summary(state="in", clock=(30, 0), home=home)
+    # A member of staff has no name, or one that is not in the line-up.
+    for players in ((), ("The Coach",), ("H1",), ("H12",)):
+        assert live.live_state(replace(playing, events=(red_card(*players),))).reds == (0, 0)
+
+
+def test_a_red_card_the_line_ups_show_is_counted_once():
+    off = make_player("H1", red=True, off_minute=29)
+    home = make_side("10", "Home", (off, *eleven("H")[1:]))
+    # Another player of the same name is still on the pitch.
+    for side in (home, replace(home, players=(*home.players[:10], make_player("H1", athlete_id="other")))):
+        state = live.live_state(make_summary(state="in", clock=(30, 0), home=side, events=(red_card("H1"),)))
+        assert state.reds == (1, 0) and len(state.on_pitch["home"]) == 10
+
+
+HALF = "minute 45: first-half added time is not modelled, so the half is priced as over"
+WHISTLE, RESTART = Event(45, 2, "halftime", None, (), ""), Event(45, 0, "start-2nd-half", None, (), "")
+
+
+@pytest.mark.parametrize(
+    "clock, events, noted",
+    [((45, 2), (), True), ((45, 0), (), False), ((44, 0), (), False), ((45, 2), (WHISTLE,), False),
+     ((45, 2), (WHISTLE, RESTART), False), ((46, 0), (WHISTLE, RESTART), False)],
+)
+def test_first_half_added_time_is_noted(tmp_path, monkeypatch, clock, events, noted):
+    text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=clock, events=events))
+    assert (section(text, "Baseline from here").splitlines()[-1] == HALF) is noted
+    assert "added time is not modelled" not in text or noted
+
+
+STATE = {"minute": 60, "home_goals": 0, "away_goals": 0, "reds": [0, 0], "sent_off": [[30, "Home", "H1"]],
+         "substitutions": [[46, "359", "New", "A1"]], "on_pitch": {"home": ["h1"], "away": ["a1"]}}
+MATCH = {"home": BASELINE["home"], "away": BASELINE["away"]}
+
+
+def test_read_state(tmp_path):
+    (tmp_path / "live.json").write_text(json.dumps(STATE))
+    assert live.read_state(tmp_path, MATCH) == STATE
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"minute": "60"}, {"minute": None}, {"minute": 60.5}, {"minute": True}, {"home_goals": None},
+        {"away_goals": "0"}, {"reds": None}, {"reds": [0]}, {"reds": [0, None]}, {"reds": [0, 0, 0]},
+        {"sent_off": None}, {"sent_off": [None]}, {"sent_off": [[30, "Home"]]}, {"sent_off": [["30", "Home", "H1"]]},
+        {"substitutions": {}}, {"substitutions": [[46, "20", "New"]]}, {"substitutions": [[46, 359, "New", "A1"]]},
+        {"on_pitch": None}, {"on_pitch": {"home": ["h1"]}}, {"on_pitch": {"home": "h1", "away": []}},
+        {"on_pitch": {"home": [1], "away": []}},
+    ],
+)
+def test_a_live_json_with_a_wrong_value_at_any_depth_is_refused(tmp_path, damage):
+    (tmp_path / "live.json").write_text(json.dumps(STATE | damage))
+    with pytest.raises(GolazoError) as err:
+        live.read_state(tmp_path, MATCH)
+    assert str(err.value).startswith(f"{tmp_path}: live.json is not as golazo live writes it (")
+    assert str(err.value).endswith("; open a new run with golazo open")
+
+
+@pytest.mark.parametrize(
+    "damage, named",
+    [
+        ({"minute": -1}, "'minute' must be from 0 to 90, not -1"),
+        ({"minute": 91}, "'minute' must be from 0 to 90, not 91"),
+        ({"home_goals": -1}, "'home_goals' must be 0 or more, not -1"),
+        ({"away_goals": -3}, "'away_goals' must be 0 or more, not -3"),
+        ({"reds": [40, 0]}, "'reds[0]' must be from 0 to 10, not 40"),
+        ({"reds": [0, 11]}, "'reds[1]' must be from 0 to 10, not 11"),
+        ({"reds": [0, -1]}, "'reds[1]' must be from 0 to 10, not -1"),
+        ({"substitutions": [[46, "384", "a", "b"], [50, "999", "a", "b"]]},
+         "'substitutions[1]' must be of team 384 or 359, not 999"),
+    ],
+)
+@pytest.mark.parametrize("command", ["check", "price"])
+def test_a_live_state_out_of_range_is_refused(tmp_path, capsys, damage, named, command):
+    run = write_run(tmp_path, state="half-time")
+    (run / "live.json").write_text(json.dumps(STATE | damage))
+    assert cli.main([command, str(run)]) == 1
+    assert capsys.readouterr().err.endswith(
+        f"live.json is not as golazo live writes it ({named}); open a new run with golazo open\n"
+    )
+
+
+@pytest.mark.parametrize("minute", [0, 90])
+@pytest.mark.parametrize("reds", [[0, 0], [10, 0], [10, 10]])
+def test_a_live_state_at_the_edge_of_its_range_is_read_and_priced(tmp_path, minute, reds):
+    (tmp_path / "live.json").write_text(json.dumps(STATE | {"minute": minute, "reds": reds}))
+    read = live.read_state(tmp_path, MATCH)
+    assert (read["minute"], read["reds"]) == (minute, reds)
+    final = live.final_scores(BASELINE, (0, 0), live.here(BASELINE, minute, reds))
+    assert sum(final.values()) == pytest.approx(1)
+
+
+def test_a_baseline_at_the_edge_of_its_range_is_priced():
+    # The most that a baseline may hold, moved up as far as the rulings can, with ten sent off on each side.
+    rate = 10 * (1 + NET_CAPS["home_rate"] / 100) * (1 + NET_CAPS["tempo"] / 100)
+    baseline = BASELINE | {"rates": {"home": rate, "away": rate}, "red": {"own": 1, "opp": 1.4}}
+    final = live.final_scores(baseline, (0, 0), live.here(baseline, 0, [10, 10]))
+    assert sum(final.values()) == pytest.approx(1)
+
+
+@pytest.mark.parametrize(
+    "damage, key",
+    [
+        ({"rates": {"home": 800, "away": 1.7}}, "rates.home"),
+        ({"rates": {"home": 1e200, "away": 1.7}}, "rates.home"),
+        ({"rates": {"home": 100, "away": 1.7}}, "rates.home"),
+        ({"red": {"own": 0.67, "opp": 3}}, "red.opp"),
+        ({"players": {**BASELINE["players"], "away": [{**BASELINE["players"]["away"][0], "figure": -1}]}},
+         "players.away[0].figure"),
+    ],
+)
+@pytest.mark.parametrize("state, command", [("live-0", "live"), ("live-0", "check"), ("live-0", "price"),
+                                            ("pre-confirmed", "check"), ("pre-confirmed", "price")])
+def test_a_baseline_that_cannot_be_priced_is_refused(tmp_path, capsys, damage, key, state, command):
+    run = write_run(tmp_path, state=state, baseline=damage)
+    if command != "live" and state != "pre-confirmed":
+        (run / "live.json").write_text(json.dumps(STATE | {"minute": 0, "reds": [0, 10]}))
+    there = {path: path.read_text() for path in run.iterdir()}
+    assert cli.main([command, str(run)]) == 1
+    err = capsys.readouterr().err
+    assert f"baseline.json is not as golazo sheet writes it ('{key}' must be " in err
+    assert err.endswith("; open a new run with golazo open\n")
+    assert {path: path.read_text() for path in run.iterdir()} == there
+
+
+@pytest.mark.parametrize("fixture", ["summary_live.json", "summary_halftime.json"])
+def test_the_state_of_a_real_match_is_read_back_and_priced(tmp_path, web, monkeypatch, fixture):
+    web.add("aus.w.1/summary?event=401913213", fixture)
+    s = espn.summary("aus.w.1", "401913213")
+    built(tmp_path, monkeypatch, s)
+    # As golazo open would have written it: write_run's match.json has the teams of another match.
+    match = json.loads((tmp_path / "match.json").read_text())
+    match |= {"home": {"id": s.home.team_id, "name": s.home.name}, "away": {"id": s.away.team_id, "name": s.away.name}}
+    (tmp_path / "match.json").write_text(json.dumps(match))
+    assert live.read_state(tmp_path, match) == json.loads(json.dumps(live.live_state(s).to_json()))
+    assert cli.main(["check", str(tmp_path)]) == 0
+    assert cli.main(["price", str(tmp_path)]) == 0
+
+
+def test_the_substitutions_of_both_sides_are_read_back(tmp_path, monkeypatch, in_play):
+    _, written = built(tmp_path, monkeypatch, in_play)
+    assert {team_id for _, team_id, _, _ in written["substitutions"]} == {"384", "359"}
+    assert live.read_state(tmp_path, MATCH) == written
+
+
+@pytest.mark.parametrize("text", ["", "[]", "{}"])
+def test_a_live_json_that_is_not_a_state_is_refused(tmp_path, text):
+    (tmp_path / "live.json").write_text(text)
+    with pytest.raises(GolazoError, match="live.json is not as golazo live writes it"):
+        live.read_state(tmp_path, MATCH)

@@ -67,7 +67,7 @@ def test_a_roster_behind_the_window_is_seen_in_any_count():
     names = ("goals", "assists", "shots", "shots_on_target")
     players = [make_player(name, **dict(zip(names, window, strict=True))) for name, (window, _) in counts.items()]
     roster = [
-        espn_team.SquadPlayer(player.athlete_id, player.name, "F", 1, 0, *counts[player.name][1])
+        espn_team.SquadPlayer(player.athlete_id, player.name, "F", 1, *counts[player.name][1])
         for player in players
     ]
     unlisted = make_player("Unlisted", goals=3)
@@ -99,8 +99,8 @@ def test_share_is_over_the_whole_window(post, roster):
 
 def test_five_starts_in_ten_matches_is_half_the_minutes():
     signing, regular = make_player("Signing"), starters("H")
-    after = [make_summary(home=make_side("10", "Home", (signing, *regular[1:]))) for _ in range(5)]
-    before = [make_summary(home=make_side("10", "Home", regular)) for _ in range(5)]
+    after = [home_match(signing, *regular[1:]) for _ in range(5)]
+    before = [home_match(*regular) for _ in range(5)]
     share = {line.name: line.minutes_share for line in squad.player_lines(after + before, "10", [], GPS)}
     assert share["Signing"] == pytest.approx(0.5) and share["H2"] == pytest.approx(1.0)
 
@@ -124,9 +124,9 @@ def test_eleven_from_a_real_match(post, roster):
 
 def test_missing_and_new():
     regular = starters("H")
-    past = [make_summary(home=make_side("10", "Home", regular)) for _ in range(3)]
+    past = [home_match(*regular) for _ in range(3)]
     changed = regular[1:] + (make_player("Fresh"),)
-    now = make_summary(home=make_side("10", "Home", changed + (make_player("Sub", starter=False, position="SUB"),)))
+    now = before_kickoff(*changed, make_player("Sub", starter=False, position="SUB"))
     all_lines = squad.player_lines(past, "10", [], GPS)
     found = squad.eleven(past, "10", now, all_lines)
     assert found.missing == (("h1", 1.0),)
@@ -136,8 +136,8 @@ def test_missing_and_new():
 
 def test_before_the_team_sheet():
     regular = starters("H")
-    past = [make_summary(home=make_side("10", "Home", regular)) for _ in range(3)]
-    now = make_summary(home=make_side("10", "Home"))
+    past = [home_match(*regular) for _ in range(3)]
+    now = before_kickoff()
     found = squad.eleven(past, "10", now, squad.player_lines(past, "10", [], GPS))
     assert found.confirmed is None and found.formation is None
     assert found.missing == () and found.new == () and len(found.usual) == 11
@@ -152,7 +152,12 @@ def test_style(post):
 
 
 def home_match(*players, **overrides):
-    return make_summary(home=make_side("10", "Home", players, **overrides))
+    """A finished match, as every match of the window is."""
+    return make_summary(state="post", status="STATUS_FULL_TIME", home=make_side("10", "Home", players, **overrides))
+
+
+def before_kickoff(*players):
+    return make_summary(home=make_side("10", "Home", players, goals=None))
 
 
 def test_players_are_matched_by_id_not_name():
@@ -165,7 +170,7 @@ def test_players_are_matched_by_id_not_name():
 
 
 def test_a_roster_with_no_goals_has_no_shares():
-    unscored = espn_team.SquadPlayer("h1", "H1", "F", 1, 0, 0, 0, 0, 0)
+    unscored = espn_team.SquadPlayer("h1", "H1", "F", 1, 0, 0, 0, 0)
     (line,) = squad.player_lines([home_match(make_player("H1"))], "10", [unscored], GPS)
     assert (line.listed_position, line.goal_share, line.sot_share) == ("F", None, None)
 
@@ -229,6 +234,9 @@ def test_usual_position_and_formation_are_the_most_frequent_then_the_newest():
 
     assert usual(("RB", "4-4-2"), ("CD", "4-3-3"), ("CD", "4-3-3")) == ("CD", "4-3-3")
     assert usual(("RB", "4-4-2"), ("CD", "4-3-3")) == ("RB", "4-4-2")
+    # The feed can give no position. It is unknown, and does not outvote the matches that have one.
+    assert usual((None, "4-3-3"), (None, "4-3-3"), ("CD", "4-3-3")) == ("CD", "4-3-3")
+    assert usual((None, "4-3-3")) == (None, "4-3-3")
 
 
 def test_half_the_minutes_is_not_new():
@@ -265,7 +273,7 @@ def test_the_last_two_elevens_are_the_newest_with_a_line_up():
     kickoff = datetime(2026, 12, 20, 16, 30, tzinfo=UTC)
     bench = make_player("Sub", starter=False)
     away = make_summary(
-        kickoff=kickoff, home=make_side("20", "Other", starters("A")),
+        state="post", status="STATUS_FULL_TIME", kickoff=kickoff, home=make_side("20", "Other", starters("A")),
         away=make_side("10", "Home", (*starters("H"), bench), formation=None),
     )
     window = [home_match(), home_match(*starters("N"), bench), home_match(make_player("H1")), away, home_match(*starters("X"))]

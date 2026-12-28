@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -45,3 +47,10 @@ def test_the_backtest_uses_the_utc_date(monkeypatch, capsys):
     monkeypatch.setattr(backtest, "season_report", report)
     assert cli.main(["backtest", "eng.1", "2025"]) == 0
     assert seen == [datetime.now(UTC).date()]
+
+
+def test_the_module_runs_the_command(tmp_path):
+    ran = subprocess.run(
+        [sys.executable, "-m", "golazo.cli", "check", str(tmp_path)], capture_output=True, text=True, check=False
+    )
+    assert (ran.returncode, ran.stdout) == (1, "") and "no match.json" in ran.stderr

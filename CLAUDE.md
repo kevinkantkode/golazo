@@ -17,5 +17,5 @@ The owner installs with `pip install -e ".[dev]"` and starts a run with `/match 
 
 ## Working on the code
 
-- Tests run with no network: `pytest`. Lint: `ruff check .`.
+- Tests run with no network: `pytest`. Lint: `ruff check .`. Types: `mypy golazo`.
 - A naive constant carries a `# ponytail:` comment with its ceiling and its upgrade.

@@ -19,8 +19,20 @@ PASSING = (
     requests.Timeout,
     requests.exceptions.ChunkedEncodingError,
 )
+HINTS = {
+    403: "; the site refuses this connection, try again later or from another network",
+    404: "; the site has nothing at this address",
+}
 
 _last_request = float("-inf")
+
+
+class Refused(GolazoError):
+    """The site answered, with a status that asking again would not change."""
+
+    def __init__(self, url: str, status: int) -> None:
+        super().__init__(f"{url}: HTTP {status}{HINTS.get(status, '')}")
+        self.status = status
 
 
 def cache_dir() -> Path:
@@ -52,7 +64,7 @@ def forget(url: str) -> None:
     An error page sent with status 200 would otherwise fail every later run.
     """
     try:
-        _cache_path(url).unlink(missing_ok=True)
+        cache_path(url).unlink(missing_ok=True)
     except OSError as exc:
         raise GolazoError(f"{url}: cannot remove a bad body from the cache: {exc}") from exc
 
@@ -61,7 +73,7 @@ def _get(url: str, cache: bool) -> bytes:
     if not cache:
         return _fetch(url)
     try:
-        path = _cache_path(url)
+        path = cache_path(url)
         if path.exists():
             return path.read_bytes()
         body = _fetch(url)
@@ -75,7 +87,7 @@ def _get(url: str, cache: bool) -> bytes:
     return body
 
 
-def _cache_path(url: str) -> Path:
+def cache_path(url: str) -> Path:
     return cache_dir() / hashlib.sha256(url.encode()).hexdigest()
 
 
@@ -89,6 +101,21 @@ def _fetch(url: str) -> bytes:
         _last_request = time.monotonic()
         try:
             reply = requests.get(url, headers={"User-Agent": f"golazo/{__version__}"}, timeout=30)
+        # A refused certificate and a proxy fault are ConnectionErrors as well, but they are faults of the
+        # set-up and do not pass. Any other SSLError, such as a connection closed in the handshake, can.
+        except requests.exceptions.SSLError as exc:
+            if "CERTIFICATE_VERIFY_FAILED" not in str(exc):
+                failure = str(exc)
+                continue
+            raise GolazoError(
+                f"{url}: the site's certificate was not accepted ({exc}); check this computer's clock,"
+                " and behind a proxy that signs traffic itself set REQUESTS_CA_BUNDLE to its certificates"
+            ) from exc
+        except requests.exceptions.ProxyError as exc:
+            raise GolazoError(
+                f"{url}: the proxy did not let the request through ({exc}); check the HTTPS_PROXY"
+                " setting, and that the proxy is running and allows this site"
+            ) from exc
         except PASSING as exc:
             failure = str(exc)
             continue
@@ -97,9 +124,9 @@ def _fetch(url: str) -> bytes:
             raise GolazoError(f"{url}: {exc}") from exc
         if reply.status_code == 200:
             return reply.content
-        failure = f"HTTP {reply.status_code}"
         if reply.status_code != 429 and reply.status_code < 500:
-            raise GolazoError(f"{url}: {failure}")
+            raise Refused(url, reply.status_code)
+        failure = f"HTTP {reply.status_code}"
     raise GolazoError(
         f"{url}: {failure} (tried {ATTEMPTS} times);"
         " the site or the connection is down, try again in a few minutes"

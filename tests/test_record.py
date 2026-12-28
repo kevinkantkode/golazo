@@ -38,7 +38,7 @@ def test_record(tmp_path):
 def test_record_refuses_to_overwrite(tmp_path):
     run = priced_run(tmp_path)
     record.record_run(run)
-    with pytest.raises(GolazoError, match="already recorded"):
+    with pytest.raises(GolazoError, match="already recorded; open a new run with golazo open$"):
         record.record_run(run)
 
 
@@ -109,10 +109,18 @@ def test_score_wild_card(scored):
 
 
 def test_score_pending(scored):
-    assert rows(scored, "Pending\n") == [["eng.1", "2026-12-30", "Fulham", "v", "Arsenal", "pre-expected"]]
+    assert rows(scored, "Pending\n") == [["eng.1", "2026-12-30", "Fulham", "v", "Arsenal", "pre-expected", "N/A"]]
+
+
+def test_score_outside_the_repository(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["score"]) == 1
+    shown = capsys.readouterr()
+    assert shown == ("", f"{tmp_path}: no runs folder here; go to the golazo repository and try again\n")
 
 
 def test_score_with_no_runs(tmp_path):
+    (tmp_path / "runs").mkdir()
     assert record.score_report(tmp_path, today=date(2026, 12, 28)).splitlines()[0] == "SCORE runs=0 scored=0 pending=0"
 
 
@@ -191,19 +199,23 @@ def test_a_settled_market_may_sum_to_a_hair_over_one(web, tmp_path):
     assert over == ["live", "1", "over2.5", "0.6931", "0.0000", "N/A"]
 
 
-@pytest.fixture
-def no_odds(web, tmp_path):
-    """Arsenal 3-2 Manchester United on 20 December has a result in the season file and no usable prices."""
+def season_file(home, away, cells):
+    """The saved season file with these cells of one match replaced."""
     reader = csv.DictReader(io.StringIO((FIXTURES / "E0_2627.csv").read_text("utf-8-sig")))
     out = io.StringIO()
     writer = csv.DictWriter(out, reader.fieldnames)
     writer.writeheader()
     for row in reader:
-        if (row["HomeTeam"], row["AwayTeam"]) == ("Arsenal", "Man United"):
-            # One set is missing and the other is impossible.
-            row |= {"AvgCH": "", "AvgH": "", "AvgC>2.5": "0.42", "Avg>2.5": "0.42"}
-        writer.writerow(row)
-    web.add("mmz4281/2627/E0.csv", out.getvalue().encode())
+        writer.writerow(row | cells if (row["HomeTeam"], row["AwayTeam"]) == (home, away) else row)
+    return out.getvalue().encode()
+
+
+@pytest.fixture
+def no_odds(web, tmp_path):
+    """Arsenal 3-2 Manchester United on 20 December has a result in the season file and no usable prices."""
+    # One set is missing and the other is impossible.
+    cells = {"AvgCH": "", "AvgH": "", "AvgC>2.5": "0.42", "Avg>2.5": "0.42"}
+    web.add("mmz4281/2627/E0.csv", season_file("Arsenal", "Man United", cells))
     a_record(tmp_path, "arsenal-v-united", home=ARSENAL, away=UNITED, kickoff="2026-12-20T16:30:00+00:00")
     return tmp_path
 
@@ -260,7 +272,7 @@ def test_an_earlier_season_is_read_from_its_own_file(web, tmp_path):
     web.add("mmz4281/2526/E0.csv", "E0_2526_head.csv")
     a_record(tmp_path, "sunderland-v-palace", home=SUNDERLAND, away=PALACE, kickoff="2026-05-20T15:00:00+00:00")
     report = record.score_report(tmp_path, today=date(2026, 12, 28))
-    assert table(report, "Pending") == [["eng.1", "2026-05-20", "Sunderland", "v", "Crystal", "Palace", "pre-confirmed"]]
+    assert table(report, "Pending") == [["eng.1", "2026-05-20", "Sunderland", "v", "Crystal", "Palace", "pre-confirmed", "222"]]
 
 
 def test_record_that_cannot_be_written_leaves_nothing(tmp_path, monkeypatch):
@@ -280,12 +292,26 @@ def test_commands(tmp_path, capsys, monkeypatch):
     run = priced_run(tmp_path)
     assert cli.main(["record", str(run)]) == 0
     assert capsys.readouterr().out == f"{run / 'record.json'}\n"
-    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "runs").mkdir(parents=True)
     monkeypatch.chdir(tmp_path / "elsewhere")
     assert cli.main(["score"]) == 0
     assert capsys.readouterr().out == (
         "SCORE runs=0 scored=0 pending=0\n\n"
         "By state\nstate n market baseline adjusted closing\n\n"
         "Wild card\nfragile n adjusted failed expected\nyes 0 N/A N/A N/A\nno 0 N/A N/A N/A\n\n"
-        "Pending\nleague date match state\n"
+        "Pending\nleague date match state days_since_kickoff\n"
     )
+
+
+def test_runs_compared_with_earlier_prices_are_counted(web, tmp_path):
+    cells = {"AvgCH": "", "AvgH": "2.0", "AvgD": "4.0", "AvgA": "4.0"}
+    web.add("mmz4281/2627/E0.csv", season_file("Sunderland", "Crystal Palace", cells))
+    for name, home, away in (("one", SUNDERLAND, PALACE), ("two", ARSENAL, UNITED)):
+        a_record(tmp_path, name, home=home, away=away, kickoff="2026-12-20T15:00:00+00:00")
+    a_record(tmp_path, "three", home=SUNDERLAND, away=PALACE, kickoff="2026-12-20T15:00:00+00:00", state="live-60")
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    before, over, _, live, *_ = report.split("By state\n")[1].splitlines()[1:]
+    assert before.startswith("pre-confirmed 2 result ") and before.endswith(" (earlier prices for 1 of 2)")
+    # Its own market only, and no closing figure is given in play.
+    assert over.startswith("pre-confirmed 2 over2.5 ") and "earlier" not in over
+    assert live.startswith("live 1 result ") and live.endswith(" N/A")

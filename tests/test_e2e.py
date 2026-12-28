@@ -114,7 +114,40 @@ def test_a_run_before_kickoff(feed, tmp_path):
     assert (recorded["baseline"], recorded["adjusted"], recorded["changed"]) == (before, after, False)
     report = record.score_report(tmp_path, today=date(2026, 12, 28))
     assert report.startswith("SCORE runs=1 scored=0 pending=1\n")
-    assert "eng.1 2026-12-27 Crystal Palace v Arsenal pre-confirmed\n" in report
+    assert "eng.1 2026-12-27 Crystal Palace v Arsenal pre-confirmed 1\n" in report
+
+
+def test_players_the_feed_gives_no_position(feed, web, tmp_path):
+    feed("in", "STATUS_SECOND_HALF", "85'")
+    # Every substitute, as in event 401874772, ita.1, and one starter.
+    for part in ("eng.1/summary?event=", f"eng.1/summary?event={EVENT}"):
+        summary = json.loads(web.routes[part])
+        for player in (player for side in summary["rosters"] for player in side["roster"]):
+            if not player["starter"] or player["athlete"]["displayName"] == "Ben White":
+                del player["position"]
+        web.add(part, json.dumps(summary).encode())
+    roster = json.loads((FIXTURES / "roster.json").read_text())
+    [substitute] = [player for player in roster["athletes"] if player["displayName"] == "Viktor Gyökeres"]
+    del substitute["position"]
+    web.add("eng.1/teams/359/roster", json.dumps(roster).encode())
+    opened = datetime(2026, 12, 27, 20, 40, tzinfo=UTC)
+    run = rundir.open_run("palace", "arsenal", on=None, now=opened, root=tmp_path)
+    sheet.build_sheet(run, today=DAY)
+    text = (run / "sheet.md").read_text()
+    # What the roster lists, then where he usually starts.
+    assert "| Jurriën Timber | D | N/A | 0 |" in text and "| Ben White | D | N/A | 10 |" in text
+    assert "| Kai Havertz | F | F | 10 |" in text and "| Viktor Gyökeres | N/A | N/A | 0 |" in text
+    [arsenal] = re.findall(r"^usual eleven: (.*Kai Havertz.*)$", text.split("\n## Arsenal\n")[1], re.MULTILINE)
+    assert "Ben White" in arsenal
+    command("live", run)
+    shown = (run / "live.md").read_text()
+    assert "56' Arsenal: Jurriën Timber (D) for Ben White (unknown)\n" in shown
+    [home, away] = shown.split("## On the pitch\n\n")[1].split("\n\n")[0].splitlines()
+    assert "Jurriën Timber (D)" in away and "Martin Ødegaard (RM)" in away and "Ben White" not in away
+    assert "Viktor Gyökeres (unknown)" in away
+    # The saved roster is Arsenal's, so nothing says where Palace's substitutes play.
+    assert home.count("(unknown)") == 4
+    assert not re.search(r"\bNone\b", text + shown)
 
 
 def test_a_live_run(feed, tmp_path):
@@ -156,4 +189,4 @@ def test_a_live_run(feed, tmp_path):
     recorded = loaded(run, "record.json")
     assert (recorded["minute"], recorded["baseline"], recorded["adjusted"]) == (85, before, after)
     report = record.score_report(tmp_path, today=date(2026, 12, 28))
-    assert "eng.1 2026-12-27 Crystal Palace v Arsenal live-85\n" in report
+    assert "eng.1 2026-12-27 Crystal Palace v Arsenal live-85 1\n" in report

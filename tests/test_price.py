@@ -9,14 +9,18 @@ import pytest
 from golazo import cli, live, price, record
 from golazo.data.espn import Event
 from golazo.errors import GolazoError
+from tests.conftest import FIXTURES
 from tests.factory import (
     BASELINE,
+    BETTING_KEYS,
+    BOOKMAKER,
     DEEP_DAMAGE,
     NO_CASES,
     WILDCARD,
     make_player,
     make_side,
     make_summary,
+    with_betting,
     write_run,
 )
 from tests.test_remainder import UNEVEN, conditioned, result
@@ -45,6 +49,12 @@ def test_scorers():
     ]
     assert price.scorers(players, ids[3:], 1.5181, 0.85) == []
     assert price.scorers(players, ids[1:], 1.5181, 0.85)[0][0] == "Away 2"
+
+
+def test_only_the_likeliest_three_are_named():
+    players = [{"id": str(n), "name": f"P{n}", "figure": n / 10} for n in range(1, 6)]
+    found = price.scorers(players, [player["id"] for player in players], 1.5, 0.85)
+    assert [name for name, _ in found] == ["P5", "P4", "P3"]
 
 
 def test_a_player_without_a_figure_is_not_a_scorer():
@@ -82,12 +92,25 @@ def test_the_markets_table_and_sections(tmp_path):
     run = write_run(tmp_path)
     price.price_run(run, now=NOW)
     text, _ = priced(run)
-    rows = {cells[0]: cells[1:] for line in text.splitlines() if line.startswith("| ")
-            for cells in [[c.strip() for c in line.strip("|").split("|")]]}
-    assert rows["Away win"] == ["55.0", "51.7"]
-    assert rows["Over 2.5"] == ["49.4", "43.6"]
-    assert rows["Most likely result fails"] == ["45.0", "48.3"]
-    assert rows["Likeliest scores"][1].startswith("0-1")
+    # Worked out apart from the code: two Poisson counts, 0.95 and 1.70, then 0.9025 and 1.5181.
+    assert section(text, "Markets").splitlines() == [
+        "| market, % | baseline | adjusted |",
+        "| --- | --- | --- |",
+        "| Home win | 21.0 | 22.4 |",
+        "| Draw | 24.0 | 25.9 |",
+        "| Away win | 55.0 | 51.7 |",
+        "| Home by 2+ | 7.2 | 7.5 |",
+        "| Home by 1 | 13.8 | 14.9 |",
+        "| Away by 1 | 24.7 | 25.1 |",
+        "| Away by 2+ | 30.3 | 26.6 |",
+        "| Over 1.5 | 74.2 | 69.6 |",
+        "| Over 2.5 | 49.4 | 43.6 |",
+        "| Over 3.5 | 27.5 | 22.6 |",
+        "| Both teams to score | 50.1 | 46.4 |",
+        "| Most likely result fails | 45.0 | 48.3 |",
+        "| Likeliest scores | 0-1 12.0, 1-1 11.4, 0-2 10.2, 1-2 9.7, 0-0 7.1"
+        " | 0-1 13.5, 1-1 12.2, 0-2 10.2, 1-2 9.2, 0-0 8.9 |",
+    ]
     scorers = text.split("## Scorers")[1].split("## Branches")[0]
     assert "Away 1 53.9" in scorers and "Home 1 36.9" in scorers
     branches = text.split("## Branches")[1].split("## Rulings")[0]
@@ -130,14 +153,14 @@ def test_corners_only_when_flagged(tmp_path):
     flagged = {**BASELINE["corners"], "home": {"won": 2.94, "conceded": 7.5, "rank_won": 20, "rank_conceded": 1, "flag": True}}
     run = write_run(tmp_path, baseline={"corners": flagged})
     price.price_run(run, now=NOW)
-    section = priced(run)[0].split("## Corners")[1].split("## Branches")[0]
-    assert "2.94" in section and "7.50" in section and "%" not in section
+    corners = section(priced(run)[0], "Corners")
+    assert "2.94" in corners and "7.50" in corners and "%" not in corners
 
 
 def test_a_run_is_priced_once(tmp_path):
     run = write_run(tmp_path)
     price.price_run(run, now=NOW)
-    with pytest.raises(GolazoError, match="already priced"):
+    with pytest.raises(GolazoError, match="already priced; open a new run with golazo open$"):
         price.price_run(run, now=NOW)
 
 
@@ -164,10 +187,27 @@ def test_a_missing_baseline_is_an_error(tmp_path):
         price.price_run(run, now=NOW)
 
 
-def test_no_betting_data_reaches_the_folder(tmp_path):
-    run = write_run(tmp_path)
-    price.price_run(run, now=NOW)
-    assert "odds" not in (run / "priced.md").read_text().lower()
+@pytest.mark.parametrize("state", ["pre-confirmed", "live-90"])
+def test_no_betting_data_reaches_the_folder(tmp_path, web, state):
+    raw = json.loads((FIXTURES / "summary_post.json").read_text())
+    raw["header"]["competitions"][0]["status"]["type"].update(state="in", name="STATUS_IN_PROGRESS")
+    written = []
+    for body in (lambda raw: raw, with_betting):
+        web.add("eng.1/summary?event=401878735", json.dumps(body(raw)).encode())
+        run = tmp_path / str(len(written))
+        run.mkdir()
+        write_run(run, state=state, cases=NO_CASES, rulings="", wildcard=WILDCARD.replace("against away", "against draw")
+                  if state == "live-90" else WILDCARD)
+        if state == "live-90":
+            live.build_live(run)
+        for name in ("match.json", "baseline.json", "live.json"):
+            if (run / name).exists():
+                (run / name).write_text(json.dumps(body(json.loads((run / name).read_text()))))
+        price.price_run(run, now=NOW)
+        written.append((run / "priced.md").read_text() + (run / "priced.json").read_text())
+    plain, planted = written
+    assert planted == plain and BOOKMAKER not in planted
+    assert not [key for key in BETTING_KEYS if key in planted.lower()]
 
 
 def test_a_wild_card_from_another_match_is_an_error(tmp_path):
@@ -192,7 +232,7 @@ def test_a_baseline_without_a_key_is_an_error(tmp_path):
 
 def test_a_baseline_of_another_match_is_not_priced(tmp_path):
     run = write_run(tmp_path, baseline={"event_id": "7"})
-    with pytest.raises(GolazoError, match="match 7.*; run golazo sheet on this folder"):
+    with pytest.raises(GolazoError, match="match 7.*; open a new run with golazo open"):
         price.price_run(run, now=NOW)
     assert not list(run.glob("priced.*"))
 
@@ -313,7 +353,12 @@ def live_run(tmp_path, monkeypatch, fetched, baseline=ADJUSTED, cases=NO_CASES, 
     interval = {"minute": 45, "home_goals": 0, "away_goals": 0, "reds": [0, 0], "sent_off": [], "substitutions": [],
                 "on_pitch": {"home": [f"h{n}" for n in range(1, 12)], "away": [f"a{n}" for n in range(1, 12)]}}
     (run / "live.json").write_text(json.dumps(interval | earlier))
-    monkeypatch.setattr("golazo.price.espn.summary", lambda league, event_id, cache=False: fetched)
+
+    def summary(league, event_id, cache=False):
+        assert cache is False, "the state of a match in play must not come from the cache"
+        return fetched
+
+    monkeypatch.setattr("golazo.price.espn.summary", summary)
     price.price_run(run, now=NOW)
     return priced(run)
 
@@ -501,3 +546,34 @@ def test_the_red_card_factors_come_from_the_baseline(tmp_path, monkeypatch):
     fetched = at((45, 1), away=side("359", "Arsenal", "a", red=True, off_minute=44))
     _, data = live_run(tmp_path, monkeypatch, fetched, {**ADJUSTED, "red": {"own": 0.5, "opp": 1.0}})
     assert (data["adjusted"]["rate_home"], data["adjusted"]["rate_away"]) == pytest.approx((0.4964, 0.4175), abs=1e-4)
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_prices_from_before_kickoff_made_after_it_say_so(tmp_path, late):
+    # The match kicks off at 19:00.
+    price.price_run(write_run(tmp_path), now=datetime(2026, 12, 27, 19, int(late), tzinfo=UTC))
+    text, _ = priced(tmp_path)
+    assert text.splitlines()[1:4] == [
+        f"PRICED_AT 2026-12-27T19:0{int(late)}:00+00:00",
+        *(["PRICED_LATE the kickoff time, 2026-12-27 19:00 UTC, has passed: these are prices from before kickoff"]
+          if late else []),
+        "", "## Rates"][:3]
+
+
+def test_a_live_run_is_never_priced_late(tmp_path, monkeypatch):
+    monkeypatch.setattr("tests.test_price.NOW", datetime(2026, 12, 27, 20, 0, tzinfo=UTC))
+    text, _ = live_run(tmp_path, monkeypatch, at((45, 1)))
+    assert "PRICED_LATE" not in text
+
+
+@pytest.mark.parametrize("clock, events, noted", [((45, 2), (), True), ((45, 2), (WHISTLE,), False), ((45, 0), (), False)])
+def test_first_half_added_time_is_noted_as_in_live_md(tmp_path, monkeypatch, clock, events, noted):
+    text, _ = live_run(tmp_path, monkeypatch, at(clock, events=events))
+    note = "minute 45: first-half added time is not modelled, so the half is priced as over"
+    assert (section(text, "Rates").splitlines()[-1] == note) is noted
+
+
+def test_a_damaged_live_json_is_not_priced(tmp_path, monkeypatch):
+    with pytest.raises(GolazoError, match="live.json is not as golazo live writes it .*; open a new run"):
+        live_run(tmp_path, monkeypatch, at((45, 1)), reds=None)
+    assert not list(tmp_path.glob("priced.*"))

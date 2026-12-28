@@ -1,6 +1,7 @@
 """Reads a match in play: live.md for the workers, and live.json so that price can tell what changed."""
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import Any
 
 from golazo import rundir
 from golazo.data import espn
-from golazo.data.espn import Event, Side, Summary
+from golazo.data.espn import TRY_AGAIN, Event, Player, Side, Summary
 from golazo.errors import GolazoError
 from golazo.grid import markets
 from golazo.remainder import goals_left, next_goal, remainder
@@ -22,6 +23,11 @@ NO_COMMENTARY = "commentary not available"
 UNKNOWN = "unknown"
 # In live.md and priced.md alike. The judge names it in the read.
 GOALS_LEFT = "goals still expected in the time left"
+ADDED_TIME = "minute 90: added time is not modelled, so the score is taken as final"
+FIRST_HALF_ADDED_TIME = "minute 45: first-half added time is not modelled, so the half is priced as over"
+# A side has eleven, and one with nobody left cannot play. remainder can price any number up to this one.
+MOST_REDS = 10
+LATE_COMMENTARY = "counted from the commentary, which can arrive late, so these counts can run below Totals"
 
 
 @dataclass(frozen=True)
@@ -69,30 +75,48 @@ def live_state(s: Summary) -> LiveState:
             if not player.red:
                 continue
             if player.off_minute is None:
-                raise GolazoError(f"no minute for {player.name}'s red card")
+                raise GolazoError(f"no minute for {player.name}'s red card; {TRY_AGAIN}")
             sent_off.append((player.off_minute, side.name, player.name))
             reds[venue] += 1
+        _settled(side, s.events)
     return LiveState(
         minute=45 if state == "half-time" else min(int(state.removeprefix("live-")), 90),
         home_goals=goals["home"],
         away_goals=goals["away"],
         reds=(reds["home"], reds["away"]),
         sent_off=tuple(sorted(sent_off)),
-        substitutions=tuple(_substitution(e) for e in s.events if e.kind == "substitution"),
+        substitutions=tuple(
+            _substitution(e, (s.home.team_id, s.away.team_id)) for e in s.events if e.kind == "substitution"
+        ),
         on_pitch={
-            venue: tuple(
-                p.athlete_id
-                for p in side.players
-                if (p.starter or p.on_minute is not None) and p.off_minute is None
-            )
+            venue: tuple(p.athlete_id for p in side.players if _is_on_pitch(p))
             for venue, side in sides.items()
         },
     )
 
 
-def _substitution(event: Event) -> tuple[int, str, str, str]:
-    if event.team_id is None or len(event.players) != 2:
-        raise GolazoError(f"unreadable substitution in minute {event.minute}: {event.text}")
+def _is_on_pitch(p: Player) -> bool:
+    return (p.starter or p.on_minute is not None) and p.off_minute is None
+
+
+def _settled(side: Side, events: Sequence[Event]) -> None:
+    """Refuse a feed whose events send off a player who is on the pitch in its line-up."""
+    # Any other card stands without a sending-off: staff are in no line-up, and a player on the bench or
+    # already substituted leaves nobody short. A name that two players share is settled when one is off.
+    on_pitch = {p.name for p in side.players if _is_on_pitch(p)} - {p.name for p in side.players if p.red}
+    for event in events:
+        if event.kind != "red-card" or event.team_id not in (None, side.team_id):
+            continue
+        for name in on_pitch.intersection(event.players):
+            raise GolazoError(
+                f"the feed has not settled: it lists a red card for {name}"
+                f" and its line-up still has the player on the pitch; {TRY_AGAIN}"
+            )
+
+
+def _substitution(event: Event, team_ids: tuple[str, str]) -> tuple[int, str, str, str]:
+    if event.team_id not in team_ids or len(event.players) != 2:
+        raise GolazoError(f"unreadable substitution in minute {event.minute}: {event.text}; {TRY_AGAIN}")
     on, off = event.players
     return event.minute, event.team_id, on, off
 
@@ -147,47 +171,90 @@ def changes(before: Mapping[str, Any], after: LiveState, names: Mapping[str, str
     ]
 
 
-def here(baseline: Mapping[str, Any], state: LiveState) -> dict[str, Any]:
+def here(baseline: Mapping[str, Any], minute: int, reds: Sequence[int]) -> dict[str, Any]:
     """The state as the functions in remainder take it. The rates, rho and the score go beside it."""
     return {
-        "minute": state.minute,
-        "reds": state.reds,
+        "minute": minute,
+        "reds": reds,
         "timing": baseline["timing"],
         "red_own": baseline["red"]["own"],
         "red_opp": baseline["red"]["opp"],
     }
 
 
-def read_state(run_dir: Path) -> dict[str, Any]:
+def read_state(run_dir: Path, match: Mapping[str, Any]) -> dict[str, Any]:
     """live.json, which holds LiveState as JSON has it: lists for tuples."""
-    return rundir.read_object(run_dir, "live.json", LiveState.__annotations__)
+    team_ids = (match["home"]["id"], match["away"]["id"])
+    return rundir.read_checked(run_dir, "live.json", "live", lambda found: _state(found, team_ids))
+
+
+def _state(found: Mapping[str, Any], team_ids: tuple[str, str]) -> dict[str, Any]:
+    def row(value: Any, *types: type) -> list[Any]:
+        if len(rundir.typed(value, list)) != len(types):
+            raise ValueError(f"expected {len(types)} entries, got {len(value)}")
+        return [rundir.typed(one, wanted) for one, wanted in zip(value, types, strict=True)]
+
+    def count(value: Any, key: str, most: float = math.inf) -> int:
+        number: int = rundir.typed(value, int)
+        if not 0 <= number <= most:
+            wanted = "0 or more" if most == math.inf else f"from 0 to {most}"
+            raise ValueError(f"'{key}' must be {wanted}, not {number}")
+        return number
+
+    def substitution(value: Any, key: str) -> list[Any]:
+        made = row(value, int, str, str, str)
+        if made[1] not in team_ids:
+            raise ValueError(f"'{key}' must be of team {' or '.join(team_ids)}, not {made[1]}")
+        return made
+
+    return {
+        # live_state never goes past 90, where remainder has no goals left to share out.
+        "minute": count(found["minute"], "minute", 90),
+        **{key: count(found[key], key) for key in ("home_goals", "away_goals")},
+        "reds": [
+            count(reds, f"reds[{n}]", MOST_REDS) for n, reds in enumerate(row(found["reds"], int, int))
+        ],
+        "sent_off": [row(one, int, str, str) for one in rundir.typed(found["sent_off"], list)],
+        "substitutions": [
+            substitution(one, f"substitutions[{n}]")
+            for n, one in enumerate(rundir.typed(found["substitutions"], list))
+        ],
+        "on_pitch": {
+            side: [rundir.typed(one, str) for one in rundir.typed(found["on_pitch"][side], list)]
+            for side in ("home", "away")
+        },
+    }
 
 
 def final_scores(
-    baseline: Mapping[str, Any], minute: int, score: tuple[int, int], reds: tuple[int, int]
+    baseline: Mapping[str, Any], score: tuple[int, int], now: Mapping[str, Any]
 ) -> dict[tuple[int, int], float]:
-    """The chances of the final scores from a state, at the baseline's rates."""
-    return remainder(
-        baseline["rates"]["home"],
-        baseline["rates"]["away"],
-        rho=baseline["rho"],
-        minute=minute,
-        score=score,
-        reds=reds,
-        timing=baseline["timing"],
-        red_own=baseline["red"]["own"],
-        red_opp=baseline["red"]["opp"],
-    )
+    """The chances of the final scores from a state, as `here` gives it, at the baseline's rates."""
+    rates = baseline["rates"]
+    return remainder(rates["home"], rates["away"], rho=baseline["rho"], score=score, **now)
+
+
+def added_time_note(s: Summary, state: LiveState) -> list[str]:
+    """What the prices leave out in added time, for live.md and priced.md alike."""
+    if state.minute == 90:
+        return [ADDED_TIME]
+    # The state is minute 45 at half-time as well, when the half really is over.
+    if state.minute == 45 and s.clock and s.clock[1] and _period(s) == "first half":
+        return [FIRST_HALF_ADDED_TIME]
+    return []
 
 
 def build_live(run_dir: Path) -> None:
     match = rundir.read_match(run_dir)
     if not rundir.is_live(match["state"]):
-        raise GolazoError(f"{run_dir}: not a live run")
+        raise GolazoError(
+            f"{run_dir}: not a live run, it was opened before kickoff;"
+            f" {rundir.NEW_RUN} once the match is in play"
+        )
     # price compares with live.json. A second one would hide what happened after the workers read
     # the first live.md.
     if rundir.has_file(run_dir, "live.md"):
-        raise GolazoError(f"{run_dir}: already has a live file; open a new run with golazo open")
+        raise GolazoError(f"{run_dir}: already has a live file; {rundir.NEW_RUN}")
     baseline = rundir.read_baseline(run_dir, match["event_id"])
     s = espn.summary(match["league"], match["event_id"], cache=False)
     state = live_state(s)
@@ -227,7 +294,7 @@ def build_live(run_dir: Path) -> None:
         "By period": _by_period(s, state.minute) if counted else [NO_COMMENTARY],
         "Totals": _totals(s),
         "Last 15 minutes": _last_15(s, state.minute),
-        "Baseline from here": _from_here(baseline, state),
+        "Baseline from here": [*_from_here(baseline, state), *added_time_note(s, state)],
     }
     lines = [f"LIVE {match['event_id']} {state.minute} {score}"]
     for heading, body in sections.items():
@@ -244,7 +311,7 @@ def _positions(side: Side, players: Sequence[Mapping[str, Any]]) -> dict[str, st
     """Where each starter started, and where each substitute usually plays."""
     usual = {one["id"]: one["usual_position"] or one["listed_position"] for one in players}
     return {
-        p.name: p.position if p.starter else usual.get(p.athlete_id) or UNKNOWN
+        p.name: (p.position if p.starter else usual.get(p.athlete_id)) or UNKNOWN
         for p in side.players
     }
 
@@ -271,13 +338,17 @@ def _by_period(s: Summary, minute: int) -> list[str]:
     # The commentary can run a minute ahead of the clock.
     reached = espn.band(max(minute, *(play.minute for play in s.plays)))
     columns = (("shots", "shots"), ("on_target", "on target"), ("corners", "corners"))
-    return table_lines(
-        ("minutes", *(f"{team} {label}" for team in counts for _, label in columns)),
-        [
-            (BANDS[n], *(fmt(rows[n][key]) for rows in counts.values() for key, _ in columns))
-            for n in range(reached + 1)
-        ],
-    )
+    return [
+        *table_lines(
+            ("minutes", *(f"{team} {label}" for team in counts for _, label in columns)),
+            [
+                (BANDS[n], *(fmt(rows[n][key]) for rows in counts.values() for key, _ in columns))
+                for n in range(reached + 1)
+            ],
+        ),
+        "",
+        LATE_COMMENTARY,
+    ]
 
 
 def _totals(s: Summary) -> list[str]:
@@ -305,9 +376,10 @@ def _last_15(s: Summary, minute: int) -> list[str]:
 
 
 def _from_here(baseline: Mapping[str, Any], state: LiveState) -> list[str]:
-    rates, now = (baseline["rates"]["home"], baseline["rates"]["away"]), here(baseline, state)
+    rates = (baseline["rates"]["home"], baseline["rates"]["away"])
+    now = here(baseline, state.minute, state.reds)
     rho, score = baseline["rho"], (state.home_goals, state.away_goals)
-    grid = final_scores(baseline, state.minute, score, state.reds)
+    grid = final_scores(baseline, score, now)
     left, final = goals_left(grid, score), markets(grid)
     return [
         f"{GOALS_LEFT}: home {fmt(left[0], 4)} away {fmt(left[1], 4)}",

@@ -14,7 +14,7 @@ You are the dispatcher. You run commands, start workers, and pass paths. You do 
 ## What you may do
 
 - Run `golazo open`, `golazo sheet`, `golazo live`, `golazo check` and `golazo record`, each on its own, never piped, from the root of this repository.
-- Read a run's `match.json` and the lines at the top of its `priced.md` that begin with `PRICED`, `PRICED_AT` or `CHANGED`. Of every other file, check only that it exists.
+- Read a run's `match.json` and the lines at the top of its `priced.md` that begin with `PRICED`, `PRICED_AT`, `PRICED_LATE` or `CHANGED`. Of every other file, check only that it exists.
 - Start the workers named for the current step with the Agent tool, by name, each with its input paths and its output path, and nothing else. A worker does not see this conversation or these instructions, so its message must carry everything the step lists for it.
 - Start a batch in one message, one call per worker, so they run together. Wait until every worker in the batch has finished before the next step. A worker may run in the background: the call then returns at once and the worker's result arrives later. Wait for that result, for a single worker as much as for a batch.
 - Send a worker back once, with the lines `golazo check` printed for its file.
@@ -35,7 +35,7 @@ You are the dispatcher. You run commands, start workers, and pass paths. You do 
 
 ## Open
 
-Run `golazo open "<first team>" "<second team>"`, with ` --date YYYY-MM-DD` after it if the owner gave a date. It prints one line: the run folder's absolute path. That path is `<run>` in everything below. If the command is not found, tell him to run `pip install -e ".[dev]"` in this repository, and stop. If it exits with an error, show the owner the message and stop. A finished or postponed match ends here, with its status in the message. When the message says to pass `--date`, tell him he can run `/match <home> v <away> --date YYYY-MM-DD` for a later meeting. Do not pick a date yourself.
+Run `golazo open "<first team>" "<second team>"`, with ` --date YYYY-MM-DD` after it if the owner gave a date. It prints one line: the run folder's absolute path. That path is `<run>` in everything below. A line that begins with `note:` can come with it. It is not the path and not an error: it says which side is at home when the owner typed the other one first. Show it to him and carry on. If the command is not found, tell him to run `pip install -e ".[dev]"` in this repository, and stop. If it exits with an error, show the owner the message and stop. A match that is finished, postponed, delayed or suspended ends here, with its status in the message. When the message says to pass `--date`, tell him he can run `/match <home> v <away> --date YYYY-MM-DD` with the day of the meeting he wants. When it says to leave out `--date`, tell him he can run `/match <home> v <away>` for the next meeting. Do not pick a date yourself.
 
 Read `<run>/match.json`. Take these from it, not from what the owner typed or from the folder's name:
 
@@ -88,18 +88,18 @@ Read `<run>/match.json`. Take these from it, not from what the owner typed or fr
    ```
 
    If one of these fails, the run still stands. Tell the owner what git printed, and do not try another way.
-4. Tell the owner the first line of `priced.md`, any `CHANGED` lines under it, and the path to `read.md`. Do not recap the argument.
+4. Tell the owner the first line of `priced.md`, the `PRICED_LATE` line if there is one, any `CHANGED` lines, and the path to `read.md`. Do not recap the argument.
 
 ## When something fails
 
 A worker can be sent back once in a run, whatever the reason. To send it back, start the same worker again with the message you gave it the first time, followed by the reason, and wait for it as before. The two gatherers count as two workers, and so do the four advocates. If several need it, send them back together.
 
-- A worker finished and its output file is missing: `golazo check` only reads files that exist, so a missing file is yours to catch. Send that worker back, saying its file was not written.
-- `golazo check <run>` prints problems: each line begins with the name of the file it is about. Send back the worker that writes that file, saying that `golazo check` refused the file now at its output path, and that it must correct these lines and write the file again. Give it every line for its own file, word for word, and no line for another's. Then confirm the file exists and run `golazo check <run>` again.
+- A worker finished and its output file is missing: `golazo check` only reads files that exist, so a missing file is yours to catch. When nothing is wrong it prints one line, `OK checked` and the names of the files it read. `OK no worker file in the folder yet, so nothing was checked` means that it found none. Send that worker back, saying its file was not written.
+- `golazo check <run>` prints problems: each line that begins with the name of a worker's file is about that file. Send back the worker that writes that file, saying that `golazo check` refused the file now at its output path, and that it must correct these lines and write the file again. Give it every line for its own file, word for word, and no line for another's. Then confirm the file exists and run `golazo check <run>` again.
 - The same worker's file is missing or refused a second time: the run ends.
-- `golazo check <run>` prints a line that does not begin with a worker's file name, such as a missing `match.json`: no worker can fix that. The run ends.
+- `golazo check <run>` prints a line that does not begin with a worker's file name, such as one that begins with `baseline.json` or `live.json`, or one about `match.json`, which begins with the run folder: no worker can fix that. The run ends, even when there are lines about a worker's file beside it.
 - The judge is never sent back. It has already had its one correction, and a run is priced once. If it stops, the run ends.
 - A worker stops with an error instead of finishing: the run ends.
 - Any other `golazo` command exits with an error, a network error included: the run ends. The check of an earlier run's folder in Live step 2 is the exception: it never ends the run.
 
-When a run ends early, show the owner the message that ended it, word for word, and tell him at which step it stopped. Do not record it and do not commit it. Leave its folder in place.
+When a run ends early, show the owner the message that ended it, word for word, and tell him at which step it stopped. When the message ends with `run the command again in a minute`, tell him to start `/match` for this fixture again in a minute, because this run is not continued. Do not record it and do not commit it. Leave its folder in place.

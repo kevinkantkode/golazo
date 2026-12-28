@@ -12,6 +12,8 @@ FULL_TIME = "STATUS_FULL_TIME"
 BETTING_KEYS = ("odds", "pickcenter", "news", "article", "videos")
 # What reading a body of the wrong shape raises.
 UNREADABLE = (AttributeError, KeyError, TypeError, ValueError)
+# For a gap that the feed can fill by itself within minutes.
+TRY_AGAIN = "run the command again in a minute"
 
 T = TypeVar("T")
 
@@ -52,12 +54,13 @@ class Player:
     """red means sent off while on the pitch, at off_minute: the side is a man short.
 
     A card shown on the bench, or after being substituted, does not set it.
+    position is where he started, SUB for a substitute, and None when the feed gives none.
     """
 
     athlete_id: str
     name: str
     starter: bool
-    position: str
+    position: str | None
     on_minute: int | None
     off_minute: int | None
     shots: int
@@ -156,7 +159,7 @@ def band(minute: int) -> int:
 
 def scoreboard(league: str, day: date, *, cache: bool = False) -> list[BoardMatch]:
     url = f"{BASE}/{league}/scoreboard?dates={day:%Y%m%d}"
-    return _read(
+    return read(
         f"ESPN scoreboard {league} {day}",
         url,
         lambda board: [_board_match(event) for event in board["events"]],
@@ -166,12 +169,15 @@ def scoreboard(league: str, day: date, *, cache: bool = False) -> list[BoardMatc
 
 def summary(league: str, event_id: str, *, cache: bool = False) -> Summary:
     url = f"{BASE}/{league}/summary?event={event_id}"
-    return _read(f"ESPN summary {event_id}", url, lambda raw: _summary(_clean(raw)), cache=cache)
+    return read(f"ESPN summary {event_id}", url, lambda raw: _summary(clean(raw)), cache=cache)
 
 
-def _read(source: str, url: str, parse: Callable[[Any], T], *, cache: bool = False) -> T:
+def read(source: str, url: str, parse: Callable[[Any], T], *, cache: bool = False) -> T:
     """Fetch and parse one body. One of the wrong shape is an error naming its source, and is not kept."""
-    body = http.get_json(url, cache=cache)
+    try:
+        body = http.get_json(url, cache=cache)
+    except http.Refused as exc:
+        raise GolazoError(f"{source}: {exc}") from exc
     try:
         return parse(body)
     except UNREADABLE as exc:
@@ -182,7 +188,7 @@ def _read(source: str, url: str, parse: Callable[[Any], T], *, cache: bool = Fal
 
 
 def _board_match(event: dict[str, Any]) -> BoardMatch:
-    competition = _first(event, "competitions")
+    competition = first(event, "competitions")
     state, status = event["status"]["type"]["state"], event["status"]["type"]["name"]
     sides = {side["homeAway"]: side for side in competition["competitors"]}
     home, away = sides["home"], sides["away"]
@@ -229,12 +235,17 @@ def _board_match(event: dict[str, Any]) -> BoardMatch:
     )
 
 
-def _first(node: dict[str, Any], key: str) -> dict[str, Any]:
+def first(node: dict[str, Any], key: str) -> dict[str, Any]:
     """The first entry of a list; an empty list counts as a missing key."""
     if not node[key]:
         raise KeyError(key)
     entry: dict[str, Any] = node[key][0]
     return entry
+
+
+def display_name(node: dict[str, Any]) -> str:
+    """The name of a team or a player. The feed can send one with outer or doubled spaces."""
+    return " ".join(node["displayName"].split())
 
 
 def _clock(detail: dict[str, Any]) -> tuple[int, int]:
@@ -250,20 +261,19 @@ def _minute(detail: dict[str, Any]) -> int:
 
 
 def _player(detail: dict[str, Any]) -> str:
-    name: str = _first(detail, "athletesInvolved")["displayName"]
-    return name
+    return display_name(first(detail, "athletesInvolved"))
 
 
-def _clean(raw: Any) -> Any:
+def clean(raw: Any) -> Any:
     """Without the betting keys at any depth: the header repeats the odds."""
     if isinstance(raw, dict):
-        return {key: _clean(value) for key, value in raw.items() if key not in BETTING_KEYS}
-    return [_clean(value) for value in raw] if isinstance(raw, list) else raw
+        return {key: clean(value) for key, value in raw.items() if key not in BETTING_KEYS}
+    return [clean(value) for value in raw] if isinstance(raw, list) else raw
 
 
 def _summary(d: dict[str, Any]) -> Summary:
     header = d["header"]
-    competition = _first(header, "competitions")
+    competition = first(header, "competitions")
     status = competition["status"]
     state = status["type"]["state"]
     plays = tuple(_play(line) for line in d.get("commentary") or [])
@@ -306,7 +316,7 @@ def _side(d: dict[str, Any], competition: dict[str, Any], which: str, state: str
     totals = entry(d["boxscore"]["teams"]).get("statistics") or [] if started else []
     return Side(
         team_id=side["team"]["id"],
-        name=side["team"]["displayName"],
+        name=display_name(side["team"]),
         formation=sheet.get("formation"),
         goals=int(side["score"]) if started else None,
         players=tuple(_squad_player(p, started) for p in sheet.get("roster") or []),
@@ -323,7 +333,7 @@ def _squad_player(p: dict[str, Any], started: bool) -> Player:
 
     plays = p.get("plays") or []
     if count("redCards") and not any(play["redCard"] for play in plays):
-        raise ValueError(f"no minute for {p['athlete']['displayName']}'s red card")
+        raise ValueError(f"no minute for {display_name(p['athlete'])}'s red card; {TRY_AGAIN}")
     moves = [play for play in plays if play["substitution"] or play["redCard"]]
     on_minute = off_minute = None
     on_pitch, red = p["starter"], False
@@ -337,9 +347,10 @@ def _squad_player(p: dict[str, Any], started: bool) -> Player:
             on_minute, on_pitch = _minute(play), True
     return Player(
         athlete_id=p["athlete"]["id"],
-        name=p["athlete"]["displayName"],
+        name=display_name(p["athlete"]),
         starter=p["starter"],
-        position=p["position"]["abbreviation"],
+        # Event 401874772, ita.1, has nine substitutes without one.
+        position=(p.get("position") or {}).get("abbreviation"),
         on_minute=on_minute,
         off_minute=off_minute,
         shots=count("totalShots"),
@@ -367,7 +378,7 @@ def _event(event: dict[str, Any], at: tuple[int, int]) -> Event:
         team_id=(event.get("team") or {}).get("id"),
         # A card for a member of staff may name nobody.
         players=tuple(
-            who["athlete"]["displayName"]
+            display_name(who["athlete"])
             for who in event.get("participants") or []
             if who.get("athlete")
         ),
@@ -378,11 +389,12 @@ def _event(event: dict[str, Any], at: tuple[int, int]) -> Event:
 def _play(line: dict[str, Any]) -> Play:
     minute, added = parse_clock(line["time"]["displayValue"]) or (0, 0)
     play = line.get("play")
+    team = (play.get("team") or {}) if play else {}
     return Play(
         minute=minute,
         added=added,
         kind=play["type"]["type"] if play else None,
-        team=(play.get("team") or {}).get("displayName") if play else None,
+        team=display_name(team) if team.get("displayName") else None,
         text=line["text"],
     )
 
@@ -397,5 +409,5 @@ def _recent_game(game: dict[str, Any], team_id: str) -> RecentGame:
         home=home,
         goals_for=int(game[f"{ours}TeamScore"]),
         goals_against=int(game[f"{theirs}TeamScore"]),
-        opponent_name=game["opponent"]["displayName"],
+        opponent_name=display_name(game["opponent"]),
     )

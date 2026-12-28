@@ -14,7 +14,7 @@ from golazo.errors import GolazoError
 from golazo.grid import Markets, markets, score_grid
 from golazo.remainder import RED_OPP, RED_OWN
 from golazo.squad import Eleven, PlayerLine, StartingEleven
-from golazo.teamstats import Record
+from golazo.teamstats import MIN_CORNER_MATCHES, Corners, Record
 
 SECTIONS = (
     "Scoring",
@@ -68,8 +68,10 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
     match = rundir.read_match(run_dir)
     if rundir.has_file(run_dir, "priced.md"):
         raise GolazoError(
-            f"{run_dir}: already priced, and the prices rest on its sheet; open a new run with golazo open"
+            f"{run_dir}: already priced, and the prices rest on its sheet; {rundir.NEW_RUN}"
         )
+    if name := rundir.after_sheet(run_dir):
+        raise GolazoError(f"{run_dir}: already has {name}, which rests on its sheet; {rundir.NEW_RUN}")
     league = match["league"]
     kickoff = datetime.fromisoformat(match["kickoff_utc"])
     day = kickoff.astimezone(UTC).date()
@@ -130,7 +132,7 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
         "goals_per_sot": strengths.goals_per_sot,
         "players": {team.venue: _players_json(team) for team in teams},
         "eleven": {team.venue: team.eleven.confirmed for team in teams},
-        "corners": {team.venue: asdict(teamstats.corners(rows, team.team_id)) for team in teams},
+        "corners": {team.venue: _corners_json(teamstats.corners(rows, team.team_id)) for team in teams},
         "probabilities": {
             "home": priced.home,
             "draw": priced.draw,
@@ -233,6 +235,11 @@ def _players_json(team: _Team) -> list[dict[str, str | float | None]]:
     ]
 
 
+def _corners_json(corners: Corners) -> dict[str, float | None]:
+    # The price prints the corners of a flagged team, so too few matches to say is a no there.
+    return asdict(replace(corners, flag=bool(corners.flag)))
+
+
 def _baseline(
     teams: Sequence[_Team],
     clubs: Collection[str],
@@ -329,6 +336,8 @@ def _sections(
             f"sent off: {_sent_off(team, own_boards)}",
             f"opponent sent off: {_sent_off(team, own_boards, opponents=True)}",
             "both sent off lines: this season's league matches, from the scoreboards counted above",
+            "the feed does not say whether a carded player was on the pitch, so a card shown on the bench"
+            " or after a substitution is in them too",
         ],
         _profile(team, rows),
         [
@@ -472,7 +481,7 @@ def _roster_goals(
     return [f"{line}: roster {fmt(abs(short))} {'short' if short > 0 else 'over'}"]
 
 
-def _absent(team: _Team) -> list[str]:
+def _absent(team: _Team, coverage: str) -> list[str]:
     """One line naming the roster players who have played this season and not in the window."""
     # With no line-up in the window it is unknown who played in it.
     if not team.lines:
@@ -488,7 +497,7 @@ def _absent(team: _Team) -> list[str]:
         f" {fmt(p.goals)} {'goal' if p.goals == 1 else 'goals'})"
         for p in found
     )
-    return [f"on the roster with no minutes in the window: {', '.join(named)}"] if found else []
+    return [f"on the roster with no minutes in the window{coverage}: {', '.join(named)}"] if found else []
 
 
 def _players(
@@ -498,7 +507,13 @@ def _players(
     below = _roster_goals(team, rows, own_boards)
     if behind:
         below.append(f"season figures behind the window for: {', '.join(behind)}")
-    below += _absent(team)
+    size, known = len(team.window), len(squad.line_ups(team.window, team.team_id))
+    coverage, did_not_play, elsewhere = "", "in the window", ""
+    if 0 < known < size:
+        coverage = f" ({fmt(known)} of its {fmt(size)} matches have a line-up)"
+        did_not_play = "in the matches of the window that have a line-up"
+        elsewhere = " they may have played in one that has none;"
+    below += _absent(team, coverage)
     return [
         "starts, minutes share and the per-90 figures: over the minutes window",
         f"season columns and squad shares: from the feed's roster, {PUBLISHED};"
@@ -511,8 +526,8 @@ def _players(
         " match the sheet's league rows leave out; own goals for N/A means that the scoreboards did not"
         " list every goal, so the own goals are unknown and no verdict is given",
         "the players named under the table as on the roster with no minutes in the window have season"
-        " figures and no row because they did not play in the window, which does not mean that they are"
-        " unavailable; coming on in added time counts as no minutes",
+        f" figures and no row because they did not play {did_not_play}, which does not mean that they are"
+        f" unavailable;{elsewhere} coming on in added time counts as no minutes",
         "",
         *table_lines(
             (
@@ -571,6 +586,9 @@ def _eleven(team: _Team) -> list[str]:
         return ", ".join(known[one] for one in ids) or "N/A"
 
     def shares(pairs: Iterable[tuple[str, float]]) -> str:
+        # With a team sheet and no line-up to set it against, who is missing is unknown, not nobody.
+        if found.confirmed is not None and not team.lines:
+            return "not available (no line-up in the window)"
         return ", ".join(f"{known[one]} {fmt(share)}" for one, share in pairs) or "none"
 
     lines = [f"usual eleven: {listed(found.usual)}", f"usual formation: {found.usual_formation or 'N/A'}"]
@@ -724,6 +742,9 @@ def _points(count: int) -> str:
 
 def _corners(rows: Sequence[MatchRow], team_id: str) -> list[str]:
     corners = teamstats.corners(rows, team_id)
+    flag = "yes" if corners.flag else "no"
+    if corners.flag is None:
+        flag = f"N/A (fewer than {fmt(MIN_CORNER_MATCHES)} league matches with corner figures)"
     return [
         *table_lines(
             ("corners", "per match", "league rank, 1 is the most"),
@@ -733,7 +754,7 @@ def _corners(rows: Sequence[MatchRow], team_id: str) -> list[str]:
             ),
         ),
         "",
-        f"flag: {'yes' if corners.flag else 'no'}",
+        f"flag: {flag}",
     ]
 
 

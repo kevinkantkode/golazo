@@ -4,7 +4,14 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from golazo import __version__, backtest, formats, live, price, record, rundir, sheet
+from golazo.data import names
 from golazo.errors import GolazoError
+
+
+def _date(text: str) -> date:
+    if not formats.is_date(text):
+        raise argparse.ArgumentTypeError(f"must be a date as YYYY-MM-DD, not {text!r}")
+    return date.fromisoformat(text)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -15,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     open_ = commands.add_parser("open", help="create a run folder for a match and print its path")
     open_.add_argument("home", metavar="HOME")
     open_.add_argument("away", metavar="AWAY")
-    open_.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    open_.add_argument("--date", type=_date, metavar="YYYY-MM-DD")
     open_.set_defaults(func=_open)
 
     sheet_ = commands.add_parser("sheet", help="write the fact sheet and the baseline for a run")
@@ -61,7 +68,15 @@ def _here() -> Path:
 
 
 def _open(args: argparse.Namespace) -> int:
-    print(rundir.open_run(args.home, args.away, on=args.date, now=datetime.now(UTC), root=_here()))
+    run_dir = rundir.open_run(args.home, args.away, on=args.date, now=datetime.now(UTC), root=_here())
+    match = rundir.read_match(run_dir)
+    home, away = match["home"], match["away"]
+    if home["id"] != names.find_team(args.home).espn_id:
+        print(
+            f"note: {home['name']} are at home, so this run is {home['name']} v {away['name']}",
+            file=sys.stderr,
+        )
+    print(run_dir)
     return 0
 
 
@@ -91,7 +106,12 @@ def _check(args: argparse.Namespace) -> int:
     if problems:
         print(*problems, sep="\n", file=sys.stderr)
         return 1
-    print("OK")
+    checked = formats.worker_files(args.run_dir)
+    print(
+        f"OK checked {', '.join(checked)}"
+        if checked
+        else "OK no worker file in the folder yet, so nothing was checked"
+    )
     return 0
 
 
@@ -119,7 +139,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return 2
     try:
-        return args.func(args)
+        code: int = args.func(args)
     except GolazoError as exc:
         print(exc, file=sys.stderr)
         return 1
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -127,7 +128,9 @@ def test_promoted_prior():
 def test_settings_file_loads():
     settings, prior = model.load_settings()
     assert settings.half_life_days > 0 and 0 <= settings.goal_weight <= 1
-    assert len(prior) == 2
+    attack, defence = prior
+    # A promoted team scores less than the rest and concedes more.
+    assert 0 < attack < 1 < defence
 
 
 def test_tau():
@@ -172,7 +175,7 @@ def test_a_fit_that_does_not_settle_is_an_error():
 
 def test_missing_settings_file_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr("golazo.model.resources.files", lambda package: tmp_path)
-    with pytest.raises(GolazoError, match="fit settings are missing"):
+    with pytest.raises(GolazoError, match="^golazo/fit_settings.json: is missing; correct the file, or restore it with git$"):
         model.load_settings()
 
 
@@ -186,3 +189,40 @@ def test_a_half_life_must_be_above_zero(days):
 def test_a_goal_weight_must_be_a_share(goal_weight):
     with pytest.raises(GolazoError, match="^goal weight must be between 0 and 1$"):
         FitSettings(365, goal_weight)
+
+
+WHOLE = {"half_life_days": 240, "goal_weight": 0.6, "promoted_prior": [0.8, 1.2]}
+
+
+@pytest.mark.parametrize(
+    "text, reason",
+    [
+        ("{", "is not JSON"),
+        ("[]", "'half_life_days' must be a number, and is missing"),
+        *(
+            (json.dumps({k: v for k, v in WHOLE.items() if k != key}), f"'{key}' must be .*, and is missing")
+            for key in WHOLE
+        ),
+        (json.dumps(WHOLE | {"half_life_days": "240"}), "'half_life_days' must be a number, not '240'"),
+        (json.dumps(WHOLE | {"goal_weight": None}), "'goal_weight' must be a number, not None"),
+        (json.dumps(WHOLE | {"goal_weight": True}), "'goal_weight' must be a number, not True"),
+        (json.dumps(WHOLE | {"promoted_prior": 0.8}), "'promoted_prior' must be a list of two numbers above 0, not 0.8"),
+        (json.dumps(WHOLE | {"promoted_prior": [0.8]}), "'promoted_prior' must be a list of two numbers above 0"),
+        (json.dumps(WHOLE | {"promoted_prior": [0.8, "1"]}), "'promoted_prior' must be a list of two numbers above 0"),
+        (json.dumps(WHOLE | {"promoted_prior": [0.8, 0]}), "'promoted_prior' must be a list of two numbers above 0"),
+        (json.dumps(WHOLE | {"promoted_prior": [0.8, float("nan")]}), "'promoted_prior' must be a list of two"),
+        (json.dumps(WHOLE | {"half_life_days": 0}), "half-life must be above 0 days"),
+    ],
+)
+def test_a_settings_file_that_cannot_be_used_is_named(monkeypatch, tmp_path, text, reason):
+    monkeypatch.setattr("golazo.model.resources.files", lambda package: tmp_path)
+    (tmp_path / "fit_settings.json").write_text(text)
+    with pytest.raises(GolazoError, match=rf"^golazo/fit_settings\.json: {reason}"):
+        model.load_settings()
+    (tmp_path / "fit_settings.json").write_text(json.dumps(WHOLE))
+    assert model.load_settings() == (FitSettings(240, 0.6), (0.8, 1.2))
+
+
+def test_the_search_for_rho_stops_at_its_bound():
+    assert model.fit_rho([(1, 1, 1.2, 1.0, 1.0)]) == -model.RHO_BOUND
+    assert model.fit_rho([(1, 0, 1.2, 1.0, 1.0)]) == model.RHO_BOUND == 0.2

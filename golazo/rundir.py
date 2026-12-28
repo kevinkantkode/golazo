@@ -1,9 +1,9 @@
 import json
 import math
 import shutil
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import NoneType
 from typing import Any, TypedDict
@@ -12,6 +12,9 @@ from golazo.data import espn, espn_team, names
 from golazo.data.espn import Summary
 from golazo.data.names import Team
 from golazo.errors import GolazoError
+from golazo.grid import MAX_GOALS
+from golazo.model import RHO_BOUND
+from golazo.remainder import MOST_RED_OPP, MOST_RED_OWN
 
 NOT_PLAYABLE = (
     "STATUS_POSTPONED",
@@ -20,6 +23,21 @@ NOT_PLAYABLE = (
     "STATUS_SUSPENDED",
     "STATUS_DELAYED",
 )
+CAN_RESTART = ("STATUS_SUSPENDED", "STATUS_DELAYED")
+# The files that rest on sheet.md and baseline.json. With any of them there, neither may change.
+AFTER_SHEET = (
+    "live.md",
+    "notes-home.md",
+    "notes-away.md",
+    "match-so-far.md",
+    "case-home.md",
+    "case-away.md",
+    "case-open.md",
+    "case-tight.md",
+    "wildcard.md",
+    "rulings.md",
+)
+NEW_RUN = "open a new run with golazo open"
 
 
 class MatchTeam(TypedDict):
@@ -46,7 +64,8 @@ def slug(name: str) -> str:
 
 def state_of(s: Summary) -> str:
     if s.status in NOT_PLAYABLE:
-        raise GolazoError(f"match cannot be run: {s.status}")
+        again = "; it can be opened with golazo open after the restart" if s.status in CAN_RESTART else ""
+        raise GolazoError(f"match cannot be run: {s.status}{again}")
     if s.state == "post":
         raise GolazoError(f"match is over: {s.status}")
     if s.state == "pre":
@@ -92,7 +111,12 @@ def find_fixture(a: Team, b: Team, *, on: date | None, now: datetime) -> tuple[s
             and on in (None, fixture.kickoff.date())
         ):
             return a.league, fixture.event_id
-    raise GolazoError(f"no upcoming fixture between {a.name} and {b.name}")
+    advice = (
+        f" on {on}; leave out --date for the next one"
+        if on
+        else "; if you know its day, pass it as --date YYYY-MM-DD"
+    )
+    raise GolazoError(f"no upcoming fixture between {a.name} and {b.name}{advice}")
 
 
 def make_run_dir(
@@ -113,9 +137,16 @@ def make_run_dir(
         except FileExistsError:
             continue
         except OSError as exc:
+            _drop_if_empty(match_dir)
             raise GolazoError(f"{run_dir}: cannot create the run folder: {exc}") from exc
         return run_dir
     raise GolazoError(f"{match_dir / name}: this folder and its copies -2 to -99 all exist")
+
+
+def _drop_if_empty(match_dir: Path) -> None:
+    # rmdir refuses a folder with anything in it, so the match's other runs are safe.
+    with suppress(OSError):
+        match_dir.rmdir()
 
 
 def open_run(first: str, second: str, *, on: date | None, now: datetime, root: Path) -> Path:
@@ -138,6 +169,7 @@ def open_run(first: str, second: str, *, on: date | None, now: datetime, root: P
         (run_dir / "match.json").write_text(json.dumps(match, indent=2) + "\n", "utf-8")
     except OSError as exc:
         shutil.rmtree(run_dir, ignore_errors=True)
+        _drop_if_empty(run_dir.parent)
         raise GolazoError(f"{run_dir}: cannot write match.json: {exc}") from exc
     return run_dir
 
@@ -179,6 +211,11 @@ def has_file(run_dir: Path, name: str) -> bool:
     return True
 
 
+def after_sheet(run_dir: Path) -> str | None:
+    """The first file there that rests on the sheet, or None while the sheet can still be written."""
+    return next((name for name in AFTER_SHEET if has_file(run_dir, name)), None)
+
+
 def read_match(run_dir: Path) -> dict[str, Any]:
     try:
         match = read_object(run_dir, "match.json", Match.__annotations__)
@@ -188,10 +225,31 @@ def read_match(run_dir: Path) -> dict[str, Any]:
         raise
     for side in ("home", "away"):
         require_keys(run_dir, "match.json", match, side, MatchTeam.__annotations__)
+    found = {key: match[key] for key in Match.__annotations__ if key not in ("home", "away")}
+    found |= {f"{side}.{key}": match[side][key] for side in ("home", "away") for key in MatchTeam.__annotations__}
+    wrong = next(((key, "text") for key, value in found.items() if not isinstance(value, str)), None)
+    if wrong is None and not _is_moment(match["kickoff_utc"]):
+        wrong = ("kickoff_utc", "a time with its zone")
+    if wrong:
+        key, wanted = wrong
+        raise GolazoError(
+            f"{run_dir}: match.json is not as golazo open writes it"
+            f" ('{key}' must be {wanted}, not {found[key]!r}); {NEW_RUN}"
+        )
     return match
 
 
-def _typed(value: Any, *types: type) -> Any:
+def _is_moment(text: str) -> bool:
+    try:
+        moment = datetime.fromisoformat(text)
+        # The first hours of year 1 and the last of 9999 can have no UTC time, which sheet and price need.
+        moment.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return False
+    return moment.tzinfo is not None
+
+
+def typed(value: Any, *types: type) -> Any:
     # Not isinstance, which takes true for a number.
     if type(value) not in types:
         raise TypeError(f"expected {types[0].__name__}, got {type(value).__name__}")
@@ -199,47 +257,84 @@ def _typed(value: Any, *types: type) -> Any:
 
 
 def _number(value: Any) -> float:
-    if not math.isfinite(_typed(value, float, int)):
-        raise ValueError(f"expected a finite number, got {value}")
-    return value
+    number: float = typed(value, float, int)
+    if not math.isfinite(number):
+        raise ValueError(f"expected a finite number, got {number}")
+    return number
 
 
-# ponytail: the types are checked and not the ranges, so a rate edited by hand to -1 is priced.
+def _positive(value: Any, key: str, most: float) -> float:
+    if not 0 < (number := _number(value)) <= most:
+        raise ValueError(f"'{key}' must be above 0 and at most {most}, not {number}")
+    return number
+
+
+def _figure(value: Any, key: str) -> float:
+    if not 0 <= (number := _number(value)) <= MAX_GOALS:
+        raise ValueError(f"'{key}' must be from 0 to {MAX_GOALS}, not {number}")
+    return number
+
+
+def _rho(value: Any) -> float:
+    if abs(rho := _number(value)) > RHO_BOUND:
+        raise ValueError(f"'rho' must be from {-RHO_BOUND} to {RHO_BOUND}, not {rho}")
+    return rho
+
+
+def _timing(value: Any) -> list[float]:
+    timing = [_number(share) for share in typed(value, list)]
+    if len(timing) != 6:
+        raise ValueError(f"expected 6 shares in 'timing', got {len(timing)}")
+    for n, share in enumerate(timing):
+        if not 0 <= share <= 1:
+            raise ValueError(f"'timing[{n}]' must be from 0 to 1, not {share}")
+    if not math.isclose(total := sum(timing), 1, abs_tol=1e-6):
+        raise ValueError(f"'timing' must add up to 1, not {round(total, 9)}")
+    return timing
+
+
+# ponytail: MAX_GOALS, the most goals that score_grid counts for a side, bounds a rate and a player's
+# figure. A rate near it is still priced low, because many of its goals are outside the grid. The largest
+# in any fit of the five leagues from 2024/25 to December 2026 is 5.1. Upgrade: a higher MAX_GOALS,
+# which lifts the bound too.
+# ponytail: the corners and the fit have no range, so one of them edited by hand to -1 is printed.
 # Upgrade: a range for each figure.
 def _baseline(found: Mapping[str, Any]) -> dict[str, Any]:
     """What the other commands read from baseline.json, and nothing else of it."""
     sides = ("home", "away")
-    timing = [_number(share) for share in _typed(found["timing"], list)]
-    if len(timing) != 6:
-        raise ValueError(f"expected 6 shares in 'timing', got {len(timing)}")
     return {
-        "event_id": _typed(found["event_id"], str),
-        "rho": _number(found["rho"]),
-        "timing": timing,
-        "most_likely": _typed(found["most_likely"], str),
-        "rates": {side: _number(found["rates"][side]) for side in sides},
-        "red": {whose: _number(found["red"][whose]) for whose in ("own", "opp")},
+        "event_id": typed(found["event_id"], str),
+        "rho": _rho(found["rho"]),
+        "timing": _timing(found["timing"]),
+        "most_likely": typed(found["most_likely"], str),
+        "rates": {side: _positive(found["rates"][side], f"rates.{side}", MAX_GOALS) for side in sides},
+        "red": {
+            "own": _positive(found["red"]["own"], "red.own", MOST_RED_OWN),
+            "opp": _positive(found["red"]["opp"], "red.opp", MOST_RED_OPP),
+        },
         "players": {
             side: [
                 {
-                    "id": _typed(player["id"], str),
-                    "name": _typed(player["name"], str),
-                    "listed_position": _typed(player["listed_position"], str, NoneType),
-                    "usual_position": _typed(player["usual_position"], str, NoneType),
-                    "figure": None if player["figure"] is None else _number(player["figure"]),
+                    "id": typed(player["id"], str),
+                    "name": typed(player["name"], str),
+                    "listed_position": typed(player["listed_position"], str, NoneType),
+                    "usual_position": typed(player["usual_position"], str, NoneType),
+                    "figure": None
+                    if player["figure"] is None
+                    else _figure(player["figure"], f"players.{side}[{n}].figure"),
                 }
-                for player in _typed(found["players"][side], list)
+                for n, player in enumerate(typed(found["players"][side], list))
             ]
             for side in sides
         },
         "eleven": {
-            side: None if ids is None else [_typed(one, str) for one in _typed(ids, list)]
+            side: None if ids is None else [typed(one, str) for one in typed(ids, list)]
             for side in sides
             for ids in [found["eleven"][side]]
         },
         "corners": {
             side: {
-                "flag": _typed(corners["flag"], bool),
+                "flag": typed(corners["flag"], bool),
                 **{
                     key: None if corners[key] is None else _number(corners[key])
                     for key in ("won", "conceded", "rank_won", "rank_conceded")
@@ -251,28 +346,40 @@ def _baseline(found: Mapping[str, Any]) -> dict[str, Any]:
         "fit": {
             "half_life_days": _number(found["fit"]["half_life_days"]),
             "goal_weight": _number(found["fit"]["goal_weight"]),
-            "version": _typed(found["fit"]["version"], str),
+            "version": typed(found["fit"]["version"], str),
         },
     }
+
+
+def _write_again(run_dir: Path, command: str) -> str:
+    # Once a file rests on the sheet, sheet refuses the folder, and a new live.json would not be the
+    # state that the workers read.
+    return NEW_RUN if after_sheet(run_dir) else f"run golazo {command} on this folder"
+
+
+def read_checked(
+    run_dir: Path, name: str, command: str, check: Callable[[Mapping[str, Any]], dict[str, Any]]
+) -> dict[str, Any]:
+    """What `check` takes from one of the run's files, which `command` wrote."""
+    try:
+        return check(read_object(run_dir, name, ()))
+    except (GolazoError, KeyError, TypeError, ValueError, OverflowError) as exc:
+        if isinstance(exc.__cause__, OSError):
+            raise GolazoError(f"{exc}; {_write_again(run_dir, command)}") from exc
+        reason = f"missing {exc}" if isinstance(exc, KeyError) else exc.__cause__ or exc
+        raise GolazoError(
+            f"{run_dir}: {name} is not as golazo {command} writes it ({reason}); {NEW_RUN}"
+        ) from exc
 
 
 def read_baseline(run_dir: Path, event_id: str) -> dict[str, Any]:
     """What the other commands read from baseline.json, for this match."""
     name = "baseline.json"
-    try:
-        baseline = _baseline(read_object(run_dir, name, ()))
-    except (GolazoError, KeyError, TypeError, ValueError, OverflowError) as exc:
-        if isinstance(exc.__cause__, OSError):
-            raise GolazoError(f"{exc}; run golazo sheet on this folder") from exc
-        reason = f"missing {exc}" if isinstance(exc, KeyError) else exc.__cause__ or exc
-        raise GolazoError(
-            f"{run_dir}: {name} is not as golazo sheet writes it ({reason});"
-            " open a new run with golazo open and run golazo sheet on it"
-        ) from exc
+    baseline = read_checked(run_dir, name, "sheet", _baseline)
     if baseline["event_id"] != event_id:
         raise GolazoError(
             f"{run_dir}: {name} is for match {baseline['event_id']}, not for this one ({event_id});"
-            " run golazo sheet on this folder"
+            f" {_write_again(run_dir, 'sheet')}"
         )
     return baseline
 

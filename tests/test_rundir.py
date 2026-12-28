@@ -15,7 +15,7 @@ from tests.factory import BASELINE, eleven, make_side, make_summary, write_run
 EMPTY = b'{"events": []}'
 ARSENAL, FULHAM = names.find_team("arsenal"), names.find_team("fulham")
 PALACE = names.find_team("palace")
-NEW_RUN = "open a new run with golazo open and run golazo sheet on it"
+NEW_RUN = "open a new run with golazo open"
 
 
 def test_slug():
@@ -25,9 +25,9 @@ def test_slug():
 
 def test_state_before_kickoff():
     assert rundir.state_of(make_summary()) == "pre-confirmed"
-    ten = make_side("20", "Away", eleven("A")[:10])
+    ten = make_side("20", "Away", eleven("A")[:10], goals=None)
     assert rundir.state_of(make_summary(away=ten)) == "pre-expected"
-    assert rundir.state_of(make_summary(home=make_side("10", "Home"), away=make_side("20", "Away"))) == "pre-expected"
+    assert rundir.state_of(make_summary(home=make_side("10", "Home", goals=None), away=make_side("20", "Away", goals=None))) == "pre-expected"
 
 
 def test_state_in_play():
@@ -51,8 +51,16 @@ def test_state_of_a_real_match_in_play(web, fixture, state):
 def test_state_refuses_a_match_that_cannot_be_run():
     with pytest.raises(GolazoError, match="STATUS_FULL_TIME"):
         rundir.state_of(make_summary(state="post", status="STATUS_FULL_TIME"))
-    with pytest.raises(GolazoError, match="STATUS_POSTPONED"):
-        rundir.state_of(make_summary(state="pre", status="STATUS_POSTPONED"))
+    for status in ("STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_ABANDONED"):
+        for state in ("pre", "in", "post"):
+            with pytest.raises(GolazoError, match=f"^match cannot be run: {status}$"):
+                rundir.state_of(make_summary(state=state, status=status, clock=(20, 0)))
+    for status in ("STATUS_DELAYED", "STATUS_SUSPENDED"):
+        with pytest.raises(GolazoError) as err:
+            rundir.state_of(make_summary(state="in", status=status, clock=(20, 0)))
+        assert str(err.value) == (
+            f"match cannot be run: {status}; it can be opened with golazo open after the restart"
+        )
     with pytest.raises(GolazoError, match="clock"):
         rundir.state_of(make_summary(state="in", status="STATUS_IN_PROGRESS", clock=None))
 
@@ -93,14 +101,16 @@ def test_a_later_match_is_found_on_the_fixtures_list(web):
 def test_no_fixture(web):
     web.add("eng.1/scoreboard?dates=", EMPTY)
     web.add("all/teams/359/schedule", b'{"events": []}')
-    with pytest.raises(GolazoError, match="no upcoming fixture between Arsenal and Fulham"):
+    wanted = "^no upcoming fixture between Arsenal and Fulham; if you know its day, pass it as --date YYYY-MM-DD$"
+    with pytest.raises(GolazoError, match=wanted):
         rundir.find_fixture(ARSENAL, FULHAM, on=None, now=datetime(2026, 12, 28, 12, 0, tzinfo=UTC))
 
 
 def test_a_date_with_no_match_between_them(web):
     web.add("eng.1/scoreboard?dates=", EMPTY)
     web.add("all/teams/359/schedule", "team_fixtures.json")
-    with pytest.raises(GolazoError, match="no upcoming fixture"):
+    wanted = "^no upcoming fixture between Arsenal and Fulham on 2026-12-31; leave out --date for the next one$"
+    with pytest.raises(GolazoError, match=wanted):
         rundir.find_fixture(ARSENAL, FULHAM, on=date(2026, 12, 31), now=datetime(2026, 12, 28, 12, 0, tzinfo=UTC))
     found = rundir.find_fixture(ARSENAL, FULHAM, on=date(2026, 12, 30), now=datetime(2026, 12, 28, 12, 0, tzinfo=UTC))
     assert found == ("eng.1", "401879191")
@@ -193,24 +203,53 @@ def test_a_failed_write_leaves_no_run_folder(web, tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "write_text", disk_full)
     with pytest.raises(GolazoError, match="No space left"):
         rundir.open_run("arsenal", "fulham", on=None, now=datetime(2026, 12, 28, tzinfo=UTC), root=tmp_path)
-    assert list(tmp_path.glob("runs/*/*/*")) == []
+    assert list(tmp_path.glob("runs/*/*")) == []
+
+
+def test_a_folder_that_cannot_be_made_leaves_no_match_folder(tmp_path, monkeypatch):
+    make = Path.mkdir
+
+    def refuse(path, *args, **kwargs):
+        if path.name.endswith("pre-expected"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            raise OSError("No space left on device")
+        make(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", refuse)
+    kickoff = datetime(2026, 12, 30, 19, 30, tzinfo=UTC)
+    args = (tmp_path, "eng.1", kickoff, "Fulham", "Arsenal", "pre-expected", kickoff)
+    with pytest.raises(GolazoError, match="cannot create the run folder"):
+        rundir.make_run_dir(*args)
+    assert list(tmp_path.glob("runs/*/*")) == []
+    # A match folder with another run in it stays.
+    earlier = tmp_path / "runs" / "eng.1" / "2026-12-30-fulham-v-arsenal" / "060000-pre"
+    earlier.mkdir(parents=True)
+    with pytest.raises(GolazoError):
+        rundir.make_run_dir(*args)
+    assert earlier.is_dir()
 
 
 def test_command_prints_the_folder(web, tmp_path, monkeypatch, capsys):
     web.add("eng.1/scoreboard?dates=", EMPTY)
-    web.add("all/teams/359/schedule", "team_fixtures.json")
+    web.add("all/teams/", "team_fixtures.json")
     web.add("eng.1/summary?event=401878705", "summary_pre.json")
     monkeypatch.chdir(tmp_path)
     assert cli.main(["open", "arsenal", "fulham", "--date", "2027-02-20"]) == 0
-    run = Path(capsys.readouterr().out.removesuffix("\n"))
+    shown = capsys.readouterr()
+    run = Path(shown.out.removesuffix("\n"))
     assert run.is_absolute() and rundir.read_match(run)["event_id"] == "401878705"
+    # The names were typed the other way round, and the path is still the only line on stdout.
+    assert shown.err == "note: Fulham are at home, so this run is Fulham v Arsenal\n"
+    assert cli.main(["open", "fulham", "arsenal", "--date", "2027-02-20"]) == 0
+    assert capsys.readouterr().err == ""
 
 
-def test_command_refuses_a_malformed_date(capsys):
+@pytest.mark.parametrize("typed", ["30/12/2026", "20261230", "2026-W53-3", "2026-12-32"])
+def test_command_refuses_a_malformed_date(capsys, typed):
     with pytest.raises(SystemExit) as stop:
-        cli.main(["open", "arsenal", "fulham", "--date", "30/12/2026"])
+        cli.main(["open", "arsenal", "fulham", "--date", typed])
     assert stop.value.code == 2
-    assert "--date" in capsys.readouterr().err
+    assert f"argument --date: must be a date as YYYY-MM-DD, not {typed!r}\n" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("on", [None, date(2026, 12, 30)])
@@ -350,6 +389,13 @@ def test_a_missing_baseline_needs_only_the_sheet(tmp_path):
     (run / "baseline.json").unlink()
     with pytest.raises(GolazoError) as err:
         rundir.read_baseline(run, "401878735")
+    assert str(err.value) == f"{run}: baseline.json is missing; open a new run with golazo open"
+    # golazo sheet refuses a folder with a file that rests on the sheet, so it is the answer only here.
+    for path in run.iterdir():
+        if path.name != "match.json":
+            path.unlink()
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
     assert str(err.value) == f"{run}: baseline.json is missing; run golazo sheet on this folder"
 
 
@@ -358,5 +404,75 @@ def test_a_baseline_of_another_match_is_refused(tmp_path):
     with pytest.raises(GolazoError) as err:
         rundir.read_baseline(run, "401878735")
     assert str(err.value) == (
-        f"{run}: baseline.json is for match 7, not for this one (401878735); run golazo sheet on this folder"
+        f"{run}: baseline.json is for match 7, not for this one (401878735); open a new run with golazo open"
+    )
+
+
+@pytest.mark.parametrize(
+    "damage, named",
+    [
+        ({"rates": {"home": -1, "away": 1.7}}, "'rates.home' must be above 0 and at most 10, not -1"),
+        ({"rates": {"home": 0.95, "away": 0}}, "'rates.away' must be above 0 and at most 10, not 0"),
+        ({"rates": {"home": 0.95, "away": 10.01}}, "'rates.away' must be above 0 and at most 10, not 10.01"),
+        ({"rho": 0.21}, "'rho' must be from -0.2 to 0.2, not 0.21"),
+        ({"rho": -1}, "'rho' must be from -0.2 to 0.2, not -1"),
+        ({"timing": [-1, 1, 1, 0, 0, 0]}, "'timing[0]' must be from 0 to 1, not -1"),
+        ({"timing": [0, 0, 0, 0, 0, 1.01]}, "'timing[5]' must be from 0 to 1, not 1.01"),
+        ({"timing": [0.2] * 6}, "'timing' must add up to 1, not 1.2"),
+        ({"timing": [0.0] * 6}, "'timing' must add up to 1, not 0.0"),
+        ({"red": {"own": 0, "opp": 1.25}}, "'red.own' must be above 0 and at most 1, not 0"),
+        ({"red": {"own": 1.01, "opp": 1.25}}, "'red.own' must be above 0 and at most 1, not 1.01"),
+        ({"red": {"own": 0.67, "opp": -1.25}}, "'red.opp' must be above 0 and at most 1.4, not -1.25"),
+        ({"red": {"own": 0.67, "opp": 1.41}}, "'red.opp' must be above 0 and at most 1.4, not 1.41"),
+        ({"players": dict.fromkeys(SIDES, [PLAYER, {**PLAYER, "figure": -1}])},
+         "'players.home[1].figure' must be from 0 to 10, not -1"),
+        ({"players": {"home": [PLAYER], "away": [{**PLAYER, "figure": 1e308}]}},
+         "'players.away[0].figure' must be from 0 to 10, not 1e+308"),
+    ],
+)
+def test_a_figure_out_of_range_is_refused(tmp_path, damage, named):
+    run = write_run(tmp_path, baseline=damage)
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
+    assert str(err.value) == f"{run}: baseline.json is not as golazo sheet writes it ({named}); {NEW_RUN}"
+
+
+def test_a_figure_at_the_edge_of_its_range_is_read(tmp_path):
+    # Shares of goals as the sheet writes them, which floating point can leave a little off 1.
+    counts = [28, 8, 27, 12, 20, 12]
+    shares = [count / sum(counts) for count in counts]
+    assert sum(shares) != 1
+    for timing in ([1, 0, 0, 0, 0, 0], shares):
+        assert rundir.read_baseline(write_run(tmp_path, baseline={"timing": timing}), "401878735")["timing"] == timing
+    for rho in (-0.2, 0.2):
+        assert rundir.read_baseline(write_run(tmp_path, baseline={"rho": rho}), "401878735")["rho"] == rho
+    edges = {"rates": {"home": 10, "away": 10}, "red": {"own": 1, "opp": 1.4},
+             "players": dict.fromkeys(SIDES, [{**PLAYER, "figure": figure} for figure in (0, 10)])}
+    read = rundir.read_baseline(write_run(tmp_path, baseline=edges), "401878735")
+    assert {name: read[name] for name in edges} == edges
+
+
+@pytest.mark.parametrize(
+    "damage, named",
+    [
+        ({"kickoff_utc": "soon"}, "'kickoff_utc' must be a time with its zone, not 'soon'"),
+        ({"kickoff_utc": "2026-12-27T19:00:00"}, "'kickoff_utc' must be a time with its zone, not '2026-12-27T19:00:00'"),
+        ({"kickoff_utc": "0001-01-01T00:00:00+14:00"},
+         "'kickoff_utc' must be a time with its zone, not '0001-01-01T00:00:00+14:00'"),
+        ({"kickoff_utc": None}, "'kickoff_utc' must be text, not None"),
+        ({"state": 7}, "'state' must be text, not 7"),
+        ({"event_id": 401878735}, "'event_id' must be text, not 401878735"),
+        ({"venue": ["Selhurst Park"]}, "'venue' must be text, not ['Selhurst Park']"),
+        ({"home": {"id": 384, "name": "Crystal Palace"}}, "'home.id' must be text, not 384"),
+        ({"away": {"id": "359", "name": None}}, "'away.name' must be text, not None"),
+    ],
+)
+@pytest.mark.parametrize("command", ["sheet", "live", "check", "price"])
+def test_a_match_json_with_a_wrong_type_is_refused(tmp_path, capsys, damage, named, command):
+    run = write_run(tmp_path, state="half-time")
+    match = json.loads((run / "match.json").read_text())
+    (run / "match.json").write_text(json.dumps(match | damage))
+    assert cli.main([command, str(run)]) == 1
+    assert capsys.readouterr().err == (
+        f"{run}: match.json is not as golazo open writes it ({named}); open a new run with golazo open\n"
     )

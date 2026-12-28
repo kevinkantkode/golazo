@@ -14,6 +14,8 @@ You do not search the web and you do not run a command. Every count you quote is
 
 Your inputs are the sheet, `live.md`, and the notes from an earlier run of this match when the dispatcher gives them to you.
 
+Do not describe the `Baseline from here` section of `live.md`, because it is a calculation and not something that has happened. Its last line can read `minute 90: added time is not modelled, so the score is taken as final` or `minute 45: first-half added time is not modelled, so the half is priced as over`. Added time is then being played, so do not write that the match or the half is over.
+
 Read each substitution as a change in personnel and shape:
 
 - Compare the position of the player who came on with the position of the player who went off.
@@ -43,7 +45,7 @@ The vertical bar is reserved for `CHANGE` lines, where it separates the four fie
 
 Then four short sections in prose, each under its own heading:
 
-1. **Chances by period.** For each 15-minute band so far, which side had the shots, the shots on target and the corners. Quote the counts. Write sentences or a hyphenated list, never a table, even though `live.md` has these counts in one.
+1. **Chances by period.** For each 15-minute band so far, which side had the shots, the shots on target and the corners. Quote the counts. Write sentences or a hyphenated list, never a table, even though `live.md` has these counts in one. Under that table `live.md` says that they are `counted from the commentary, which can arrive late, so these counts can run below Totals`. When they are below Totals, that is late commentary and not an event: do not describe the gap, and do not guess in which band the missing counts belong.
 2. **Last 15 minutes.** The same, for the last 15 minutes, and anything the commentary shows that the counts do not. `live.md` prints no totals for this period. Count the shots, the shots on target and the corners from the lines under its `Last 15 minutes` heading. These are the only counts you make yourself.
 3. **Cards and risk.** Who is booked, and who is one card from a sending-off.
 4. **Knocks.** Any injury or knock the commentary shows, with the minute. The commentary in `live.md` covers the last 15 minutes only. If it shows none, say none in the last 15 minutes. If it says `commentary not available`, say that, here and in the two chances sections, and do not write none or zero.

@@ -13,6 +13,7 @@ from golazo.data.espn import BoardMatch, Goal
 from golazo.errors import GolazoError
 from golazo.model import FitSettings
 from tests.conftest import FIXTURES
+from tests.factory import BETTING_KEYS, BOOKMAKER, with_betting
 
 KEYS = {"event_id", "league", "state", "as_of", "home", "away", "rates", "rho", "timing", "red",
         "goals_per_sot", "players", "eleven", "corners", "probabilities", "most_likely", "fit"}
@@ -57,12 +58,79 @@ def test_first_line_and_headings(run):
     assert headings == ["## Match", "## Baseline", "## Crystal Palace", *per_team, "## Arsenal", *per_team]
 
 
-def test_sheet_carries_known_figures(run):
+def cells(text: str, team: str, heading: str) -> dict[str, dict[str, str]]:
+    """A section's table, as each row's figures under the names of their columns."""
+    head, _, *rows = (
+        line.strip("| ").split(" | ")
+        for line in section(text, team, heading).splitlines()
+        if line.startswith("| ")
+    )
+    return {name: dict(zip(head[1:], figures, strict=True)) for name, *figures in rows}
+
+
+def test_each_label_has_its_own_figure(run, web):
+    """Every figure was worked out from the saved responses, apart from the code."""
+    board = json.loads((FIXTURES / "scoreboard_post.json").read_text())
+    [match] = [event["competitions"][0] for event in board["events"] if event["id"] == "401878735"]
+    # Palace 1-1 Arsenal, with Arsenal's goal from the spot.
+    [goal] = [d for d in match["details"] if d["scoringPlay"] and d["team"]["id"] == "359"]
+    goal["penaltyKick"] = True
+    web.add("eng.1/scoreboard?dates=20261220", json.dumps(board).encode())
+    http.forget(next(url for url in web.calls if url.endswith("dates=20261220")))
+    sheet.build_sheet(run, today=DAY)
     text = (run / "sheet.md").read_text()
-    arsenal = text.split("## Arsenal")[1]
-    assert "1.75" in arsenal and "0.88" in arsenal
-    assert "MISSING" in arsenal and "NEW" in arsenal
-    assert "minutes window: 10" in text
+    lines = text.splitlines()
+    assert "Crystal Palace minutes window: 10" in lines and "Arsenal minutes window: 10" in lines
+
+    scoring = cells(text, "Arsenal", "Scoring")
+    assert {label: row["season"] for label, row in scoring.items()} == {
+        "matches": "played 16", "matches behind the xG rows": "matches with xG 16",
+        "goals for": "1.75", "goals against": "0.88", "shots for": "13.44", "shots against": "12.31",
+        "shots on target for": "5.06", "shots on target against": "3.19", "xG for": "1.77", "xG against": "1.12",
+        "goals minus xG for, total": "-0.27", "goals minus xG against, total": "-3.87",
+    }
+    assert scoring["shots for"] == {"season": "13.44", "last six": "12.83", "away only": "11.00"}
+    assert scoring["shots against"] == {"season": "12.31", "last six": "14.50", "away only": "13.12"}
+    for team, scored, conceded in (("Arsenal", 1, 0), ("Crystal Palace", 0, 1)):
+        penalties = [line for line in section(text, team, "Scoring").splitlines() if line.startswith("penalties")]
+        assert penalties == [f"penalties scored: {scored}", f"penalties conceded: {conceded}"]
+
+    state = cells(text, "Arsenal", "Game state")
+    assert {label: tuple(row.values()) for label, row in state.items()} == {
+        "scored first": ("0", "1", "0"), "conceded first": ("0", "0", "0"),
+        "leading at half-time": ("4", "2", "0"), "level at half-time": ("7", "1", "0"),
+        "trailing at half-time": ("0", "1", "1"),
+    }
+    assert list(state["scored first"]) == ["won", "drawn", "lost"]
+
+    profile = cells(text, "Arsenal", "Scoreline profile")
+    assert {label: tuple(row.values()) for label, row in profile.items()} == {
+        "matches": ("played 16", "played 8"), "over 2.5": ("0.50", "0.25"), "both teams scored": ("0.50", "0.38"),
+        "clean sheet": ("0.44", "0.50"), "failed to score": ("0.06", "0.12"), "drawn": ("0.25", "0.38"),
+        "0-0": ("0.00", "0.00"), "average total goals": ("2.62", "2.00"),
+    }
+
+    # The window is one saved match ten times over: Havertz scored from 3 shots in 86 minutes, Ødegaard
+    # made the goal, and Dowman had 2 shots, 1 on target, in 57.
+    players = cells(text, "Arsenal", "Players")
+    window = ("starts", "minutes share", "goals/90", "assists/90", "shots/90", "on target/90")
+    assert {name: tuple(players[name][key] for key in window) for name in ("Kai Havertz", "Martin Ødegaard", "Max Dowman")} == {
+        "Kai Havertz": ("10", "0.96", "1.05", "0.00", "3.14", "3.14"),
+        "Martin Ødegaard": ("10", "1.00", "0.00", "1.00", "0.00", "0.00"),
+        "Max Dowman": ("10", "0.63", "0.00", "0.00", "3.16", "1.58"),
+    }
+    season = ("season goals", "season assists", "season shots", "season on target")
+    assert tuple(players["Kai Havertz"][key] for key in season) == ("6", "1", "22", "11")
+    assert players["Kai Havertz"]["share of squad goals"] == "0.21"
+    assert players["Kai Havertz"]["share of squad on target"] == "0.14"
+
+    assert section(text, "Arsenal", "Table").splitlines()[3:8] == [
+        "rank: 1", "played: 17", "points: 38", "goal difference: 14", "games left: 21",
+    ]
+    assert cells(text, "Arsenal", "Corners") == {
+        "won": {"per match": "5.00", "league rank, 1 is the most": "10"},
+        "conceded": {"per match": "4.31", "league rank, 1 is the most": "15"},
+    }
 
 
 def test_baseline_json(run):
@@ -94,9 +162,22 @@ def test_the_match_being_priced_is_not_in_the_fit(run):
     assert "played 16" in text.split("## Arsenal")[1]
 
 
-def test_no_betting_data_reaches_the_folder(run):
-    for name in ("sheet.md", "baseline.json"):
-        assert "odds" not in (run / name).read_text().lower()
+def test_no_betting_data_reaches_the_folder(run, web, monkeypatch):
+    # A day whose board has a match of theirs.
+    web.add("eng.1/scoreboard?dates=20261220", "scoreboard_post.json")
+    written = []
+    for number in range(2):
+        # A folder of its own, or the second sheet would be made from the bodies kept for the first.
+        monkeypatch.setenv("GOLAZO_CACHE", str(run / "cache" / str(number)))
+        sheet.build_sheet(run, today=DAY)
+        written.append((run / "sheet.md").read_text() + (run / "baseline.json").read_text())
+        for part, body in list(web.routes.items()):
+            if body.startswith(b"{"):
+                web.add(part, json.dumps(with_betting(json.loads(body))).encode())
+    plain, planted = written
+    assert "matches on scoreboards: 1 of 16" in plain
+    assert planted == plain and BOOKMAKER not in planted
+    assert not [key for key in BETTING_KEYS if key in planted.lower()]
 
 
 def test_finished_matches_are_cached(run, web):
@@ -239,7 +320,7 @@ def test_before_the_team_sheet(web, tmp_path):
     # This summary, unlike the finished one, was saved with its betting and news keys.
     for name in ("sheet.md", "baseline.json"):
         written = (tmp_path / name).read_text().lower()
-        assert not [key for key in espn.BETTING_KEYS if key in written]
+        assert not [key for key in BETTING_KEYS if key in written]
 
 
 def test_a_squad_without_eleven_starters_is_not_a_team_sheet(run, web):
@@ -665,17 +746,21 @@ def test_the_players_sent_off_are_named(run, web):
     http.forget(next(url for url in web.calls if url.endswith("dates=20261220")))
     sheet.build_sheet(run, today=DAY)
     text = (run / "sheet.md").read_text()
-    coverage = "both sent off lines: this season's league matches, from the scoreboards counted above"
-    assert section(text, "Arsenal", "Game state").splitlines()[-4:] == [
+    coverage = [
+        "both sent off lines: this season's league matches, from the scoreboards counted above",
+        "the feed does not say whether a carded player was on the pitch, so a card shown on the bench or"
+        " after a substitution is in them too",
+    ]
+    assert section(text, "Arsenal", "Game state").splitlines()[-5:] == [
         "matches led and not won: 1",
         "sent off: 2026-12-27 v Crystal Palace, Riccardo Calafiori 55'; 2026-12-27 v Crystal Palace, Ben White 90'",
         "opponent sent off: none",
-        coverage,
+        *coverage,
     ]
-    assert section(text, "Crystal Palace", "Game state").splitlines()[-3:] == [
+    assert section(text, "Crystal Palace", "Game state").splitlines()[-4:] == [
         "sent off: none",
         "opponent sent off: 2026-12-27 v Arsenal, 55'; 2026-12-27 v Arsenal, 90'",
-        coverage,
+        *coverage,
     ]
 
 
@@ -702,6 +787,26 @@ def test_a_priced_run_keeps_its_sheet(run, web, capsys):
     )
     assert {path: path.read_bytes() for path in run.iterdir() if path.is_file()} == written
     assert web.calls == []
+
+
+@pytest.mark.parametrize("name", ["live.md", "notes-away.md", "match-so-far.md", "case-open.md", "wildcard.md", "rulings.md"])
+def test_a_run_whose_workers_have_started_keeps_its_sheet(run, web, capsys, name):
+    (run / name).write_text("")
+    written = {path: path.read_bytes() for path in run.iterdir() if path.is_file()}
+    web.calls.clear()
+    assert cli.main(["sheet", str(run)]) == 1
+    assert capsys.readouterr().err == (
+        f"{run}: already has {name}, which rests on its sheet; open a new run with golazo open\n"
+    )
+    assert {path: path.read_bytes() for path in run.iterdir() if path.is_file()} == written
+    assert web.calls == []
+
+
+def test_a_sheet_can_be_written_again_until_then(run):
+    # live.json without live.md is what golazo live leaves when it is cut off, and it can be run again.
+    (run / "live.json").write_text("{}")
+    for _ in range(2):
+        sheet.build_sheet(run, today=DAY)
 
 
 def test_the_summary_of_a_match_that_ended_last_night_is_not_kept(web, tmp_path):
@@ -814,3 +919,47 @@ def test_the_command_prints_the_sheets_path(run, capsys, monkeypatch):
     assert cli.main(["sheet", str(run)]) == 0
     assert built == [(run, datetime.now(UTC).date())]
     assert capsys.readouterr().out == f"{run / 'sheet.md'}\n"
+
+
+def test_too_few_matches_for_a_corners_flag_say_so(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    assert section(text, "Fulham", "Corners").splitlines()[-1] == (
+        "flag: N/A (fewer than 6 league matches with corner figures)"
+    )
+    assert section(text, "Arsenal", "Corners").splitlines()[-1] == "flag: no"
+    # The price reads a yes or a no.
+    assert json.loads((tmp_path / "baseline.json").read_text())["corners"]["home"]["flag"] is False
+
+
+def test_a_team_sheet_without_a_window_to_compare_it_with(run, web):
+    web.add("eng.1/teams/384/schedule", b'{"events": []}')
+    sheet.build_sheet(run, today=DAY)
+    text = (run / "sheet.md").read_text()
+    palace = section(text, "Crystal Palace", "Eleven").splitlines()
+    assert any(line.startswith("confirmed eleven: ") and "not published" not in line for line in palace)
+    assert "MISSING not available (no line-up in the window)" in palace
+    assert "NEW not available (no line-up in the window)" in palace
+    assert "MISSING none" in section(text, "Arsenal", "Eleven").splitlines()
+
+
+def test_window_matches_without_a_line_up_are_counted(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    results = json.loads((FIXTURES / "team_results.json").read_text())["events"]
+    second, third = sorted(results, key=lambda event: event["date"])[-3:-1]
+    bare = json.loads((FIXTURES / "summary_post.json").read_text())
+    del bare["rosters"]
+    for event in (second, third):
+        web.add(f"eng.1/summary?event={event['id']}", json.dumps(bare).encode())
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    players = section((tmp_path / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
+    assert players[-1].startswith(
+        "on the roster with no minutes in the window (8 of its 10 matches have a line-up): Bruno Guimarães ("
+    )
+    assert (
+        "the players named under the table as on the roster with no minutes in the window have season"
+        " figures and no row because they did not play in the matches of the window that have a line-up,"
+        " which does not mean that they are unavailable; they may have played in one that has none;"
+        " coming on in added time counts as no minutes"
+    ) in players

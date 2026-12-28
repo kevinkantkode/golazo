@@ -34,7 +34,7 @@ def list_in_play() -> None:
 
 
 def trimmed(raw: dict[str, Any]) -> dict[str, Any]:
-    kept = {key: value for key, value in espn._clean(raw).items() if key in KEPT}
+    kept = {key: value for key, value in espn.clean(raw).items() if key in KEPT}
     # Links, pictures and the wording of each statistic are most of a line-up's size.
     for side in kept.get("rosters") or []:
         for player in side.get("roster", []):

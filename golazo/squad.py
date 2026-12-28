@@ -6,7 +6,7 @@ from datetime import date
 from golazo.data.espn import Player, Side, Summary
 from golazo.data.espn_team import ResultRef, SquadPlayer
 from golazo.errors import GolazoError
-from golazo.teamstats import _mean
+from golazo.teamstats import mean
 
 # The feed's team totals behind each style figure. Several are added together.
 STYLE = {
@@ -29,7 +29,8 @@ SHRINK_MINUTES = 540
 @dataclass(frozen=True)
 class PlayerLine:
     """The listed position, the season counts and the two shares of the squad's total come from the
-    roster, and are None for a player who is not on it. The rest covers the minutes window.
+    roster, and are None for a player who is not on it; the position is None too when the roster has
+    none for him. The rest covers the minutes window.
     roster_behind is True when a window count is over the season's, which holds the window.
 
     figure is a scoring weight, not a rate: it is shrunk by minutes, which limits what one goal in
@@ -98,9 +99,9 @@ def player_lines(
     window: Sequence[Summary], team: str, roster: Sequence[SquadPlayer], goals_per_sot: float
 ) -> list[PlayerLine]:
     """One line per player with minutes in the window, which holds finished matches, newest first."""
-    line_ups = _line_ups(window, team)
+    known = line_ups(window, team)
     appearances: dict[str, list[Player]] = {}
-    for players in line_ups:
+    for players in known:
         for player in players:
             appearances.setdefault(player.athlete_id, []).append(player)
     listed = {entry.athlete_id: entry for entry in roster}
@@ -133,7 +134,7 @@ def player_lines(
                 listed_position=entry.position if entry else None,
                 usual_position=_most_frequent(game.position for game in games if game.starter),
                 starts=sum(game.starter for game in games),
-                minutes_share=minutes / (90 * len(line_ups)),
+                minutes_share=minutes / (90 * len(known)),
                 goals90=goals90,
                 assists90=90 * assists / minutes,
                 shots90=90 * shots / minutes,
@@ -176,7 +177,7 @@ def eleven(
         bench=tuple(p.athlete_id for p in side.players if not p.starter),
         missing=missing,
         new=new,
-        reliable=len(_line_ups(window, team)) >= 3,
+        reliable=len(line_ups(window, team)) >= 3,
     )
 
 
@@ -206,12 +207,12 @@ def style(window: Sequence[Summary], team: str) -> dict[str, float | None]:
     """Means over the matches that have the figure. None when there are none."""
     totals = [_side(summary, team).totals for summary in window]
     return {
-        figure: _mean(sum(t[key] for key in keys) for t in totals if all(key in t for key in keys))
+        figure: mean(sum(t[key] for key in keys) for t in totals if all(key in t for key in keys))
         for figure, keys in STYLE.items()
     }
 
 
-def _line_ups(window: Sequence[Summary], team: str) -> list[tuple[Player, ...]]:
+def line_ups(window: Sequence[Summary], team: str) -> list[tuple[Player, ...]]:
     """One per match that has a line-up for the team: any other says nothing about who played."""
     return [side.players for summary in window if (side := _side(summary, team)).players]
 

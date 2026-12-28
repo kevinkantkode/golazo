@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from golazo.data.espn import BASE, FULL_TIME, _first, _read
+from golazo.data.espn import BASE, FULL_TIME, display_name, first, read
 
 
 @dataclass(frozen=True)
@@ -30,11 +30,12 @@ class Fixture:
 
 @dataclass(frozen=True)
 class SquadPlayer:
+    """position is None when the feed gives none."""
+
     athlete_id: str
     name: str
-    position: str
+    position: str | None
     appearances: int
-    sub_appearances: int
     goals: int
     assists: int
     shots: int
@@ -56,7 +57,7 @@ class TableRow:
 def team_results(league: str, team_id: str) -> list[ResultRef]:
     """The team's finished league matches this season, newest first."""
     url = f"{BASE}/{league}/teams/{team_id}/schedule"
-    results = _read(
+    results = read(
         f"ESPN results {league} {team_id}",
         url,
         # A postponed or abandoned match is not a result, as in history.top_up.
@@ -72,13 +73,13 @@ def team_results(league: str, team_id: str) -> list[ResultRef]:
 def team_fixtures(team_id: str) -> list[Fixture]:
     """The team's upcoming matches in every competition, soonest first."""
     url = f"{BASE}/all/teams/{team_id}/schedule?fixture=true"
-    fixtures = _read(f"ESPN fixtures {team_id}", url, lambda d: [_fixture(e) for e in d["events"]])
+    fixtures = read(f"ESPN fixtures {team_id}", url, lambda d: [_fixture(e) for e in d["events"]])
     return sorted(fixtures, key=lambda fixture: fixture.kickoff)
 
 
 def roster(league: str, team_id: str) -> list[SquadPlayer]:
     url = f"{BASE}/{league}/teams/{team_id}/roster"
-    return _read(
+    return read(
         f"ESPN roster {league} {team_id}", url, lambda d: [_squad_player(a) for a in d["athletes"]]
     )
 
@@ -87,10 +88,10 @@ def standings(league: str) -> list[TableRow]:
     """The league table in rank order."""
     # Not under BASE: this one is /apis/v2, not /apis/site/v2.
     url = f"https://site.api.espn.com/apis/v2/sports/soccer/{league}/standings"
-    table = _read(
+    table = read(
         f"ESPN standings {league}",
         url,
-        lambda d: [_table_row(e) for e in _first(d, "children")["standings"]["entries"]],
+        lambda d: [_table_row(e) for e in first(d, "children")["standings"]["entries"]],
     )
     return sorted(table, key=lambda row: row.rank)
 
@@ -100,12 +101,12 @@ def _kickoff(event: dict[str, Any]) -> datetime:
 
 
 def _status(event: dict[str, Any]) -> str:
-    status: str = _first(event, "competitions")["status"]["type"]["name"]
+    status: str = first(event, "competitions")["status"]["type"]["name"]
     return status
 
 
 def _sides(event: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    sides = {side["homeAway"]: side for side in _first(event, "competitions")["competitors"]}
+    sides = {side["homeAway"]: side for side in first(event, "competitions")["competitors"]}
     return sides["home"], sides["away"]
 
 
@@ -131,8 +132,8 @@ def _fixture(event: dict[str, Any]) -> Fixture:
         competition=event["league"]["abbreviation"],
         home_id=home["team"]["id"],
         away_id=away["team"]["id"],
-        home_name=home["team"]["displayName"],
-        away_name=away["team"]["displayName"],
+        home_name=display_name(home["team"]),
+        away_name=display_name(away["team"]),
     )
 
 
@@ -147,10 +148,10 @@ def _squad_player(athlete: dict[str, Any]) -> SquadPlayer:
 
     return SquadPlayer(
         athlete_id=athlete["id"],
-        name=athlete["displayName"],
-        position=athlete["position"]["abbreviation"],
+        name=display_name(athlete),
+        # As for a match: the feed can leave a player's position out.
+        position=(athlete.get("position") or {}).get("abbreviation"),
         appearances=count("appearances"),
-        sub_appearances=count("subIns"),
         goals=count("totalGoals"),
         assists=count("goalAssists"),
         shots=count("totalShots"),
@@ -162,7 +163,7 @@ def _table_row(entry: dict[str, Any]) -> TableRow:
     stats = {stat["name"]: stat["displayValue"] for stat in entry["stats"]}
     return TableRow(
         team_id=entry["team"]["id"],
-        name=entry["team"]["displayName"],
+        name=display_name(entry["team"]),
         rank=int(stats["rank"]),
         played=int(stats["gamesPlayed"]),
         points=int(stats["points"]),

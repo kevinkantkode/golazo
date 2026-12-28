@@ -12,6 +12,12 @@ EVEN_TIMING = (1 / 6,) * 6
 # Upgrade: fit them from the red cards in the season files.
 RED_OWN = 0.67
 RED_OPP = 1.25
+# The most that baseline.json may hold of each. A sending-off never raises its own side's rate.
+# ponytail: a flat bound on the other side's factor, above the constant that golazo sheet writes. With
+# ten sent off on each side, one of 1.42 on the highest rates leaves score_grid no chances to scale.
+# Upgrade: a bound on the rates left, where they are worked out.
+MOST_RED_OWN = 1
+MOST_RED_OPP = 1.4
 
 
 @dataclass(frozen=True)

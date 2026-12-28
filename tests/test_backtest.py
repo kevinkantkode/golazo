@@ -1,6 +1,7 @@
 import math
 from dataclasses import replace
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,7 +41,7 @@ def test_log_loss():
 
 
 def test_closing_line_uses_odds_with_the_margin_removed():
-    result, over = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR)
+    result, over = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR).lines
     expected = sum(-math.log((0.5, 0.25, 0.25)[outcome(r)]) for r in SEASON) / len(SEASON)
     assert (result.market, result.n) == ("result", 12)
     assert result.closing == pytest.approx(expected)
@@ -48,7 +49,7 @@ def test_closing_line_uses_odds_with_the_margin_removed():
 
 
 def test_base_rates_are_the_season_shares():
-    result, _ = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR)
+    result, _ = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR).lines
     shares = [sum(outcome(r) == k for r in SEASON) / len(SEASON) for k in range(3)]
     expected = sum(-math.log(shares[outcome(r)]) for r in SEASON) / len(SEASON)
     assert result.base_rates == pytest.approx(expected)
@@ -69,22 +70,23 @@ def test_each_match_day_is_fitted_as_of_that_day(monkeypatch):
 
 def test_a_match_without_odds_is_left_out():
     fewer = dict(list(ODDS.items())[1:])
-    result, over = backtest.run("x", SEASON, EARLIER, fewer, SETTINGS, model.DEFAULT_PRIOR)
+    result, over = backtest.run("x", SEASON, EARLIER, fewer, SETTINGS, model.DEFAULT_PRIOR).lines
     assert (result.n, over.n) == (11, 11)
 
 
 def test_baseline_is_a_finite_log_loss():
-    result, over = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR)
+    result, over = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR).lines
     assert 0 < result.baseline < 5 and 0 < over.baseline < 5
 
 
 def test_report_format():
     lines = (BacktestLine("result", 380, 0.9612, 0.9893, 1.0521),
-             BacktestLine("over2.5", 380, 0.6712, 0.6855, 0.6921))
-    assert backtest.report("eng.1", 2025, FitSettings(365, 0.6), lines) == (
+             BacktestLine("over2.5", 380, 0.6712, 0.6855, 0.6921, earlier=3))
+    assert backtest.report("eng.1", 2025, FitSettings(365, 0.6), backtest.Backtest(lines, fits=98, at_bound=20)) == (
         "BACKTEST eng.1 2025 half_life=365 goal_weight=0.6\n"
         "result   n=380 closing=0.9612 baseline=0.9893 base_rates=1.0521 gap=+2.9%\n"
-        "over2.5  n=380 closing=0.6712 baseline=0.6855 base_rates=0.6921 gap=+2.1%\n"
+        "over2.5  n=380 closing=0.6712 (earlier prices for 3 of 380) baseline=0.6855 base_rates=0.6921 gap=+2.1%\n"
+        "fits=98 rho_at_bound=20\n"
     )
 
 
@@ -97,14 +99,14 @@ def test_command(monkeypatch, capsys):
 
 def test_command_rejects_an_unknown_league(capsys):
     assert cli.main(["backtest", "xyz.1", "2025"]) == 1
-    assert "xyz.1" in capsys.readouterr().err
+    assert capsys.readouterr().err == "unknown league 'xyz.1'; use one of eng.1, esp.1, ger.1, ita.1, fra.1\n"
 
 
 def test_each_market_leaves_out_its_own_missing_odds():
     first, second, third = list(ODDS)[:3]
     no_result, no_over = Odds(None, (2.0, 2.0)), Odds((2.0, 4.0, 4.0), None)
     odds = {**ODDS, first: no_result, second: no_result, third: no_over}
-    result, over = backtest.run("x", SEASON, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR)
+    result, over = backtest.run("x", SEASON, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR).lines
     assert (result.n, over.n) == (10, 11)
 
 
@@ -114,8 +116,12 @@ def test_each_market_leaves_out_its_own_missing_odds():
     ({key: Odds((2.0, 4.0, 4.0), None) for key in ODDS}, "over2.5"),
 ])
 def test_a_market_with_no_closing_odds_at_all_is_an_error(odds, market):
-    with pytest.raises(GolazoError, match=f"x: no match has closing odds for {market}"):
+    with pytest.raises(GolazoError) as err:
         backtest.run("x", SEASON, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR)
+    assert str(err.value) == (
+        f"x: no match has closing odds for {market}; the season files have them from 2019/20 on,"
+        " so choose one of those seasons"
+    )
 
 
 def test_a_match_is_priced_from_earlier_days_only():
@@ -128,7 +134,7 @@ def test_a_match_is_priced_from_earlier_days_only():
 
     def baselines(changed: range) -> list[float]:
         season_rows = [replace(r, home_goals=r.home_goals + 6) if i in changed else r for i, r in enumerate(rows)]
-        lines = backtest.run("x", season_rows, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR)
+        lines = backtest.run("x", season_rows, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR).lines
         return [line.baseline for line in lines]
 
     untouched = baselines(range(0))
@@ -186,6 +192,37 @@ def test_only_a_completed_season_is_cached(web):
     # The half-season file was never kept, so the finished one is fetched, and then kept.
     assert fetches(2026, next_season) == ["2627"]
     assert fetches(2026, next_season) == []
+
+
+def test_matches_priced_before_the_close_are_counted():
+    odds = dict(ODDS)
+    for key, markets in zip(ODDS, ({"result"}, {"result", "over2.5"}, {"result"}), strict=False):
+        odds[key] = replace(ODDS[key], earlier=frozenset(markets))
+    result, over = backtest.run("x", SEASON, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR).lines
+    assert (result.n, result.earlier, over.n, over.earlier) == (12, 3, 12, 1)
+
+
+def test_the_fits_on_the_bound_of_rho_are_counted(monkeypatch):
+    real, rhos = model.fit, iter([0.2, -0.2, 0.19, *[0.0] * 9])
+    monkeypatch.setattr("golazo.backtest.fit", lambda *args, **kwargs: replace(real(*args, **kwargs), rho=next(rhos)))
+    found = backtest.run("x", SEASON, EARLIER, ODDS, SETTINGS, model.DEFAULT_PRIOR)
+    assert (found.fits, found.at_bound) == (12, 2)
+
+
+def test_the_first_season_has_none_before_it(web, capsys):
+    assert cli.main(["backtest", "eng.1", "1993"]) == 1
+    assert capsys.readouterr().err == (
+        "season 1993 cannot be backtested: the fit needs the season before it, and the files start in"
+        " 1993/94; choose a season from 2019/20 on, the first with closing odds in its file\n"
+    )
+    assert web.calls == []
+
+
+def test_a_season_that_does_not_exist_yet_is_explained(monkeypatch, capsys):
+    reply = SimpleNamespace(status_code=404, content=b"")
+    monkeypatch.setattr("golazo.data.http.requests.get", lambda *args, **kwargs: reply)
+    assert cli.main(["backtest", "eng.1", "2090"]) == 1
+    assert capsys.readouterr().err.startswith("eng.1: football-data has no file for the season 2090/91 yet (")
 
 
 def test_an_earlier_season_still_in_progress_is_not_cached(monkeypatch):

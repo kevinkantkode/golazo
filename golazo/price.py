@@ -4,7 +4,7 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,14 +30,13 @@ STARTERS_CARRY = 0.85
 # grows as the substitutions run out.
 ON_PITCH_CARRY = 0.9
 FULL_MATCH = "full-match goal rate, sendings-off not counted"
-ADDED_TIME = "minute 90: added time is not modelled, so the score is taken as final"
 
 
 # ponytail: goals follow a Poisson count. In play the low-score correction bends that a little: a
 # player with two fifths of his side's goals can be out by about a point, up to 1.3 for a strong side
 # that trails. Upgrade: sum 1 - (1 - his share) ** goals over the grid of the goals still to come.
 def scorers(
-    players: Sequence[Mapping], on_pitch: Sequence[str], team_rate: float, carried: float
+    players: Sequence[Mapping[str, Any]], on_pitch: Sequence[str], team_rate: float, carried: float
 ) -> list[tuple[str, float]]:
     figures = [
         (player["name"], player["figure"])
@@ -66,6 +65,7 @@ class _Moment:
     on_pitch: Mapping[str, Sequence[str] | None]
     live: LiveState | None = None
     changed: Sequence[str] = ()
+    note: Sequence[str] = ()
     next_goal: tuple[float, float, float] | None = None
 
 
@@ -99,7 +99,7 @@ def _in_play(
     fetched = espn.summary(match["league"], match["event_id"], cache=False)
     state = live.live_state(fetched)
     sides = {"home": fetched.home, "away": fetched.away}
-    here = live.here(baseline, state)
+    here = live.here(baseline, state.minute, state.reds)
     rho, score = baseline["rho"], (state.home_goals, state.away_goals)
     before = remainder(*rates, rho=rho, score=score, **here)
     after = remainder(*adjusted_rates, rho=rho, score=score, **here)
@@ -121,6 +121,7 @@ def _in_play(
         on_pitch=state.on_pitch,
         live=state,
         changed=live.changes(earlier, state, {s.team_id: s.name for s in sides.values()}),
+        note=live.added_time_note(fetched, state),
         next_goal=next_goal(*adjusted_rates, rho=rho, score=score, **here),
     )
 
@@ -128,11 +129,11 @@ def _in_play(
 def price_run(run_dir: Path, *, now: datetime) -> None:
     match = rundir.read_match(run_dir)
     if rundir.has_file(run_dir, "priced.md"):
-        raise GolazoError(f"{run_dir}: already priced")
+        raise GolazoError(f"{run_dir}: already priced; {rundir.NEW_RUN}")
     state = match["state"]
     is_live = rundir.is_live(state)
     baseline = rundir.read_baseline(run_dir, match["event_id"])
-    earlier = live.read_state(run_dir) if is_live else {}
+    earlier = live.read_state(run_dir, match) if is_live else {}
     applied = rulings.load(run_dir, live=is_live)
     fragile = _fragile(run_dir, match)
 
@@ -156,7 +157,7 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
             *_rates(match, GOALS_LEFT, moment.rates, moment.adjusted_rates),
             "",
             *_rates(match, FULL_MATCH, rates, adjusted_rates),
-            *(["", ADDED_TIME] if at.minute == 90 else []),
+            *(["", *moment.note] if moment.note else []),
         ]
         if at
         else _rates(match, "goal rate", rates, adjusted_rates),
@@ -173,10 +174,20 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
             f"version: {baseline['fit']['version']}",
         ],
     }
+    kickoff = datetime.fromisoformat(match["kickoff_utc"])
+    late = not is_live and now > kickoff
     where = f" minute {at.minute} score {at.home_goals}-{at.away_goals}" if at else ""
     lines = [
         f"PRICED {match['event_id']} {state} {result}",
         f"PRICED_AT {priced_at}{where}",
+        *(
+            [
+                f"PRICED_LATE the kickoff time, {kickoff.astimezone(UTC):%Y-%m-%d %H:%M} UTC, has passed:"
+                " these are prices from before kickoff"
+            ]
+            if late
+            else []
+        ),
         *(f"CHANGED {change}" for change in moment.changed),
     ]
     for heading, body in sections.items():
@@ -228,11 +239,9 @@ def _fragile(run_dir: Path, match: Mapping[str, Any]) -> list[str]:
         raise GolazoError(f"{run_dir}: wildcard.md is missing")
     path = run_dir / "wildcard.md"
     wildcard = formats.parse_wildcard(path)
-    # As in rulings.load: price can run without a clean check, and the wording is check_run's.
-    if wildcard.event_id != match["event_id"]:
-        raise GolazoError(
-            f"wildcard.md:1: event id {wildcard.event_id} is not this match ({match['event_id']})"
-        )
+    # As in rulings.load: price can run without a clean check.
+    if faults := formats.first_line_faults(path.name, wildcard, match["event_id"]):
+        raise GolazoError("\n".join(faults))
     if fault := formats.target_fault(run_dir, match, wildcard.against):
         raise GolazoError(fault)
     return _lines(path, "FRAGILE ")

@@ -17,6 +17,8 @@ T = TypeVar("T")
 # and "Champions League qualifying" (France) can still miss out, so it does not count.
 CHAMPIONS_LEAGUE = ("Champions League",)
 RELEGATION = ("Relegation", "Relegated", "Relegation playoff")
+# Before a team has this many league matches its rank for corners says little, so it has no flag.
+MIN_CORNER_MATCHES = 6
 # The shortest run worth naming.
 MIN_RUN = 3
 
@@ -92,11 +94,13 @@ class GameState:
 
 @dataclass(frozen=True)
 class Corners:
+    """flag is None, neither yes nor no, before MIN_CORNER_MATCHES matches with corner figures."""
+
     won: float | None
     conceded: float | None
     rank_won: int | None
     rank_conceded: int | None
-    flag: bool
+    flag: bool | None
 
 
 @dataclass(frozen=True)
@@ -152,14 +156,14 @@ def scoring(
     with_xg = [g for g in games if None not in g.xg]
     return Split(
         played=len(games),
-        goals_for=_mean(g.goals[0] for g in games),
-        goals_against=_mean(g.goals[1] for g in games),
-        shots_for=_mean(g.shots[0] for g in games),
-        shots_against=_mean(g.shots[1] for g in games),
-        sot_for=_mean(g.sot[0] for g in games),
-        sot_against=_mean(g.sot[1] for g in games),
-        xg_for=_mean(g.xg[0] for g in with_xg),
-        xg_against=_mean(g.xg[1] for g in with_xg),
+        goals_for=mean(g.goals[0] for g in games),
+        goals_against=mean(g.goals[1] for g in games),
+        shots_for=mean(g.shots[0] for g in games),
+        shots_against=mean(g.shots[1] for g in games),
+        sot_for=mean(g.sot[0] for g in games),
+        sot_against=mean(g.sot[1] for g in games),
+        xg_for=mean(g.xg[0] for g in with_xg),
+        xg_against=mean(g.xg[1] for g in with_xg),
         goals_minus_xg_for=_goals_minus_xg((g.goals[0], g.xg[0]) for g in with_xg),
         goals_minus_xg_against=_goals_minus_xg((g.goals[1], g.xg[1]) for g in with_xg),
         xg_played=len(with_xg),
@@ -212,13 +216,13 @@ def profile(rows: Sequence[MatchRow], team: str, *, venue: str | None = None) ->
     scores = [g.goals for g in _games(rows, team, venue)]
     return Profile(
         played=len(scores),
-        over25=_mean(ours + theirs > 2 for ours, theirs in scores),
-        btts=_mean(ours > 0 and theirs > 0 for ours, theirs in scores),
-        clean_sheets=_mean(theirs == 0 for _, theirs in scores),
-        failed_to_score=_mean(ours == 0 for ours, _ in scores),
-        draws=_mean(ours == theirs for ours, theirs in scores),
-        nil_nil=_mean(ours == theirs == 0 for ours, theirs in scores),
-        avg_total=_mean(ours + theirs for ours, theirs in scores),
+        over25=mean(ours + theirs > 2 for ours, theirs in scores),
+        btts=mean(ours > 0 and theirs > 0 for ours, theirs in scores),
+        clean_sheets=mean(theirs == 0 for _, theirs in scores),
+        failed_to_score=mean(ours == 0 for ours, _ in scores),
+        draws=mean(ours == theirs for ours, theirs in scores),
+        nil_nil=mean(ours == theirs == 0 for ours, theirs in scores),
+        avg_total=mean(ours + theirs for ours, theirs in scores),
     )
 
 
@@ -265,17 +269,23 @@ def game_state(boards: Sequence[BoardMatch], rows: Sequence[MatchRow], team: str
 
 
 def corners(rows: Sequence[MatchRow], team: str) -> Corners:
+    # ponytail: corners are a flag for an outlier, not a model, so no probability is priced from them.
+    # Upgrade: a count model, if the owner comes to rely on corners.
     teams = {side for row in rows for side in (row.home, row.away)}
     pairs = {side: [g.corners for g in _games(rows, side)] for side in teams | {team}}
-    won = {side: _mean(ours for ours, _ in counts) for side, counts in pairs.items()}
-    conceded = {side: _mean(theirs for _, theirs in counts) for side, counts in pairs.items()}
+    won = {side: mean(ours for ours, _ in counts) for side, counts in pairs.items()}
+    conceded = {side: mean(theirs for _, theirs in counts) for side, counts in pairs.items()}
     ranks = _rank(won, team), _rank(conceded, team)
+    counted = sum(ours is not None for ours, _ in pairs[team])
+    # ponytail: teams level with each other all take the highest of their places, so four level at the
+    # bottom of 20 all rank 17th and none is flagged. Upgrade: rank from the bottom as well.
+    flag = any(rank is not None and (rank <= 3 or rank >= len(teams) - 2) for rank in ranks)
     return Corners(
         won=won[team],
         conceded=conceded[team],
         rank_won=ranks[0],
         rank_conceded=ranks[1],
-        flag=any(rank is not None and (rank <= 3 or rank >= len(teams) - 2) for rank in ranks),
+        flag=flag if counted >= MIN_CORNER_MATCHES else None,
     )
 
 
@@ -356,7 +366,7 @@ def _finished(boards: Sequence[BoardMatch], team: str) -> list[BoardMatch]:
     ]
 
 
-def _mean(values: Iterable[float | None]) -> float | None:
+def mean(values: Iterable[float | None]) -> float | None:
     """Over the values that are known. None when there are none."""
     known = [value for value in values if value is not None]
     return sum(known) / len(known) if known else None

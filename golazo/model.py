@@ -1,16 +1,18 @@
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from importlib import resources
 from statistics import fmean
+from typing import Any
 
 from golazo.data.history import MatchRow
 from golazo.errors import GolazoError
 
-# ponytail: a guess at how promoted teams compare, used only when no earlier season shows one.
-# Upgrade: `promoted_prior` over past seasons, stored in fit_settings.json.
+# ponytail: a guess at how promoted teams compare. The commands use the pair in fit_settings.json, which
+# `promoted_prior` computed from past seasons; this one stands in when `promoted_prior` finds no promoted
+# team in the seasons it is given, or `fit` is called without a prior. Upgrade: more past seasons.
 DEFAULT_PRIOR = (0.85, 1.15)
 
 # ponytail: one typical figure for every league, used only when no row has shots on target.
@@ -20,6 +22,13 @@ FALLBACK_GOALS_PER_SOT = 0.3
 # ponytail: the prior counts as six matches in every league and at every half-life, untested.
 # Upgrade: choose it with `backtest`, like the half-life.
 PRIOR_MATCHES = 6
+
+# ponytail: the search for rho stops here either way, so a league that needs more is held at the bound:
+# 20 of the 98 fits of ger.1 2024/25 are, at -0.20, and none of the other nine league seasons of 2024/25
+# and 2025/26. `backtest` prints the count. Upgrade: a wider search, checked with `backtest`.
+RHO_BOUND = 0.2
+
+SETTINGS_FILE = "fit_settings.json"
 
 MAX_ROUNDS = 200
 TOLERANCE = 1e-10
@@ -69,7 +78,8 @@ class _Game:
 
 
 def weight(days_ago: float, half_life_days: float) -> float:
-    return 0.5 ** (days_ago / half_life_days)
+    share: float = 0.5 ** (days_ago / half_life_days)
+    return share
 
 
 def fit(
@@ -86,6 +96,8 @@ def fit(
     ]
     goals_per_sot = _goals_per_sot(kept)
 
+    # ponytail: the fit sees goals and shots on target, not xG, so it is slower to see a real change
+    # in chance creation. Upgrade: add xG to the blend once a full season of it can be back-tested.
     def observed(goals: int, sot: int | None) -> float:
         if sot is None:
             return goals
@@ -135,13 +147,17 @@ def fit_rho(samples: Sequence[tuple[int, int, float, float, float]]) -> float:
         total = 0.0
         for home_goals, away_goals, home_rate, away_rate, w in samples:
             factor = tau(home_goals, away_goals, home_rate, away_rate, rho)
+            # ponytail: one impossible match rules out a rho whatever its weight, so an old match with
+            # an extreme rate can limit rho for the league. Not seen on real seasons.
+            # Upgrade: leave out a match whose weight is negligible.
             if factor <= 0:
                 return -math.inf
             total += w * math.log(factor)
         return total
 
+    steps = round(100 * RHO_BOUND)
     # max keeps the first of equals, so a tie goes to the value nearest zero.
-    return max(sorted((n / 100 for n in range(-20, 21)), key=abs), key=log_likelihood)
+    return max(sorted((n / 100 for n in range(-steps, steps + 1)), key=abs), key=log_likelihood)
 
 
 def promoted_prior(seasons: Sequence[Sequence[MatchRow]]) -> tuple[float, float]:
@@ -161,12 +177,40 @@ def promoted_prior(seasons: Sequence[Sequence[MatchRow]]) -> tuple[float, float]
 
 def load_settings() -> tuple[FitSettings, tuple[float, float]]:
     try:
-        text = (resources.files("golazo") / "fit_settings.json").read_text("utf-8")
+        saved = json.loads((resources.files("golazo") / SETTINGS_FILE).read_text("utf-8"))
     except FileNotFoundError as exc:
-        raise GolazoError("fit settings are missing") from exc
-    saved = json.loads(text)
-    attack, defence = saved["promoted_prior"]
-    return FitSettings(saved["half_life_days"], saved["goal_weight"]), (attack, defence)
+        raise _bad_settings("is missing") from exc
+    except ValueError as exc:
+        raise _bad_settings(f"is not JSON ({exc})") from exc
+
+    def setting(key: str, wanted: str, usable: Callable[[Any], bool]) -> Any:
+        if not isinstance(saved, dict) or key not in saved:
+            raise _bad_settings(f"'{key}' must be {wanted}, and is missing")
+        if not usable(saved[key]):
+            raise _bad_settings(f"'{key}' must be {wanted}, not {saved[key]!r}")
+        return saved[key]
+
+    half_life_days = setting("half_life_days", "a number", _is_number)
+    goal_weight = setting("goal_weight", "a number", _is_number)
+    attack, defence = setting(
+        "promoted_prior",
+        "a list of two numbers above 0",
+        lambda pair: isinstance(pair, list)
+        and len(pair) == 2
+        and all(_is_number(one) and one > 0 for one in pair),
+    )
+    try:
+        return FitSettings(half_life_days, goal_weight), (attack, defence)
+    except GolazoError as exc:
+        raise _bad_settings(str(exc)) from exc
+
+
+def _bad_settings(reason: str) -> GolazoError:
+    return GolazoError(f"golazo/{SETTINGS_FILE}: {reason}; correct the file, or restore it with git")
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _teams(rows: Sequence[MatchRow]) -> frozenset[str]:

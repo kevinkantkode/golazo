@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -6,7 +7,14 @@ import pytest
 from golazo.data import espn
 from golazo.errors import GolazoError
 from tests.conftest import FIXTURES
-from tests.factory import make_player, make_summary
+from tests.factory import (
+    BETTING_KEYS,
+    BOOKMAKER,
+    keys_at_every_depth,
+    make_player,
+    make_summary,
+    with_betting,
+)
 
 
 @pytest.fixture
@@ -53,6 +61,19 @@ def test_a_starter_who_went_off(post):
 def test_a_substitute_who_came_on(post):
     timber = named(post.away, "Jurriën Timber")
     assert (timber.starter, timber.position, timber.on_minute, timber.minutes) == (False, "SUB", 56, 34)
+
+
+def test_a_player_the_feed_gives_no_position_has_an_unknown_one(web, post):
+    # Event 401874772, ita.1: nine substitutes have no position, and some of them came on.
+    def change(raw):
+        for player in (raw_player(raw, name) for name in ("Jurriën Timber", "Noni Madueke")):
+            del player["position"]
+        raw_player(raw, "Ben White")["position"] = {}
+
+    summary = altered(web, change)
+    for name in ("Jurriën Timber", "Noni Madueke", "Ben White"):
+        assert named(summary.away, name) == replace(named(post.away, name), position=None)
+    assert named(summary.away, "Kai Havertz") == named(post.away, "Kai Havertz")
 
 
 def test_minutes_for_everyone_else(post):
@@ -132,7 +153,11 @@ def test_before_team_sheets(web):
     pre = espn.summary("eng.1", "401879191")
     assert (pre.state, pre.status, pre.clock) == ("pre", "STATUS_SCHEDULED", None)
     assert (pre.home.team_id, pre.away.team_id) == ("370", "359")
-    assert pre.home.players == () and pre.home.formation is None and pre.home.goals is None
+    assert pre.home.players == () and pre.home.formation is None
+    # The builder most tests use has to be a match the feed can send.
+    built = make_summary()
+    assert (built.state, built.home.goals, built.away.goals) == (pre.state, pre.home.goals, pre.away.goals)
+    assert (pre.home.goals, pre.away.goals) == (None, None)
     assert pre.events == () and pre.plays == ()
     assert pre.venue == "Craven Cottage"
 
@@ -143,16 +168,29 @@ def test_season_figures_before_kick_off_are_not_match_totals(web):
     assert pre.home.totals == {} and pre.away.totals == {}
 
 
-def keys_at_every_depth(node):
-    inner = node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()
-    return set(node if isinstance(node, dict) else ()).union(*map(keys_at_every_depth, inner))
-
-
 def test_betting_keys_are_dropped():
     raw = json.loads((FIXTURES / "summary_pre.json").read_text())
     assert "odds" in raw and "pickcenter" in raw and "news" in raw
     assert "odds" in raw["header"]["competitions"][0]
-    assert set(espn.BETTING_KEYS).isdisjoint(keys_at_every_depth(espn._clean(raw)))
+    assert BETTING_KEYS.isdisjoint(keys_at_every_depth(espn.clean(raw)))
+    # The other two are in no saved body.
+    planted = with_betting(raw)
+    assert keys_at_every_depth(planted) >= {"odds", "pickcenter", "news", "article", "videos"}
+    assert BETTING_KEYS.isdisjoint(keys_at_every_depth(espn.clean(planted)))
+    assert espn.clean(planted) == espn.clean(raw)
+
+
+@pytest.mark.parametrize("fixture", ["summary_pre.json", "summary_post.json"])
+def test_a_summary_is_read_without_its_betting_keys(web, monkeypatch, fixture):
+    raw = json.loads((FIXTURES / fixture).read_text())
+    web.add("eng.1/summary?event=1", fixture)
+    plain = espn.summary("eng.1", "1")
+    parse, handed = espn._summary, []
+    monkeypatch.setattr(espn, "_summary", lambda body: handed.append(body) or parse(body))
+    web.add("eng.1/summary?event=1", json.dumps(with_betting(raw)).encode())
+    assert espn.summary("eng.1", "1") == plain
+    [body] = handed
+    assert BETTING_KEYS.isdisjoint(keys_at_every_depth(body)) and BOOKMAKER not in json.dumps(body)
 
 
 def test_a_missing_field_is_named(web):
@@ -253,7 +291,7 @@ def test_a_red_card_with_no_minute_is_an_error(web):
         send_off(raya, "30'")
         raya["plays"] = None
 
-    with pytest.raises(GolazoError, match="ESPN summary 401878735: no minute for David Raya's red card"):
+    with pytest.raises(GolazoError, match="ESPN summary 401878735: no minute for David Raya's red card; run the command again in a minute$"):
         altered(web, change)
 
 
@@ -357,4 +395,4 @@ def test_a_real_match_in_play(web, fixture, status, clock, half_time, last):
 @pytest.mark.parametrize("fixture", ["summary_live.json", "summary_halftime.json"])
 def test_the_saved_matches_in_play_hold_no_betting_keys(fixture):
     raw = json.loads((FIXTURES / fixture).read_text())
-    assert set(espn.BETTING_KEYS).isdisjoint(keys_at_every_depth(raw))
+    assert BETTING_KEYS.isdisjoint(keys_at_every_depth(raw))

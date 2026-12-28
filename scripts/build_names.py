@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from golazo.data import history, http
+from golazo.data.espn import display_name
 from golazo.data.names import LEAGUES, normalise
 from golazo.errors import GolazoError
 
@@ -22,7 +23,7 @@ NAMES = Path(__file__).parent.parent / "golazo" / "names"
 def espn_teams(league: str) -> dict[str, str]:
     table = http.get_json(f"https://site.api.espn.com/apis/v2/sports/soccer/{league}/standings")
     entries = table["children"][0]["standings"]["entries"]
-    return {entry["team"]["id"]: entry["team"]["displayName"] for entry in entries}
+    return {entry["team"]["id"]: display_name(entry["team"]) for entry in entries}
 
 
 def csv_names(league: str) -> set[str]:

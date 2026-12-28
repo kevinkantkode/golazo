@@ -1,9 +1,10 @@
 import json
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
-from golazo.data import history
+from golazo.data import history, http
 from golazo.errors import GolazoError
 from tests.conftest import FIXTURES
 
@@ -16,6 +17,7 @@ def test_season_code_and_current_season():
     assert history.season_code(1999) == "9900"
     assert history.current_season(date(2026, 12, 28)) == 2026
     assert history.current_season(date(2027, 3, 1)) == 2026
+    assert history.current_season(date(2027, 6, 30)) == 2026
     assert history.current_season(date(2027, 7, 1)) == 2027
 
 
@@ -53,7 +55,7 @@ def test_an_unmapped_team_in_an_old_season_keeps_its_file_name():
 
 
 def test_an_unmapped_team_in_the_current_season_is_an_error():
-    with pytest.raises(GolazoError, match="Burnley"):
+    with pytest.raises(GolazoError, match=r"'Burnley' has no mapping; .*python scripts/build_names\.py eng\.1"):
         history.parse_season("eng.1", HEAD + "E0,15/08/2026,20:00,Burnley,Arsenal,0,1,A\n", strict=True)
 
 
@@ -109,7 +111,7 @@ def test_odds_fall_back_to_the_earlier_prices_as_a_set():
         "15/08/2025,Chelsea,Burnley,0,1,2.0,3.0,4.0,2.1,,4.1,,\n"
     )
     odds = history.parse_odds("eng.1", text)
-    assert odds == {(date(2025, 8, 15), "363", "csv:Burnley"): history.Odds((2.0, 3.0, 4.0), None)}
+    assert odds == {(date(2025, 8, 15), "363", "csv:Burnley"): history.Odds((2.0, 3.0, 4.0), None, frozenset({"result"}))}
 
 
 def test_load_odds_reads_the_file_and_rejects_a_bad_page(web):
@@ -121,7 +123,8 @@ def test_load_odds_reads_the_file_and_rejects_a_bad_page(web):
 
 
 @pytest.mark.parametrize(
-    ("earlier", "expected"), [("1.9,2.0", (1.9, 2.0)), (",", None), ("1.9,1.0", None)]
+    ("earlier", "expected"),
+    [("1.9,2.0", ((1.9, 2.0), frozenset({"over2.5"}))), (",", (None,)), ("1.9,1.0", (None,))],
 )
 def test_an_impossible_price_counts_as_missing(earlier, expected):
     text = (
@@ -129,7 +132,7 @@ def test_an_impossible_price_counts_as_missing(earlier, expected):
         f"15/08/2025,Chelsea,Arsenal,0,1,2.1,3.1,4.1,0.42,2.83,{earlier}\n"
     )
     odds = history.parse_odds("eng.1", text)
-    assert odds == {(date(2025, 8, 15), "363", "359"): history.Odds((2.1, 3.1, 4.1), expected)}
+    assert odds == {(date(2025, 8, 15), "363", "359"): history.Odds((2.1, 3.1, 4.1), *expected)}
 
 
 @pytest.mark.parametrize("page", [b"<html>" + b"x" * 200_000, b"<html>\r<body>\rNot found"])
@@ -235,3 +238,50 @@ def test_top_up_counts_half_time_goals_and_reds(web):
     chelsea, united = history.top_up("eng.1", rows, date(2026, 12, 28))[160:162]
     assert (chelsea.ht_home, chelsea.ht_away, chelsea.home_reds, chelsea.away_reds) == (0, 1, 0, 1)
     assert (united.home_goals, united.ht_home, united.ht_away) == (2, None, None)
+
+
+@pytest.mark.parametrize("load", [history.load_season, history.load_odds])
+def test_a_malformed_cached_file_says_which_copy_to_delete(web, load):
+    bad, good = (HEAD + f"E0,{day}/08/2025,20:00,Chelsea,Arsenal,0,1,A\n" for day in ("x", "15"))
+    web.add("mmz4281/2526/E0.csv", bad.encode())
+    web.add("mmz4281/2627/E0.csv", bad.encode())
+    with pytest.raises(GolazoError) as err:
+        load("eng.1", 2025, current=False)
+    kept = http.cache_path(web.calls[0])
+    assert str(err.value).endswith(
+        f"; the copy kept in the cache is at fault: once the source is corrected, delete {kept} and run again"
+    )
+    web.add("mmz4281/2526/E0.csv", good.encode())
+    with pytest.raises(GolazoError):
+        load("eng.1", 2025, current=False)
+    kept.unlink()
+    assert len(load("eng.1", 2025, current=False)) == 1
+    # The current season's file is fetched every time, so there is no copy to delete.
+    with pytest.raises(GolazoError) as err:
+        load("eng.1", 2026, current=True)
+    assert "2627/E0.csv" in str(err.value) and "cache" not in str(err.value)
+
+
+def refused(monkeypatch, status: int) -> None:
+    reply = SimpleNamespace(status_code=status, content=b"")
+    monkeypatch.setattr("golazo.data.http.requests.get", lambda *args, **kwargs: reply)
+
+
+def test_a_season_file_that_is_not_there_is_explained(monkeypatch):
+    refused(monkeypatch, 404)
+    url = "https://www.football-data.co.uk/mmz4281"
+    with pytest.raises(GolazoError) as err:
+        history.load_season("eng.1", 2027, current=True)
+    assert str(err.value) == (
+        f"eng.1: football-data has no file for the season 2027/28 yet ({url}/2728/E0.csv: HTTP 404);"
+        " this works again once football-data publishes it"
+    )
+    with pytest.raises(GolazoError) as err:
+        history.load_season("eng.1", 1999, current=False)
+    assert str(err.value) == f"eng.1: football-data has no file for the season 1999/00 ({url}/9900/E0.csv: HTTP 404)"
+
+
+def test_a_refused_season_file_is_named(monkeypatch):
+    refused(monkeypatch, 403)
+    with pytest.raises(GolazoError, match="^eng.1: season file 2026/27: https://.*: HTTP 403; the site refuses"):
+        history.load_season("eng.1", 2026, current=True)

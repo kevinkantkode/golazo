@@ -13,6 +13,7 @@ from golazo.formats import (
     NET_CAPS,
     Case,
     Ruling,
+    first_line_faults,
     legal,
     parse_case,
     parse_rulings,
@@ -117,14 +118,11 @@ def load(run_dir: Path, *, live: bool) -> Applied:
         if not rundir.has_file(run_dir, name):
             raise GolazoError(f"{run_dir}: {name} is missing")
     cases = {}
-    for brief, file in CASE_FILES.items():
-        case = parse_case(run_dir / file, live=live)
-        # `price` can run without a clean `check`. The wording is check_run's.
-        if case.event_id != expected:
-            raise GolazoError(f"{file}:1: event id {case.event_id} is not this match ({expected})")
-        if case.brief != brief:
-            raise GolazoError(f"{file}:1: brief '{case.brief}' does not belong in {file}")
-        cases[file] = case
+    for file in CASE_FILES.values():
+        cases[file] = parse_case(run_dir / file, live=live)
+        # `price` can run without a clean `check`.
+        if faults := first_line_faults(file, cases[file], expected):
+            raise GolazoError("\n".join(faults))
     malformed: list[GolazoError] = []
     given = parse_rulings(run_dir / "rulings.md", malformed)
     return validate(cases, given, live=live, malformed=malformed)

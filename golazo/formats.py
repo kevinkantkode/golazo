@@ -34,6 +34,10 @@ CASE_FILES = {
     "open": "case-open.md",
     "tight": "case-tight.md",
 }
+# What `check` reads, in this order.
+WORKER_FILES = (
+    "notes-home.md", "notes-away.md", "match-so-far.md", *CASE_FILES.values(), "wildcard.md"
+)
 # The gatherer looks into each of these, and says so when it found nothing.
 NOTE_TOPICS = ("availability", "selection", "manager", "player-xg")
 NOTE_CATEGORIES = (*NOTE_TOPICS, "other")
@@ -196,6 +200,9 @@ def _marked(line: str, keywords: tuple[str, ...]) -> str | None:
     Read as prose, a near miss would be lost without a word, and a lost PROPOSE shifts the
     position every later ruling refers to. _prose catches the near misses that have a bar.
     """
+    # ponytail: a proposal with neither its keyword nor a bar (`home_rate +5 context - x - y`) reads as
+    # prose and is lost, because a sentence about a rate can look the same. Upgrade: refuse a line that
+    # starts with a target, a signed number and a kind.
     if found := re.match(rf"[\W\d_]*({'|'.join(keywords)})(?![^\W_])", line):
         return found[1]
     # The number keeps "Proposed tempo cuts are small" and "Proposed temporary changes" prose.
@@ -306,6 +313,10 @@ def _read_case(path: Path, errors: list[GolazoError], *, live: bool = False) -> 
             )
     if not count and not none:
         errors.append(_error(path, first, "no PROPOSE line, a thin case says PROPOSE NONE"))
+    if not killed:
+        errors.append(
+            _error(path, first, "no KILL line, a case ends with 'KILL | <the fact that would kill it>'")
+        )
     return Case(brief, event_id, tuple(proposals), kill)
 
 
@@ -339,7 +350,7 @@ def parse_rulings(path: Path, errors: list[GolazoError] | None = None) -> tuple[
     return tuple(rulings)
 
 
-def _is_date(text: str) -> bool:
+def is_date(text: str) -> bool:
     try:
         # fromisoformat also takes 20261227 and 2026-W52-7.
         return date.fromisoformat(text).isoformat() == text
@@ -367,7 +378,7 @@ def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
                 )
                 _known(path, number, "category", category, NOTE_CATEGORIES)
                 _known(path, number, "status", status, ("confirmed", "reported"))
-                if not _is_date(day):
+                if not is_date(day):
                     raise _error(path, number, f"the date must be YYYY-MM-DD, got {day!r}")
                 facts.append(Fact(category, status, statement, source, day))
             elif line.startswith("QUIET "):
@@ -390,10 +401,6 @@ def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
         if topic not in covered
     ]
     return Notes(team, event_id, tuple(facts), tuple(quiet))
-
-
-def parse_notes(path: Path) -> Notes:
-    return _strict(_read_notes, path)
 
 
 def _read_sofar(
@@ -428,10 +435,6 @@ def _read_sofar(
             _known(path, number, "label", label, CHANGE_LABELS)
             changes.append(Change(int(change_minute), team, who, label, note))
     return SoFar(event_id, int(minute), int(home_goals), int(away_goals), tuple(changes))
-
-
-def parse_sofar(path: Path) -> SoFar:
-    return _strict(_read_sofar, path)
 
 
 def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
@@ -499,27 +502,23 @@ def legal(proposal: Proposal, brief: str, *, live: bool) -> str | None:
 
 
 def target_fault(run_dir: Path, match: Mapping[str, Any], against: str) -> str | None:
-    """What is wrong with the result a wild card argues against. None when a file to hold it to is not there."""
-    needed = ("baseline.json", "live.json") if rundir.is_live(match["state"]) else ("baseline.json",)
-    if not all(rundir.has_file(run_dir, name) for name in needed):
-        return None
+    """What is wrong with the result a wild card argues against. A file it needs and cannot read raises."""
     baseline = rundir.read_baseline(run_dir, match["event_id"])
     likeliest, where = baseline["most_likely"], "the most likely result in the sheet's baseline"
-    if "live.json" in needed:
-        now = live_run.read_state(run_dir)
+    if rundir.is_live(match["state"]):
+        now = live_run.read_state(run_dir, match)
         score = (now["home_goals"], now["away_goals"])
-        final = live_run.final_scores(baseline, now["minute"], score, now["reds"])
+        state = live_run.here(baseline, now["minute"], now["reds"])
+        final = live_run.final_scores(baseline, score, state)
         likeliest, where = markets(final).most_likely, "the most likely final result in live.md"
     if against == likeliest:
         return None
     return f"wildcard.md:1: against {against}, expected against {likeliest}, {where}"
 
 
-def _sofar_fault(run_dir: Path, sofar: SoFar) -> str | None:
+def _sofar_fault(run_dir: Path, match: Mapping[str, Any], sofar: SoFar) -> str | None:
     """As target_fault, for the state that match-so-far.md repeats."""
-    if not rundir.has_file(run_dir, "live.json"):
-        return None
-    now = live_run.read_state(run_dir)
+    now = live_run.read_state(run_dir, match)
     said = f"{sofar.minute} {sofar.home_goals}-{sofar.away_goals}"
     expected = f"{now['minute']} {now['home_goals']}-{now['away_goals']}"
     if said == expected:
@@ -527,6 +526,24 @@ def _sofar_fault(run_dir: Path, sofar: SoFar) -> str | None:
     return (
         f"match-so-far.md:1: minute and score {said}, expected {expected}, as on the first line of live.md"
     )
+
+
+def first_line_faults(
+    file: str, parsed: Notes | SoFar | Case | Wildcard, event_id: str
+) -> list[str]:
+    """What a first line in the right form still has wrong: another match, or another file's brief."""
+    faults = []
+    # A field is empty when the first line was bad, which is an error of its own.
+    if parsed.event_id and parsed.event_id != event_id:
+        faults.append(f"{file}:1: event id {parsed.event_id} is not this match ({event_id})")
+    if isinstance(parsed, Case) and parsed.brief in BRIEFS and CASE_FILES[parsed.brief] != file:
+        faults.append(f"{file}:1: brief '{parsed.brief}' does not belong in {file}")
+    return faults
+
+
+def worker_files(run_dir: Path) -> list[str]:
+    """The files there that check_run reads."""
+    return [file for file in WORKER_FILES if rundir.has_file(run_dir, file)]
 
 
 def check_run(run_dir: Path) -> list[str]:
@@ -542,19 +559,15 @@ def check_run(run_dir: Path) -> list[str]:
         "wildcard.md": _read_wildcard,
     }
     problems: list[str] = []
-    for file, read in readers.items():
-        path = run_dir / file
-        if not rundir.has_file(run_dir, file):
-            continue
+    for file in worker_files(run_dir):
         errors: list[GolazoError] = []
         try:
-            parsed = read(path, errors)
+            parsed = readers[file](run_dir / file, errors)
         except GolazoError as exc:
             problems.append(str(exc))
             continue
         problems += map(str, errors)
-        if parsed.event_id and parsed.event_id != expected:
-            problems.append(f"{file}:1: event id {parsed.event_id} is not this match ({expected})")
+        problems += first_line_faults(file, parsed, expected)
         if isinstance(parsed, Notes):
             side, name = note_sides[file]
             if parsed.team and parsed.team != name:
@@ -563,16 +576,16 @@ def check_run(run_dir: Path) -> list[str]:
         try:
             fault = None
             if isinstance(parsed, SoFar) and parsed.event_id:
-                fault = _sofar_fault(run_dir, parsed)
+                fault = _sofar_fault(run_dir, match, parsed)
             if isinstance(parsed, Wildcard) and parsed.event_id:
                 fault = target_fault(run_dir, match, parsed.against)
         except GolazoError as exc:
-            fault = str(exc)
-        if fault:
+            # A file of the run that cannot be used. Each problem begins with the name of its file.
+            fault = str(exc).removeprefix(f"{run_dir}: ")
+        # Both comparisons need live.json, and it is one problem.
+        if fault and fault not in problems:
             problems.append(fault)
         if isinstance(parsed, Case):
-            if parsed.brief in BRIEFS and parsed.brief != briefs[file]:
-                problems.append(f"{file}:1: brief '{parsed.brief}' does not belong in {file}")
             # Held to the file's brief: a wrong first line must not hide a wrong direction.
             for proposal in parsed.proposals:
                 if reason := legal(proposal, briefs[file], live=live):

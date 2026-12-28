@@ -11,7 +11,7 @@ from statistics import fmean
 from typing import Any
 
 from golazo import rundir
-from golazo.backtest import log_loss, over25_outcome, result_outcome
+from golazo.backtest import earlier_note, log_loss, over25_outcome, result_outcome
 from golazo.data.history import (
     MatchRow,
     Odds,
@@ -47,18 +47,20 @@ CHANCES = ("p_home", "p_draw", "p_away", "p_over25", "p_btts")
 
 @dataclass(frozen=True)
 class _Scored:
-    """One run's log loss by market. `closing` has no key for a market without closing odds."""
+    """One run's log loss by market. `closing` has no key for a market without closing odds, and
+    `earlier` holds the markets for which it is over prices from before the close."""
 
     record: Mapping[str, Any]
     result: str
     baseline: Mapping[str, float]
     adjusted: Mapping[str, float]
     closing: Mapping[str, float]
+    earlier: frozenset[str]
 
 
 def record_run(run_dir: Path) -> None:
     if rundir.has_file(run_dir, "record.json"):
-        raise GolazoError(f"{run_dir}: already recorded")
+        raise GolazoError(f"{run_dir}: already recorded; {rundir.NEW_RUN}")
     match = rundir.read_match(run_dir)
     # As write_pair says: priced.json without priced.md is what a price that was cut off leaves.
     if not rundir.has_file(run_dir, "priced.md"):
@@ -86,6 +88,8 @@ def record_run(run_dir: Path) -> None:
 
 
 def score_report(root: Path, *, today: date) -> str:
+    if not (root / "runs").is_dir():
+        raise GolazoError(f"{root}: no runs folder here; go to the golazo repository and try again")
     records = [_read_record(path) for path in sorted((root / "runs").rglob("record.json"))]
     seasons: defaultdict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for record in records:
@@ -111,9 +115,10 @@ def score_report(root: Path, *, today: date) -> str:
         ["Wild card", "fragile n adjusted failed expected", *_wild_card(scored)],
         [
             "Pending",
-            "league date match state",
+            "league date match state days_since_kickoff",
             *(
                 f"{r['league']} {_day(r)} {r['home']['name']} v {r['away']['name']} {r['state']}"
+                f" {_days_since_kickoff(r, today)}"
                 for r in pending
             ),
         ],
@@ -158,6 +163,11 @@ def _day(record: Mapping[str, Any]) -> date:
     return datetime.fromisoformat(record["kickoff_utc"]).astimezone(UTC).date()
 
 
+def _days_since_kickoff(record: Mapping[str, Any], today: date) -> str:
+    days = (today - _day(record)).days
+    return fmt(days if days >= 0 else None)
+
+
 def _row(rows: Sequence[MatchRow], record: Mapping[str, Any]) -> MatchRow | None:
     home, away, day = record["home"]["id"], record["away"]["id"], _day(record)
     return next((row for row in rows if same_match(row, home, away, day)), None)
@@ -180,6 +190,7 @@ def _score(record: Mapping[str, Any], row: MatchRow, odds: Odds | None) -> _Scor
         baseline=losses(_chances(record["baseline"])),
         adjusted=losses(_chances(record["adjusted"])),
         closing=losses({market: devig(each) for market, each in prices.items() if each}),
+        earlier=odds.earlier if odds else frozenset(),
     )
 
 
@@ -208,7 +219,9 @@ def _by_state(scored: Sequence[_Scored]) -> tuple[list[str], list[str]]:
             adjusted = _mean(run.adjusted[market] for run in kept)
             closing = _mean(run.closing[market] for run in kept) if compared else None
             figures = " ".join(fmt(figure, 4) for figure in (baseline, adjusted, closing))
-            rows.append(f"{state} {len(kept)} {market} {figures}")
+            before_close = sum(market in run.earlier for run in kept) if compared else 0
+            note = earlier_note(before_close, len(kept))
+            rows.append(f"{state} {len(kept)} {market} {figures}{note}")
             if len(kept) < len(runs):
                 left_out.append(f"{state} {len(runs) - len(kept)} {market}")
     return rows, left_out

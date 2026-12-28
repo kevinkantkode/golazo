@@ -12,6 +12,10 @@ from golazo.errors import GolazoError
 T = TypeVar("T")
 
 REQUIRED = {"Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"}
+# The files start in 1993/94.
+FIRST_SEASON = 1993
+# Before 2019/20 they do not have the average odds that _result_odds and _over_odds read.
+FIRST_ODDS_SEASON = 2019
 
 
 @dataclass(frozen=True)
@@ -38,8 +42,12 @@ class MatchRow:
 
 @dataclass(frozen=True)
 class Odds:
+    """earlier names the markets, "result" and "over2.5", whose closing prices the file does not have:
+    theirs are the prices collected before the close."""
+
     result: tuple[float, float, float] | None
     over25: tuple[float, float] | None
+    earlier: frozenset[str] = frozenset()
 
 
 class _BadLine(GolazoError):
@@ -47,10 +55,14 @@ class _BadLine(GolazoError):
 
 
 def season_code(season: int) -> str:
-    # The files start in 1993/94. The code keeps two digits, so 26 would pass for 2026.
-    if not 1993 <= season <= 2099:
+    # The code keeps two digits, so 26 would pass for 2026.
+    if not FIRST_SEASON <= season <= 2099:
         raise GolazoError(f"season must be the four-digit year it starts in, not {season}")
     return f"{season % 100:02}{(season + 1) % 100:02}"
+
+
+def season_name(season: int) -> str:
+    return f"{season}/{(season + 1) % 100:02}"
 
 
 def current_season(today: date) -> int:
@@ -86,7 +98,11 @@ def parse_season(league: str, text: str, *, strict: bool) -> list[MatchRow]:
 def parse_odds(league: str, text: str) -> dict[tuple[date, str, str], Odds]:
     def match_odds(row: dict[str, str]) -> tuple[tuple[date, str, str], Odds]:
         home, away = (_team(league, row[side], strict=False) for side in ("HomeTeam", "AwayTeam"))
-        return (_date(row["Date"]), home, away), Odds(_result_odds(row), _over_odds(row))
+        result, result_earlier = _result_odds(row)
+        over25, over25_earlier = _over_odds(row)
+        before_close = {"result": result_earlier, "over2.5": over25_earlier}
+        earlier = frozenset(market for market, found in before_close.items() if found)
+        return (_date(row["Date"]), home, away), Odds(result, over25, earlier)
 
     return dict(_parse(league, text, match_odds))
 
@@ -167,14 +183,29 @@ def _board_row(league: str, match: espn.BoardMatch) -> MatchRow:
 def _load(league: str, season: int, parse: Callable[[str], T], *, current: bool) -> T:
     url = f"https://www.football-data.co.uk/mmz4281/{season_code(season)}/{names.LEAGUES[league]}.csv"
     # A finished season's file no longer changes; the current one gains rows every week.
-    text = http.get_text(url, cache=not current)
+    try:
+        text = http.get_text(url, cache=not current)
+    except http.Refused as exc:
+        name = season_name(season)
+        if exc.status != 404:
+            raise GolazoError(f"{league}: season file {name}: {exc}") from exc
+        absent = f"{league}: football-data has no file for the season {name}"
+        if current:
+            raise GolazoError(
+                f"{absent} yet ({url}: HTTP 404); this works again once football-data publishes it"
+            ) from exc
+        raise GolazoError(f"{absent} ({url}: HTTP 404)") from exc
     if not _is_season_file(_reader(text)):
         http.forget(url)
         raise GolazoError(f"{league}: {url} is not a season file")
     try:
         return parse(text)
     except _BadLine as exc:
-        raise GolazoError(f"{exc} ({url})") from exc
+        advice = "" if current else (
+            "; the copy kept in the cache is at fault: once the source is corrected,"
+            f" delete {http.cache_path(url)} and run again"
+        )
+        raise GolazoError(f"{exc} ({url}){advice}") from exc
 
 
 def _reader(text: str) -> csv.DictReader[str]:
@@ -212,7 +243,10 @@ def _team(league: str, name: str, *, strict: bool) -> str:
     if team:
         return team.espn_id
     if strict:
-        raise GolazoError(f"{league}: season file team '{name}' has no mapping")
+        raise GolazoError(
+            f"{league}: season file team '{name}' has no mapping; in the golazo repository run"
+            f" python scripts/build_names.py {league}, and compare the names file with git before keeping it"
+        )
     return f"csv:{name}"
 
 
@@ -232,18 +266,19 @@ def _price(row: dict[str, str], column: str) -> float | None:
     return price if price is not None and price > 1.0 else None
 
 
-def _result_odds(row: dict[str, str]) -> tuple[float, float, float] | None:
+def _result_odds(row: dict[str, str]) -> tuple[tuple[float, float, float] | None, bool]:
+    """The prices, and whether they are the earlier ones."""
     # Closing prices first. A set is never mixed: its margin only means something as a whole.
-    for columns in (("AvgCH", "AvgCD", "AvgCA"), ("AvgH", "AvgD", "AvgA")):
+    for earlier, columns in ((False, ("AvgCH", "AvgCD", "AvgCA")), (True, ("AvgH", "AvgD", "AvgA"))):
         home, draw, away = (_price(row, column) for column in columns)
         if home is not None and draw is not None and away is not None:
-            return home, draw, away
-    return None
+            return (home, draw, away), earlier
+    return None, False
 
 
-def _over_odds(row: dict[str, str]) -> tuple[float, float] | None:
-    for columns in (("AvgC>2.5", "AvgC<2.5"), ("Avg>2.5", "Avg<2.5")):
+def _over_odds(row: dict[str, str]) -> tuple[tuple[float, float] | None, bool]:
+    for earlier, columns in ((False, ("AvgC>2.5", "AvgC<2.5")), (True, ("Avg>2.5", "Avg<2.5"))):
         over, under = (_price(row, column) for column in columns)
         if over is not None and under is not None:
-            return over, under
-    return None
+            return (over, under), earlier
+    return None, False
