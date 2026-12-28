@@ -655,7 +655,7 @@ FACT player-xg reported | <player> 7.4 xG in 15 matches | <source name and URL> 
 QUIET selection | no expected eleven found
 ```
 
-The categories are `availability`, `selection`, `manager`, `player-xg` and `other`. A topic with nothing found gets a `QUIET` line. The file contains nothing else.
+The categories are `availability`, `selection`, `manager`, `player-xg` and `other`. A topic with nothing found gets a `QUIET` line. The file contains nothing else. The recency rule is about news, not about states still in effect: a long-term absence whose expected return is after the match, a suspension still being served, or a manager appointed this season is reported with the date of its source however old that is. An older story that is no longer in effect, or was only ever a one-off report, never fills a quiet topic.
 
 ### `match-reader`
 
@@ -751,7 +751,7 @@ Rules, prices, and writes the read.
 |---|---|
 | Given | Every file in the run folder, and an earlier run's notes and rulings for the same match when they exist. |
 | Rulings | One per proposal: accept, shrink or reject. It cannot originate one. |
-| Must check | Each cited figure against the file the proposal names as its source. The minutes rule. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no `in-play` proposal rests on a sending-off. |
+| Must check | Each cited figure against the file the proposal names as its source. The minutes rule. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no proposal, whatever its kind, rests on a sending-off in this match. |
 | Must shrink | A proposal that rests on a `reported` selection. A proposal that depends on a number a `FRAGILE` line flags, when the flag holds. |
 | Order | Write `rulings.md`. Run `golazo price` once. Write `read.md` from `priced.md`. |
 | Must not | Add a fact. Edit `rulings.md` after pricing. Put a probability or a rate in `read.md` that is not in `priced.md`. A figure quoted from a fact is quoted as its source file has it. Advise a bet, a stake or a price. Search the web. Run any command but `golazo price`. |
