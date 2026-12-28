@@ -1,1 +1,1 @@
-{"half_life_days": 365, "goal_weight": 0.6, "promoted_prior": [0.85, 1.15], "tuned_on": null, "judged_on": null}
+{"half_life_days": 240, "goal_weight": 0.6, "promoted_prior": [0.773, 1.274], "tuned_on": 2024, "judged_on": 2025}
