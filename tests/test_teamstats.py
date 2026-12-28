@@ -206,9 +206,7 @@ def test_schedule(web):
     recent = espn.summary("eng.1", "401878735").recent[ARSENAL]
     fixtures = espn_team.team_fixtures(ARSENAL)
     view = teamstats.schedule(recent, fixtures, datetime(2026, 12, 27, 19, 0, tzinfo=UTC))
-    assert view.last == RecentGame(
-        date(2026, 12, 20), "English Premier League", UNITED, True, 3, 2, "Manchester United"
-    )
+    assert view.to_play == ()
     assert (view.days_since, view.matches_last_14, view.days_until_next) == (7, 2, 3)
     assert [f.event_id for f in view.next] == ["401879191", "401879185"]
     later = teamstats.schedule(recent, fixtures, datetime(2026, 12, 30, 19, 30, tzinfo=UTC))
@@ -216,9 +214,25 @@ def test_schedule(web):
     assert later.days_until_next == 3
 
 
+def test_a_fixture_before_the_match_counts_for_the_rest_days(web):
+    # Opened on 28 December for the match on 5 January, with two others to play first.
+    web.add("all/teams/359/schedule", "team_fixtures.json")
+    fixtures = espn_team.team_fixtures(ARSENAL)
+    recent = [RecentGame(date(2026, 12, 26), "English Premier League", UNITED, True, 1, 0, "Manchester United")]
+    kickoff = datetime(2027, 1, 5, 19, 30, tzinfo=UTC)
+    view = teamstats.schedule(recent, fixtures, kickoff)
+    assert [f.event_id for f in view.to_play] == ["401879191", "401879185"]
+    assert (view.days_since, view.matches_last_14, view.days_until_next) == (3, 3, 3)
+    assert [f.kickoff.date() for f in view.next] == [date(2027, 1, 8), date(2027, 1, 16)]
+    # Once played, a match can be on both lists.
+    played = [*recent, RecentGame(date(2027, 1, 2), "English Premier League", "373", True, 1, 0, "Ipswich Town")]
+    view = teamstats.schedule(played, fixtures[1:], kickoff)
+    assert (view.to_play, view.days_since, view.matches_last_14) == ((), 3, 2)
+
+
 def test_schedule_with_nothing_known():
     view = teamstats.schedule([], [], datetime(2026, 12, 27, 19, 0, tzinfo=UTC))
-    assert (view.last, view.days_since, view.matches_last_14, view.next, view.days_until_next) == (None, None, 0, (), None)
+    assert (view.to_play, view.days_since, view.matches_last_14, view.next, view.days_until_next) == ((), None, 0, (), None)
 
 
 def test_no_matches_at_the_venue_gives_none_not_zero():

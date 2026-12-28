@@ -603,6 +603,116 @@ def test_the_schedule_names_competitions_and_opponents(run):
     assert "days since the last match: 7" in schedule and "days until the next match: 3" in schedule
 
 
+def test_each_opponent_has_its_league_rank(run):
+    lines = section((run / "sheet.md").read_text(), "Arsenal", "Schedule").splitlines()
+    assert "| last matches | competition | venue | opponent | result | league rank |" in lines
+    assert "| next matches | competition | venue | opponent | league rank |" in lines
+    assert "| 2026-12-20 | English Premier League | home | Manchester United | 3-2 | 17 |" in lines
+    assert "| 2026-12-30 | Premier League | away | Fulham | 18 |" in lines
+    # Real Madrid is in another league's table.
+    [abroad] = [line for line in lines if "Real Madrid" in line]
+    assert abroad.endswith(" | N/A |")
+    assert (
+        "league rank: the opponent's place in this league's table, as published when this sheet was written;"
+        " may include matches from kickoff day on; N/A for a club that is not in this league"
+    ) in lines
+
+
+def test_matches_still_to_be_played_before_this_one_are_listed_and_counted(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    (tmp_path / "match.json").write_text(json.dumps(UPCOMING | {"kickoff_utc": "2027-01-05T19:30:00+00:00"}))
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    lines = section((tmp_path / "sheet.md").read_text(), "Arsenal", "Schedule").splitlines()
+    at = lines.index("| still to be played before this match | competition | venue | opponent | league rank |")
+    assert lines[at + 2 : at + 5] == [
+        "| 2026-12-30 | Premier League | away | Fulham | 18 |",
+        "| 2027-01-02 | Premier League | home | Ipswich Town | 20 |",
+        "",
+    ]
+    assert lines[at + 5 : at + 7] == [
+        "days since the last match: 3 (with the matches still to be played before this one)",
+        "matches in the last 14 days: 3 (of the 5 the feed lists and the 2 still to be played before this one)",
+    ]
+    fulham = section((tmp_path / "sheet.md").read_text(), "Fulham", "Schedule")
+    assert "still to be played" not in fulham
+
+
+def test_a_postponed_fixture_is_neither_played_nor_next(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    (tmp_path / "match.json").write_text(json.dumps(UPCOMING | {"kickoff_utc": "2027-01-05T19:30:00+00:00"}))
+    listed = json.loads((FIXTURES / "team_fixtures.json").read_text())
+    for event in listed["events"]:
+        if event["date"][:10] in ("2027-01-02", "2027-01-08"):
+            event["competitions"][0]["status"]["type"]["name"] = "STATUS_POSTPONED"
+    web.add("all/teams/359/", json.dumps(listed).encode())
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    schedule = section((tmp_path / "sheet.md").read_text(), "Arsenal", "Schedule")
+    assert "Ipswich Town" not in schedule and "Bradford City" not in schedule
+    assert "days since the last match: 6 " in schedule and "days until the next match: 11" in schedule
+
+
+def test_the_players_sent_off_are_named(run, web):
+    for team in ("Arsenal", "Crystal Palace"):
+        # The boards of the first run hold no match of either.
+        lines = section((run / "sheet.md").read_text(), team, "Game state").splitlines()
+        assert "sent off: N/A" in lines and "opponent sent off: N/A" in lines
+    body = json.loads((FIXTURES / "scoreboard_post.json").read_text())
+    [match] = [event["competitions"][0] for event in body["events"] if event["id"] == "401878735"]
+    white, calafiori, _ = (d for d in match["details"] if d["yellowCard"] and d["team"]["id"] == "359")
+    for card, minute in ((white, "90'+2'"), (calafiori, "55'")):
+        card.update(yellowCard=False, redCard=True, clock={"displayValue": minute})
+    web.add("eng.1/scoreboard?dates=20261220", json.dumps(body).encode())
+    http.forget(next(url for url in web.calls if url.endswith("dates=20261220")))
+    sheet.build_sheet(run, today=DAY)
+    text = (run / "sheet.md").read_text()
+    coverage = "both sent off lines: this season's league matches, from the scoreboards counted above"
+    assert section(text, "Arsenal", "Game state").splitlines()[-4:] == [
+        "matches led and not won: 1",
+        "sent off: 2026-12-27 v Crystal Palace, Riccardo Calafiori 55'; 2026-12-27 v Crystal Palace, Ben White 90'",
+        "opponent sent off: none",
+        coverage,
+    ]
+    assert section(text, "Crystal Palace", "Game state").splitlines()[-3:] == [
+        "sent off: none",
+        "opponent sent off: 2026-12-27 v Arsenal, 55'; 2026-12-27 v Arsenal, 90'",
+        coverage,
+    ]
+
+
+def test_the_baseline_says_what_the_fit_uses(run, monkeypatch):
+    lines = section_of_the_baseline(run)
+    assert "fitted on goals (0.60) and shots on target (0.40), half-life 240 days; xG is not used" in lines
+    monkeypatch.setattr(model, "load_settings", lambda: (FitSettings(97.5, 0.25), (0.7, 1.4)))
+    sheet.build_sheet(run, today=DAY)
+    lines = section_of_the_baseline(run)
+    assert "fitted on goals (0.25) and shots on target (0.75), half-life 97.5 days; xG is not used" in lines
+
+
+def section_of_the_baseline(run_dir) -> list[str]:
+    return (run_dir / "sheet.md").read_text().split("## Baseline\n")[1].split("\n## ")[0].splitlines()
+
+
+def test_a_priced_run_keeps_its_sheet(run, web, capsys):
+    (run / "priced.md").write_text("PRICED\n")
+    written = {path: path.read_bytes() for path in run.iterdir() if path.is_file()}
+    web.calls.clear()
+    assert cli.main(["sheet", str(run)]) == 1
+    assert capsys.readouterr().err == (
+        f"{run}: already priced, and the prices rest on its sheet; open a new run with golazo open\n"
+    )
+    assert {path: path.read_bytes() for path in run.iterdir() if path.is_file()} == written
+    assert web.calls == []
+
+
+def test_the_summary_of_a_match_that_ended_last_night_is_not_kept(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    for _ in range(2):
+        sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    asked = Counter(url.split("event=")[1] for url in web.calls if "summary?event=" in url)
+    # 401878735 was played on the 27th, 401879191 is the match itself.
+    assert [event_id for event_id, count in asked.items() if count == 2] == ["401879191", "401878735"]
+
+
 def test_opponents_have_the_lookups_name_or_else_the_feeds(run, web):
     summary = (FIXTURES / "summary_post.json").read_text()
     web.add("eng.1/summary?event=401878735", summary.replace("Manchester United", "Man Utd").encode())
@@ -613,7 +723,6 @@ def test_opponents_have_the_lookups_name_or_else_the_feeds(run, web):
     assert "| UEFA Europa League | away | Jagiellonia Bialystok | 2-2 |" in schedule
     assert "| English Premier League | home | Manchester United | 2-1 |" in schedule
     assert "| 2026-12-30 | Premier League | away | Fulham |" in schedule
-    assert "N/A" not in schedule
 
 
 def board(event_id: str, minutes: list[int], status: str = "STATUS_FULL_TIME") -> BoardMatch:

@@ -10,6 +10,7 @@ from golazo.data import espn, espn_team, history, names
 from golazo.data.espn import BoardMatch, RecentGame, Side, Summary
 from golazo.data.espn_team import Fixture, ResultRef, SquadPlayer, TableRow
 from golazo.data.history import MatchRow
+from golazo.errors import GolazoError
 from golazo.grid import Markets, markets, score_grid
 from golazo.remainder import RED_OPP, RED_OWN
 from golazo.squad import Eleven, PlayerLine, StartingEleven
@@ -40,9 +41,10 @@ PUBLISHED = "as published when this sheet was written; may include matches from 
 class _Team:
     """One side of the match: what was fetched for it, up to the day before kickoff, and its players.
 
-    side and recent come from the current summary.
+    side and recent come from the current summary. fixtures leaves out what is called off.
     """
 
+    league: str
     team_id: str
     name: str
     venue: str
@@ -64,6 +66,10 @@ def fmt(value: float | int | None, places: int = 2) -> str:
 
 def build_sheet(run_dir: Path, *, today: date) -> None:
     match = rundir.read_match(run_dir)
+    if rundir.has_file(run_dir, "priced.md"):
+        raise GolazoError(
+            f"{run_dir}: already priced, and the prices rest on its sheet; open a new run with golazo open"
+        )
     league = match["league"]
     kickoff = datetime.fromisoformat(match["kickoff_utc"])
     day = kickoff.astimezone(UTC).date()
@@ -83,8 +89,8 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
     fetched = espn.summary(league, match["event_id"])
     current = replace(fetched, home=_team_sheet(fetched.home), away=_team_sheet(fetched.away))
     teams = [
-        _fetch_team(match["home"], "home", current.home, current, day, strengths.goals_per_sot),
-        _fetch_team(match["away"], "away", current.away, current, day, strengths.goals_per_sot),
+        _fetch_team(match["home"], "home", current.home, current, day, today, strengths.goals_per_sot),
+        _fetch_team(match["away"], "away", current.away, current, day, today, strengths.goals_per_sot),
     ]
     boards = _boards(league, {result.date for team in teams for result in team.results}, today)
     table = espn_team.standings(league)
@@ -148,9 +154,8 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
 
 
 def _team_sheet(side: Side) -> Side:
-    # As in rundir.state_of, a squad without eleven starters is not a team sheet yet. Read as one,
-    # it would report the usual starters as missing.
-    return side if sum(p.starter for p in side.players) == 11 else replace(side, players=())
+    # Read as a team sheet, a squad that is not one yet would report the usual starters as missing.
+    return side if side.starting_eleven else replace(side, players=())
 
 
 def _fetch_team(
@@ -159,16 +164,19 @@ def _fetch_team(
     side: Side,
     current: Summary,
     day: date,
+    today: date,
     goals_per_sot: float,
 ) -> _Team:
     team_id, league = team["id"], current.league
     results = [r for r in espn_team.team_results(league, team_id) if r.date < day]
     window = [
-        espn.summary(league, result.event_id, cache=True) for result in squad.minutes_window(results)
+        espn.summary(league, result.event_id, cache=history.board_is_final(result.date, today))
+        for result in squad.minutes_window(results)
     ]
     roster = espn_team.roster(league, team_id)
     lines = squad.player_lines(window, team_id, roster, goals_per_sot)
     return _Team(
+        league=league,
         team_id=team_id,
         name=team["name"],
         venue=venue,
@@ -177,7 +185,7 @@ def _fetch_team(
         results=results,
         window=window,
         roster=roster,
-        fixtures=espn_team.team_fixtures(team_id),
+        fixtures=[f for f in espn_team.team_fixtures(team_id) if f.status not in rundir.NOT_PLAYABLE],
         lines=sorted(lines, key=lambda line: line.minutes_share, reverse=True),
         eleven=squad.eleven(window, team_id, current, lines),
     )
@@ -233,7 +241,10 @@ def _baseline(
     rates: tuple[float, float],
     priced: Markets,
 ) -> list[str]:
+    settings = strengths.settings
     return [
+        f"fitted on goals ({fmt(settings.goal_weight)}) and shots on target"
+        f" ({fmt(1 - settings.goal_weight)}), half-life {settings.half_life_days:g} days; xG is not used",
         f"league average goals: home {fmt(fmean(r.home_goals for r in fitted))},"
         f" away {fmt(fmean(r.away_goals for r in fitted))}"
         f" (the {fmt(len(fitted))} matches in the fit, this season and last)",
@@ -315,6 +326,9 @@ def _sections(
             ),
             "",
             f"matches led and not won: {counted(state.leads_not_won)}",
+            f"sent off: {_sent_off(team, own_boards)}",
+            f"opponent sent off: {_sent_off(team, own_boards, opponents=True)}",
+            "both sent off lines: this season's league matches, from the scoreboards counted above",
         ],
         _profile(team, rows),
         [
@@ -330,7 +344,7 @@ def _sections(
         ],
         _players(team, rows, own_boards),
         _eleven(team),
-        _schedule(team, rows, kickoff),
+        _schedule(team, rows, table, kickoff),
         _standing(table, team.team_id),
         _corners(rows, team.team_id),
     )
@@ -396,6 +410,22 @@ def _timing(own_boards: Sequence[BoardMatch], team_id: str, coverage: str) -> li
 def _record(situation: str, record: Record | None) -> tuple[str, ...]:
     counts = (record.wins, record.draws, record.losses) if record else (None, None, None)
     return (situation, *map(fmt, counts))
+
+
+def _sent_off(team: _Team, own_boards: Sequence[BoardMatch], *, opponents: bool = False) -> str:
+    # With no board it is unknown, not none.
+    if not own_boards:
+        return fmt(None)
+    named = []
+    for match in sorted(own_boards, key=lambda match: match.kickoff, reverse=True):
+        opponent = match.away_id if match.home_id == team.team_id else match.home_id
+        about = f"{match.kickoff:%Y-%m-%d} v {names.by_espn_id(team.league, opponent).name}"
+        named += [
+            f"{about}, {minute}'" if opponents else f"{about}, {player} {minute}'"
+            for minute, team_id, player in sorted(match.reds)
+            if team_id == (opponent if opponents else team.team_id)
+        ]
+    return "; ".join(named) or "none"
 
 
 def _profile(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
@@ -588,16 +618,46 @@ def _runs(rows: Sequence[MatchRow], team_id: str, venue: str | None = None) -> s
     return ", ".join(f"{name} {fmt(length)}" for name, length in runs) or "none of three or more"
 
 
-def _schedule(team: _Team, rows: Sequence[MatchRow], kickoff: datetime) -> list[str]:
+def _schedule(
+    team: _Team, rows: Sequence[MatchRow], table: Sequence[TableRow], kickoff: datetime
+) -> list[str]:
     view = teamstats.schedule(team.recent, team.fixtures, kickoff)
     day = kickoff.astimezone(UTC).date()
     before = sorted((g for g in team.recent if g.date < day), key=lambda g: g.date, reverse=True)
     # The lookup's name comes first, so that a club has one spelling. It holds the five leagues only:
     # any other cup or European opponent has the feed's name.
     clubs = {club.espn_id: club.name for league in names.LEAGUES for club in names.teams(league)}
+    ranks = {row.team_id: row.rank for row in table}
+
+    def upcoming(heading: str, fixtures: Sequence[Fixture]) -> list[str]:
+        listed = []
+        for f in fixtures:
+            at_home = f.home_id == team.team_id
+            opponent, name = (f.away_id, f.away_name) if at_home else (f.home_id, f.home_name)
+            listed.append(
+                (
+                    f"{f.kickoff:%Y-%m-%d}",
+                    f.competition,
+                    "home" if at_home else "away",
+                    clubs.get(opponent, name),
+                    fmt(ranks.get(opponent)),
+                )
+            )
+        return table_lines((heading, "competition", "venue", "opponent", "league rank"), listed)
+
+    # The rest days are those at kickoff, so a match that is still to come before it counts in them.
+    to_play: list[str] = []
+    with_them = and_them = ""
+    if view.to_play:
+        to_play = [*upcoming("still to be played before this match", view.to_play), ""]
+        with_them = " (with the matches still to be played before this one)"
+        and_them = f" and the {fmt(len(view.to_play))} still to be played before this one"
     return [
+        f"league rank: the opponent's place in this league's table, {PUBLISHED};"
+        " N/A for a club that is not in this league",
+        "",
         *table_lines(
-            ("last matches", "competition", "venue", "opponent", "result"),
+            ("last matches", "competition", "venue", "opponent", "result", "league rank"),
             (
                 (
                     f"{game.date}",
@@ -605,6 +665,7 @@ def _schedule(team: _Team, rows: Sequence[MatchRow], kickoff: datetime) -> list[
                     "home" if game.home else "away",
                     clubs.get(game.opponent_id, game.opponent_name),
                     f"{fmt(game.goals_for)}-{fmt(game.goals_against)}",
+                    fmt(ranks.get(game.opponent_id)),
                 )
                 for game in before
             ),
@@ -614,26 +675,13 @@ def _schedule(team: _Team, rows: Sequence[MatchRow], kickoff: datetime) -> list[
         f"league runs {'at home' if team.venue == 'home' else 'away'}, this season:"
         f" {_runs(rows, team.team_id, team.venue)}",
         "",
-        f"days since the last match: {fmt(view.days_since)}",
+        *to_play,
+        f"days since the last match: {fmt(view.days_since)}{with_them}",
         # The feed stops at a handful of games, so a full list may hide an earlier one.
         f"matches in the last 14 days: {fmt(view.matches_last_14 if before else None)}"
-        f" (of the {fmt(len(before))} the feed lists)",
+        f" (of the {fmt(len(before))} the feed lists{and_them})",
         "",
-        *table_lines(
-            ("next matches", "competition", "venue", "opponent"),
-            (
-                (
-                    f"{fixture.kickoff:%Y-%m-%d}",
-                    fixture.competition,
-                    *(
-                        ("home", clubs.get(fixture.away_id, fixture.away_name))
-                        if fixture.home_id == team.team_id
-                        else ("away", clubs.get(fixture.home_id, fixture.home_name))
-                    ),
-                )
-                for fixture in view.next
-            ),
-        ),
+        *upcoming("next matches", view.next),
         "",
         f"days until the next match: {fmt(view.days_until_next)}",
     ]

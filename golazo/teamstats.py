@@ -121,7 +121,9 @@ class TableView:
 
 @dataclass(frozen=True)
 class ScheduleView:
-    last: RecentGame | None
+    """to_play holds the fixtures dated before the match. The rest days count them as played."""
+
+    to_play: tuple[Fixture, ...]
     days_since: int | None
     matches_last_14: int
     next: tuple[Fixture, ...]
@@ -304,13 +306,16 @@ def schedule(
     recent: Sequence[RecentGame], fixtures: Sequence[Fixture], kickoff: datetime
 ) -> ScheduleView:
     day = kickoff.astimezone(UTC).date()
-    before = [game for game in recent if game.date < day]
-    last = max(before, key=lambda game: game.date, default=None)
-    after = sorted((f for f in fixtures if f.kickoff > kickoff), key=lambda f: f.kickoff)
+    played = [game.date for game in recent if game.date < day]
+    in_order = sorted(fixtures, key=lambda f: f.kickoff)
+    # A match just played can still be on the fixtures list. A side plays once a day at most.
+    to_play = [f for f in in_order if f.kickoff.date() < day and f.kickoff.date() not in played]
+    after = [f for f in in_order if f.kickoff > kickoff]
+    before = [*played, *(f.kickoff.date() for f in to_play)]
     return ScheduleView(
-        last=last,
-        days_since=(day - last.date).days if last else None,
-        matches_last_14=sum(game.date >= day - timedelta(days=14) for game in before),
+        to_play=tuple(to_play),
+        days_since=(day - max(before)).days if before else None,
+        matches_last_14=sum(date >= day - timedelta(days=14) for date in before),
         next=tuple(after[:2]),
         days_until_next=(after[0].kickoff.date() - day).days if after else None,
     )

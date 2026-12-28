@@ -39,6 +39,7 @@ def test_fixtures(web):
     first = fixtures[0]
     assert (first.event_id, first.league, first.competition) == ("401879191", "eng.1", "Premier League")
     assert first.kickoff == datetime(2026, 12, 30, 19, 30, tzinfo=UTC)
+    assert first.status == "STATUS_SCHEDULED"
     assert (first.home_id, first.away_id, first.home_name, first.away_name) == ("370", "359", "Fulham", "Arsenal")
     assert fixtures[3].competition == "English FA Cup"
 

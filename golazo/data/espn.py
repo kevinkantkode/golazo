@@ -85,6 +85,12 @@ class Side:
     players: tuple[Player, ...]
     totals: dict[str, float]
 
+    @property
+    def starting_eleven(self) -> tuple[Player, ...] | None:
+        """The starters, or None: a squad without eleven of them is not a team sheet yet."""
+        starters = tuple(player for player in self.players if player.starter)
+        return starters if len(starters) == 11 else None
+
 
 @dataclass(frozen=True)
 class Event:

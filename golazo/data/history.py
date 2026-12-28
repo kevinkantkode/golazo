@@ -102,7 +102,10 @@ def load_odds(league: str, season: int, *, current: bool) -> dict[tuple[date, st
 
 
 def board_is_final(day: date, today: date) -> bool:
-    """Whether a day's scoreboard can be kept. Yesterday's can still change: a late match, a corrected total."""
+    """Whether what the feed says of a day's matches can be kept: its scoreboard, a match's summary.
+
+    Yesterday's can still change: a late match, a corrected total.
+    """
     return day < today - timedelta(days=1)
 
 

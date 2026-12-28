@@ -19,6 +19,7 @@ class ResultRef:
 class Fixture:
     event_id: str
     kickoff: datetime
+    status: str
     league: str
     competition: str
     home_id: str
@@ -62,7 +63,7 @@ def team_results(league: str, team_id: str) -> list[ResultRef]:
         lambda d: [
             _result(event)
             for event in d["events"]
-            if _first(event, "competitions")["status"]["type"]["name"] == FULL_TIME
+            if _status(event) == FULL_TIME
         ],
     )
     return sorted(results, key=lambda result: result.date, reverse=True)
@@ -98,6 +99,11 @@ def _kickoff(event: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(event["date"]).astimezone(UTC)
 
 
+def _status(event: dict[str, Any]) -> str:
+    status: str = _first(event, "competitions")["status"]["type"]["name"]
+    return status
+
+
 def _sides(event: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     sides = {side["homeAway"]: side for side in _first(event, "competitions")["competitors"]}
     return sides["home"], sides["away"]
@@ -120,6 +126,7 @@ def _fixture(event: dict[str, Any]) -> Fixture:
     return Fixture(
         event_id=event["id"],
         kickoff=_kickoff(event),
+        status=_status(event),
         league=event["league"]["slug"],
         competition=event["league"]["abbreviation"],
         home_id=home["team"]["id"],

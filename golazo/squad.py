@@ -181,14 +181,13 @@ def eleven(
 
 
 def last_elevens(window: Sequence[Summary], team: str) -> list[StartingEleven]:
-    """The latest two in the window, newest first. A squad without eleven starters is not one."""
+    """The latest two in the window, newest first."""
     # ponytail: league matches only, as the window is, so the eleven of a cup match in between is not
     # seen. Upgrade: fetch the summaries of the team's matches in the other competitions too.
     found = []
     for summary in window:
         side = _side(summary, team)
-        starters = tuple(player for player in side.players if player.starter)
-        if len(starters) == 11:
+        if starters := side.starting_eleven:
             home = side is summary.home
             found.append(
                 StartingEleven(
