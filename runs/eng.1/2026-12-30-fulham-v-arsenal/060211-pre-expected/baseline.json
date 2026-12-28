@@ -1,0 +1,512 @@
+{
+  "event_id": "401879191",
+  "league": "eng.1",
+  "state": "pre-expected",
+  "as_of": "2026-12-28",
+  "home": {
+    "id": "370",
+    "name": "Fulham"
+  },
+  "away": {
+    "id": "359",
+    "name": "Arsenal"
+  },
+  "rates": {
+    "home": 0.7487722361888298,
+    "away": 1.5516302460255569
+  },
+  "rho": -0.14,
+  "timing": [
+    0.14826498422712933,
+    0.1167192429022082,
+    0.17350157728706625,
+    0.20189274447949526,
+    0.14511041009463724,
+    0.21451104100946372
+  ],
+  "red": {
+    "own": 0.67,
+    "opp": 1.25
+  },
+  "goals_per_sot": 0.32018884090802807,
+  "players": {
+    "home": [
+      {
+        "id": "153765",
+        "name": "Bernd Leno",
+        "listed_position": "G",
+        "usual_position": "G",
+        "figure": 0.0
+      },
+      {
+        "id": "313230",
+        "name": "David Affengruber",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.020123600336398415
+      },
+      {
+        "id": "218998",
+        "name": "Sander Berge",
+        "listed_position": "M",
+        "usual_position": "RM",
+        "figure": 0.02092737522274693
+      },
+      {
+        "id": "263110",
+        "name": "Calvin Bassey",
+        "listed_position": "D",
+        "usual_position": "CD-L",
+        "figure": 0.010672961363600936
+      },
+      {
+        "id": "324164",
+        "name": "Shea Charles",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.032846119698011995
+      },
+      {
+        "id": "175063",
+        "name": "Alex Iwobi",
+        "listed_position": "F",
+        "usual_position": "AM-L",
+        "figure": 0.023220786206061664
+      },
+      {
+        "id": "222396",
+        "name": "Antonee Robinson",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.02452510270784896
+      },
+      {
+        "id": "301525",
+        "name": "Rodrigo Muniz",
+        "listed_position": "F",
+        "usual_position": "F",
+        "figure": 0.2408743438130608
+      },
+      {
+        "id": "190974",
+        "name": "Kenny Tete",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.06614426136355066
+      },
+      {
+        "id": "197163",
+        "name": "Timothy Castagne",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.01368328379948838
+      },
+      {
+        "id": "409541",
+        "name": "Josh King",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.041885168142038555
+      },
+      {
+        "id": "87297",
+        "name": "Gonzalo Garc\u00eda",
+        "listed_position": "F",
+        "usual_position": "F",
+        "figure": 0.029769623638143106
+      },
+      {
+        "id": "307111",
+        "name": "Oscar Bobb",
+        "listed_position": "M",
+        "usual_position": "AM-R",
+        "figure": 0.11989952262084703
+      },
+      {
+        "id": "241328",
+        "name": "Ryan Sessegnon",
+        "listed_position": "M",
+        "usual_position": "AM-R",
+        "figure": 0.05450881907009305
+      },
+      {
+        "id": "12172",
+        "name": "C\u00e9sar Palacios",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.018261720964336203
+      },
+      {
+        "id": "140033",
+        "name": "Tom Cairney",
+        "listed_position": "M",
+        "usual_position": "CF-R",
+        "figure": 0.019683740219755823
+      },
+      {
+        "id": "336460",
+        "name": "Hugo Larsson",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.12287673192560417
+      },
+      {
+        "id": "330764",
+        "name": "Kevin",
+        "listed_position": "F",
+        "usual_position": "AM-L",
+        "figure": 0.020554205193810644
+      },
+      {
+        "id": "392697",
+        "name": "Macauley Zepa",
+        "listed_position": "F",
+        "usual_position": "RF",
+        "figure": 0.023127604880997212
+      },
+      {
+        "id": "364812",
+        "name": "Manuel \u00c1ngel",
+        "listed_position": "M",
+        "usual_position": "RM",
+        "figure": 0.0
+      },
+      {
+        "id": "252031",
+        "name": "Jorge Cuenca",
+        "listed_position": "D",
+        "usual_position": "CD-L",
+        "figure": 0.0
+      },
+      {
+        "id": "193246",
+        "name": "Harrison Reed",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.0
+      },
+      {
+        "id": "196081",
+        "name": "Joachim Andersen",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": 0.024629910839079082
+      },
+      {
+        "id": "149517",
+        "name": "Benjamin Lecomte",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "362553",
+        "name": "Alex Borto",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "379392",
+        "name": "Dino Kaiser",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "127035",
+        "name": "Dan Casey",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "266697",
+        "name": "Emile Smith Rowe",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "365351",
+        "name": "Chibuzo Nwoko",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "369363",
+        "name": "Jonah Kusi-Asare",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      }
+    ],
+    "away": [
+      {
+        "id": "236322",
+        "name": "Gabriel Magalh\u00e3es",
+        "listed_position": "D",
+        "usual_position": "CD-L",
+        "figure": 0.10252360511350352
+      },
+      {
+        "id": "196176",
+        "name": "David Raya",
+        "listed_position": "G",
+        "usual_position": "G",
+        "figure": 0.0
+      },
+      {
+        "id": "203669",
+        "name": "Martin \u00d8degaard",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.16152515466460074
+      },
+      {
+        "id": "293236",
+        "name": "Noni Madueke",
+        "listed_position": "F",
+        "usual_position": "AM-R",
+        "figure": 0.11142817791140476
+      },
+      {
+        "id": "238262",
+        "name": "Declan Rice",
+        "listed_position": "M",
+        "usual_position": "RM",
+        "figure": 0.046033539427671764
+      },
+      {
+        "id": "231182",
+        "name": "Kai Havertz",
+        "listed_position": "F",
+        "usual_position": "F",
+        "figure": 0.26863931153011444
+      },
+      {
+        "id": "218522",
+        "name": "Bruno Guimar\u00e3es",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.062135518250608195
+      },
+      {
+        "id": "231859",
+        "name": "Ezri Konsa",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.06309144930061754
+      },
+      {
+        "id": "282716",
+        "name": "Jurri\u00ebn Timber",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.0691170371551709
+      },
+      {
+        "id": "298329",
+        "name": "Riccardo Calafiori",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.0
+      },
+      {
+        "id": "303793",
+        "name": "Christos Tzolis",
+        "listed_position": "F",
+        "usual_position": "AM-L",
+        "figure": 0.1283701045362965
+      },
+      {
+        "id": "251400",
+        "name": "Eberechi Eze",
+        "listed_position": "M",
+        "usual_position": "AM-L",
+        "figure": 0.16774584803758416
+      },
+      {
+        "id": "241077",
+        "name": "Ben White",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.015798791492172438
+      },
+      {
+        "id": "209581",
+        "name": "Mikel Merino",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.06410900040427703
+      },
+      {
+        "id": "292062",
+        "name": "Piero Hincapi\u00e9",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.08445880512782898
+      },
+      {
+        "id": "277385",
+        "name": "William Saliba",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.0
+      },
+      {
+        "id": "258906",
+        "name": "Viktor Gy\u00f6keres",
+        "listed_position": "F",
+        "usual_position": "F",
+        "figure": 0.07213265502308518
+      },
+      {
+        "id": "352758",
+        "name": "Myles Lewis-Skelly",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.0
+      },
+      {
+        "id": "397263",
+        "name": "Max Dowman",
+        "listed_position": "F",
+        "usual_position": "RF",
+        "figure": 0.021997706627269104
+      },
+      {
+        "id": "169532",
+        "name": "Kepa Arrizabalaga",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": 0.0
+      },
+      {
+        "id": "287266",
+        "name": "Mart\u00edn Zubimendi",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": 0.0
+      },
+      {
+        "id": "265921",
+        "name": "Illan Meslier",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "390095",
+        "name": "Jack Porter",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "328497",
+        "name": "Cristhian Mosquera",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "399893",
+        "name": "Marcell Washington",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "400284",
+        "name": "Marli Salmon",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "400750",
+        "name": "Josh Ogunnaike",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "393424",
+        "name": "Theo Julienne",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "399007",
+        "name": "Maalik Hashi",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "399894",
+        "name": "Ife Ibrahim",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "280555",
+        "name": "Bukayo Saka",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "381341",
+        "name": "Ceadach O\u2019Neill",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "390975",
+        "name": "Andre Annous",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      }
+    ]
+  },
+  "eleven": {
+    "home": null,
+    "away": null
+  },
+  "corners": {
+    "home": {
+      "won": 5.117647058823529,
+      "conceded": 5.176470588235294,
+      "rank_won": 11,
+      "rank_conceded": 7,
+      "flag": false
+    },
+    "away": {
+      "won": 5.235294117647059,
+      "conceded": 4.117647058823529,
+      "rank_won": 10,
+      "rank_conceded": 16,
+      "flag": false
+    }
+  },
+  "probabilities": {
+    "home": 0.16354272838332382,
+    "draw": 0.2877735418228213,
+    "away": 0.5486837297938548,
+    "over25": 0.40406744777821946,
+    "btts": 0.431670310608682
+  },
+  "most_likely": "away",
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}

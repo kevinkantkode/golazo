@@ -1,0 +1,11 @@
+CASE home 401879191
+PROPOSE home_rate +5 tactics | Fulham have scored 6.58 goals fewer than their xG this season, at 0.88 goals a match over 17 against 1.35 xG a match over the 16 with xG, which points to more scoring threat than their results show. | sheet: Scoring
+PROPOSE home_rate +3.5 tactics | Arsenal's xG against is 1.72 a match in the last six, a figure that leaves out the Crystal Palace match, against 1.12 for the season, with shots on target against up from 3.06 to 3.83. | sheet: Scoring
+
+The case for Fulham rests on what they create against what they have converted. At home they have 1.69 xG a match, over 7 of the 8 matches, and 1.00 goals. Their last six show 0.67 goals against 1.28 xG, so the chances have thinned less than the goals suggest. The baseline rate of 0.75 is far below every xG figure Fulham have on the sheet. The Arsenal side they meet has been giving up more lately than its season defence implies. It has also conceded 3.87 goals fewer than its xG against over the season, which is part of the same doubt about that defence and is not counted again as a separate reason.
+
+I leave Arsenal's scoring rate alone. Their away goals are low at 1.11, but their away xG of 1.50 is close to the baseline rate of 1.55, so the facts do not show that rate is too high. Fulham's home xG against of 1.46 looks kinder than their 2.00 goals against, but the last six show 2.12 xG against, and that is too mixed to argue from. The reported returns of Shea Charles (share 0.86) and Antonee Robinson (share 0.71) add nothing, because both already had more than half the minutes. Saka has no line in the Players section, so his possible absence does not count either.
+
+The strongest objection is Fulham's run: three straight defeats without a goal, 0-4, 0-3 and 0-2, with Josh King (share 0.55) confirmed out. That is a real reason to keep the size modest. It does not remove the gap between 0.75 and the xG, since the six-match xG of 1.28 covers part of that run, though not the Brighton match, and King's 0 goals per 90 in the window means the finishing shortfall does not turn on replacing his scoring.
+
+KILL | The published Fulham eleven leaves out Rodrigo Muniz, share 0.70, the one regular scoring at a high rate, at 0.58 goals per 90.

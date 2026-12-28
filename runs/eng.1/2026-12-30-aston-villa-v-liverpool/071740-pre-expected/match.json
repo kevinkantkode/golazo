@@ -1,0 +1,16 @@
+{
+  "event_id": "401879194",
+  "league": "eng.1",
+  "home": {
+    "id": "362",
+    "name": "Aston Villa"
+  },
+  "away": {
+    "id": "364",
+    "name": "Liverpool"
+  },
+  "kickoff_utc": "2026-12-30T20:15:00+00:00",
+  "venue": "Villa Park",
+  "state": "pre-expected",
+  "opened_utc": "2026-12-28T07:17:40+00:00"
+}

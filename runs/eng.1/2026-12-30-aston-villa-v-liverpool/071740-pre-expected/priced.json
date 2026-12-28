@@ -1,0 +1,112 @@
+{
+  "event_id": "401879194",
+  "state": "pre-expected",
+  "priced_at_utc": "2026-12-28T07:22:04+00:00",
+  "minute": null,
+  "home_goals": null,
+  "away_goals": null,
+  "changed": [],
+  "baseline": {
+    "p_home": 0.39907601624292427,
+    "p_draw": 0.27258296352459327,
+    "p_away": 0.32834102023248246,
+    "p_over25": 0.5801613255007232,
+    "p_btts": 0.6202370540816879,
+    "rate_home": 1.5881735762078313,
+    "rate_away": 1.426825251065211
+  },
+  "adjusted": {
+    "p_home": 0.40124389698385293,
+    "p_draw": 0.26858591523712017,
+    "p_away": 0.3301701877790269,
+    "p_over25": 0.5960444555031302,
+    "p_btts": 0.6321403858938403,
+    "rate_home": 1.625492378846628,
+    "rate_away": 1.4616397871912021
+  },
+  "most_likely": "home",
+  "unrated": {
+    "home": [],
+    "away": []
+  },
+  "rulings": [
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": 5.0,
+      "kind": "lineup",
+      "reason": "Both pass the minutes rule: Kerkez 0.91, van Dijk 0.70. Kerkez's suspension is confirmed for this match. Iraola's words on van Dijk were about the Hull City match, and for this one Sports Mole has him only as a major doubt, so that half is not settled. The fact gives no figure against: Liverpool concede 1.12 a match away and drew 1-1 at Hull City without van Dijk.",
+      "case": "case-home.md#1"
+    },
+    {
+      "verdict": "reject",
+      "target": "home_rate",
+      "size": 4.0,
+      "kind": "tactics",
+      "reason": "The figures are quoted correctly, but the rise does not show at this venue: home only is 1.44 goals and 1.33 xG, below the season's 1.82 and 1.59 as well as below the last six. wildcard.md flags the last-six 2.83 goals as likely to fall, which is against this proposal.",
+      "case": "case-home.md#2"
+    },
+    {
+      "verdict": "accept",
+      "target": "home_rate",
+      "size": 2.0,
+      "kind": "tactics",
+      "reason": "Both figures are right and the venue split holds: away only is 1.12 goals against from 1.44 xG against, -2.07 in total over 7 matches with xG, so the shortfall is not milder away. The season 1.00 goals against is the reason the size is small, and it already is.",
+      "case": "case-home.md#3"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 4.0,
+      "kind": "tactics",
+      "reason": "The figures are right and wildcard.md expects Liverpool's goals to rise, which agrees. The away only column is milder: 1.50 goals from 1.69 xG, -0.84 in total against -6.14 for the season, so most of the shortfall came at home. Away xG for is still 1.69.",
+      "case": "case-away.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": -2.0,
+      "kind": "tactics",
+      "reason": "The figures are right and wildcard.md expects Villa's goals to fall, which agrees. The home only column is much milder: 1.44 goals from 1.33 xG, +0.38 in total against +3.49 for the season, so little of the excess came at this venue. Shrunk on the same venue test as Liverpool's attack.",
+      "case": "case-away.md#2"
+    },
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": -1.0,
+      "kind": "lineup",
+      "reason": "Gomes passes the minutes rule at 0.52, only just. The suspension is reported, not confirmed, and the fact gives no figure against: Villa won 2-0 against Leeds United without him in the eleven, and he has 0.07 of the squad goals.",
+      "case": "case-away.md#3"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": 3.0,
+      "kind": "tactics",
+      "reason": "The sums are right for the season, but the venue check splits the sides. Villa home only is 1.33 xG for and 1.41 against, below the 3.02 baseline total, and Liverpool away only is 1.69 and 1.44, above it. It does not hold for both sides at this venue.",
+      "case": "case-open.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "tempo",
+      "size": -1.5,
+      "kind": "tactics",
+      "reason": "The venue check holds for both sides on goals: Villa home only average 2.67 total goals and Liverpool away only 2.62, over 2.5 in 0.56 and 0.50. Liverpool away only xG of 1.69 for and 1.44 against runs the other way, and wildcard.md expects Liverpool's goals to rise, which is against the 2.41 this rests on.",
+      "case": "case-tight.md#1"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": -1.5,
+      "kind": "context",
+      "reason": "The ranks and points are right, but no figure ties them to scoring. It is a reading of motivation, and the 21 games left count against it.",
+      "case": "case-tight.md#2"
+    }
+  ],
+  "fragile": 3,
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}

@@ -1,0 +1,22 @@
+[
+  {"espn_id": "103", "name": "AC Milan", "csv_name": "Milan", "aliases": []},
+  {"espn_id": "104", "name": "AS Roma", "csv_name": "Roma", "aliases": []},
+  {"espn_id": "105", "name": "Atalanta", "csv_name": "Atalanta", "aliases": []},
+  {"espn_id": "107", "name": "Bologna", "csv_name": "Bologna", "aliases": []},
+  {"espn_id": "2925", "name": "Cagliari", "csv_name": "Cagliari", "aliases": []},
+  {"espn_id": "2572", "name": "Como", "csv_name": "Como", "aliases": []},
+  {"espn_id": "109", "name": "Fiorentina", "csv_name": "Fiorentina", "aliases": []},
+  {"espn_id": "4057", "name": "Frosinone", "csv_name": "Frosinone", "aliases": []},
+  {"espn_id": "3263", "name": "Genoa", "csv_name": "Genoa", "aliases": []},
+  {"espn_id": "110", "name": "Internazionale", "csv_name": "Inter", "aliases": ["inter", "inter milan"]},
+  {"espn_id": "111", "name": "Juventus", "csv_name": "Juventus", "aliases": ["juve"]},
+  {"espn_id": "112", "name": "Lazio", "csv_name": "Lazio", "aliases": []},
+  {"espn_id": "113", "name": "Lecce", "csv_name": "Lecce", "aliases": []},
+  {"espn_id": "4007", "name": "Monza", "csv_name": "Monza", "aliases": []},
+  {"espn_id": "114", "name": "Napoli", "csv_name": "Napoli", "aliases": []},
+  {"espn_id": "115", "name": "Parma", "csv_name": "Parma", "aliases": []},
+  {"espn_id": "3997", "name": "Sassuolo", "csv_name": "Sassuolo", "aliases": []},
+  {"espn_id": "239", "name": "Torino", "csv_name": "Torino", "aliases": []},
+  {"espn_id": "118", "name": "Udinese", "csv_name": "Udinese", "aliases": []},
+  {"espn_id": "17530", "name": "Venezia", "csv_name": "Venezia", "aliases": []}
+]

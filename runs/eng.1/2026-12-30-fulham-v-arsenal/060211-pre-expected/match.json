@@ -1,0 +1,16 @@
+{
+  "event_id": "401879191",
+  "league": "eng.1",
+  "home": {
+    "id": "370",
+    "name": "Fulham"
+  },
+  "away": {
+    "id": "359",
+    "name": "Arsenal"
+  },
+  "kickoff_utc": "2026-12-30T19:30:00+00:00",
+  "venue": "Craven Cottage",
+  "state": "pre-expected",
+  "opened_utc": "2026-12-28T06:02:11+00:00"
+}

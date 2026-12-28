@@ -1,0 +1,22 @@
+[
+  {"espn_id": "96", "name": "Alavés", "csv_name": "Alaves", "aliases": []},
+  {"espn_id": "93", "name": "Athletic Club", "csv_name": "Ath Bilbao", "aliases": ["athletic bilbao", "bilbao"]},
+  {"espn_id": "1068", "name": "Atlético Madrid", "csv_name": "Ath Madrid", "aliases": ["atleti"]},
+  {"espn_id": "83", "name": "Barcelona", "csv_name": "Barcelona", "aliases": ["barca", "fc barcelona"]},
+  {"espn_id": "85", "name": "Celta Vigo", "csv_name": "Celta", "aliases": []},
+  {"espn_id": "90", "name": "Deportivo", "csv_name": "La Coruna", "aliases": ["depor", "deportivo la coruna"]},
+  {"espn_id": "3751", "name": "Elche", "csv_name": "Elche", "aliases": []},
+  {"espn_id": "88", "name": "Espanyol", "csv_name": "Espanol", "aliases": []},
+  {"espn_id": "2922", "name": "Getafe", "csv_name": "Getafe", "aliases": []},
+  {"espn_id": "1538", "name": "Levante", "csv_name": "Levante", "aliases": []},
+  {"espn_id": "99", "name": "Málaga", "csv_name": "Malaga", "aliases": []},
+  {"espn_id": "97", "name": "Osasuna", "csv_name": "Osasuna", "aliases": []},
+  {"espn_id": "87", "name": "Racing Santander", "csv_name": "Santander", "aliases": []},
+  {"espn_id": "101", "name": "Rayo Vallecano", "csv_name": "Vallecano", "aliases": []},
+  {"espn_id": "244", "name": "Real Betis", "csv_name": "Betis", "aliases": []},
+  {"espn_id": "86", "name": "Real Madrid", "csv_name": "Real Madrid", "aliases": []},
+  {"espn_id": "89", "name": "Real Sociedad", "csv_name": "Sociedad", "aliases": []},
+  {"espn_id": "243", "name": "Sevilla", "csv_name": "Sevilla", "aliases": []},
+  {"espn_id": "94", "name": "Valencia", "csv_name": "Valencia", "aliases": []},
+  {"espn_id": "102", "name": "Villarreal", "csv_name": "Villarreal", "aliases": []}
+]

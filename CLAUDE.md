@@ -1,0 +1,21 @@
+# golazo
+
+A football match research desk. Python prints and prices every number. Five subagents gather facts and argue bounded adjustments. Design: `docs/superpowers/specs/2026-12-28-golazo-design.md`.
+
+If you were started as one of the five workers in `.claude/agents/`, your own definition and the message you were given are your instructions. Nothing in this file adds to them.
+
+## Run
+
+The owner installs with `pip install -e ".[dev]"` and starts a run with `/match <home> v <away>`. The main session is then the dispatcher and follows `.claude/skills/match/SKILL.md`.
+
+## Rules
+
+- The dispatcher only routes. It never writes a note, a case, a ruling, a number or the read.
+- Every probability comes from a `golazo` command. No worker computes one. The judge quotes them from `priced.md`.
+- No worker sees bookmaker odds or the `golazo score` report. `golazo score` and `golazo backtest` are for the owner.
+- Nothing is committed to `main` without the owner. After a run, the dispatcher commits that run's folder, on the working branch, and nothing else. No worker commits.
+
+## Working on the code
+
+- Tests run with no network: `pytest`. Lint: `ruff check .`. Types: `mypy golazo`.
+- A naive constant carries a `# ponytail:` comment with its ceiling and its upgrade.

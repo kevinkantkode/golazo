@@ -1,0 +1,8 @@
+CASE open 401879194
+PROPOSE tempo +3 tactics | Season xG for plus against comes to 3.12 a match in Aston Villa's games and 3.10 in Liverpool's (16 matches with xG each), both above the baseline's combined 3.02 from the Baseline section, though Liverpool's actual season scoring is only 1.41 for and 1.00 against. | sheet: Scoring
+
+The case is modest. It rests on chance volume: both sides' matches have produced slightly more expected goals than the two baseline rates of 1.59 and 1.43 add up to. Most of the gap between that and the scorelines is on Liverpool's side, who are 6.14 goals under their xG in attack and 4.49 under it against. Villa are close to their numbers over the season, with 3.49 over in attack and 1.50 under in defence, and their matches have averaged 3.18 goals.
+
+The strongest objection is that Liverpool's matches have averaged 2.41 goals, with 1.00 scored per match over the last six. It does not fully win, because the shortfall sits at both ends against xG figures that stayed high: 1.79 for and 1.34 against over the last six, with five of those matches carrying xG. It does limit the size, since some of that shortfall may be real finishing or goalkeeping quality and not chance. The venue splits add no separate reason, as the baseline's 0.620 for both teams scoring already sits level with them. The reported defensive absences each move one side's scoring, so they are left out of this tempo case.
+
+KILL | Evidence that the baseline is already built on xG or otherwise already counts these chance volumes, so that the gap between 3.02 and the xG totals is not an omission.

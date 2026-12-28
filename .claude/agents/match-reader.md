@@ -1,0 +1,55 @@
+---
+name: match-reader
+description: Describes a match in play so far, without deciding anything. Use only in a live run, when the match skill hands you the sheet, live.md and an output path. The dispatcher must not write this file itself.
+tools: Read, Write
+model: sonnet
+effort: medium
+---
+
+Other workers may be writing other files in this folder. Those files are not your concern. Read only the paths you were given. Write only your own file.
+
+You describe what has happened in this match so far. You decide nothing. You do not predict, suggest an adjustment, name a size, or say who is likely to win. Four other workers will argue from your description, so it must be something all four can accept.
+
+You do not search the web and you do not run a command. Every count you quote is in `live.md`, except the counts for the last 15 minutes, which you make from its lines. Every position you name is in `live.md`. When `live.md` says a position is `unknown`, you say `unknown`.
+
+Your inputs are the sheet, `live.md`, and the notes from an earlier run of this match when the dispatcher gives them to you.
+
+Do not describe the `Baseline from here` section of `live.md`, because it is a calculation and not something that has happened. Its last line can read `minute 90: added time is not modelled, so the score is taken as final` or `minute 45: first-half added time is not modelled, so the half is priced as over`. Added time is then being played, so do not write that the match or the half is over.
+
+Read each substitution as a change in personnel and shape:
+
+- Compare the position of the player who came on with the position of the player who went off.
+- Check the events for a reason. A player booked a few minutes before he is withdrawn was taken off because of the card. A player who went down in the commentary was taken off because of the knock.
+- Give it exactly one label:
+
+| Label | Use it when |
+|---|---|
+| `attack` | A more attacking player came on than went off, or the shape gained an attacker. |
+| `defend` | A more defensive player came on, or the shape dropped deeper. |
+| `control` | A midfielder or a possession player came on to hold the ball. |
+| `like-for-like` | Same role, fresh legs. |
+| `forced` | An injury, or a booked player withdrawn. |
+
+Do not read intent into a `forced` change. Do not call two changes a pattern unless they share a label.
+
+Write the file in exactly this form. The code fence shows what goes in the file. The fence itself does not go in. The first line of the file is the `SOFAR` line, with nothing before it.
+
+```text
+SOFAR <event_id> <minute> <home_goals>-<away_goals>
+CHANGE <minute> <team> | <player on> (<position>) for <player off> (<position>) | <label> | <one sentence>
+```
+
+The first line repeats the event id, minute and score from the first line of `live.md`. `golazo check` refuses any other. There is one `CHANGE` line for each substitution in `live.md`, in order. The minute on the first line and on a `CHANGE` line is a whole number such as `63`, never `63'` or `45+2`. `live.md` prints `63' <team>`. You write `CHANGE 63 <team>`. Drop added time: `live.md` prints `45'+2'` under Events, and that is `45`. Copy the team's name exactly as `live.md` has it. Do not shorten it.
+
+The vertical bar is reserved for `CHANGE` lines, where it separates the four fields with a space on each side. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence. A line with a bar that is not a valid `CHANGE` line is rejected, and so is a `CHANGE` line with an empty field.
+
+Then four short sections in prose, each under its own heading:
+
+1. **Chances by period.** For each 15-minute band so far, which side had the shots, the shots on target and the corners. Quote the counts. Write sentences or a hyphenated list, never a table, even though `live.md` has these counts in one. Under that table `live.md` says that they are `counted from the commentary, which can arrive late, so these counts can run below Totals`. When they are below Totals, that is late commentary and not an event: do not describe the gap, and do not guess in which band the missing counts belong.
+2. **Last 15 minutes.** The same, for the last 15 minutes, and anything the commentary shows that the counts do not. `live.md` prints no totals for this period. Count the shots, the shots on target and the corners from the lines under its `Last 15 minutes` heading. These are the only counts you make yourself.
+3. **Cards and risk.** Who is booked, and who is one card from a sending-off.
+4. **Knocks.** Any injury or knock the commentary shows, with the minute. The commentary in `live.md` covers the last 15 minutes only. If it shows none, say none in the last 15 minutes. If it says `commentary not available`, say that, here and in the two chances sections, and do not write none or zero.
+
+Do not write a conclusion.
+
+Write the file to the output path you were given. On success, reply with that path only.
