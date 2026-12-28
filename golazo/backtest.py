@@ -36,6 +36,14 @@ def log_loss(probabilities: Sequence[float], outcome: int) -> float:
     return -math.log(max(probabilities[outcome], 1e-12))
 
 
+def result_outcome(row: MatchRow) -> int:
+    return 0 if row.home_goals > row.away_goals else 1 if row.home_goals == row.away_goals else 2
+
+
+def over25_outcome(row: MatchRow) -> int:
+    return 0 if row.home_goals + row.away_goals >= 3 else 1
+
+
 def run(
     league: str,
     season_rows: Sequence[MatchRow],
@@ -62,13 +70,17 @@ def run(
                 continue
             priced = markets(score_grid(*strengths.rates(r.home, r.away), strengths.rho))
             if closing.result is not None:
-                outcome = 0 if r.home_goals > r.away_goals else 1 if r.home_goals == r.away_goals else 2
                 result.append(
-                    _Forecast(devig(closing.result), (priced.home, priced.draw, priced.away), outcome)
+                    _Forecast(
+                        devig(closing.result), (priced.home, priced.draw, priced.away), result_outcome(r)
+                    )
                 )
             if closing.over25 is not None:
-                outcome = 0 if r.home_goals + r.away_goals >= 3 else 1
-                over.append(_Forecast(devig(closing.over25), (priced.over25, 1 - priced.over25), outcome))
+                over.append(
+                    _Forecast(
+                        devig(closing.over25), (priced.over25, 1 - priced.over25), over25_outcome(r)
+                    )
+                )
     return _line(league, "result", result), _line(league, "over2.5", over)
 
 

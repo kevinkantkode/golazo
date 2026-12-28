@@ -114,7 +114,7 @@ def top_up(league: str, rows: list[MatchRow], today: date) -> list[MatchRow]:
         for match in espn.scoreboard(league, day, cache=board_is_final(day, today)):
             if match.status == espn.FULL_TIME:
                 row = _board_row(league, match)
-                if not any(_same_match(row, known) for known in (*rows, *added)):
+                if not any(same_match(known, row.home, row.away, row.date) for known in (*rows, *added)):
                     added.append(row)
         day += timedelta(days=1)
     return rows + sorted(added, key=lambda row: row.date)
@@ -126,9 +126,9 @@ def devig(odds: Sequence[float]) -> tuple[float, ...]:
     return tuple(inverse / total for inverse in inverses)
 
 
-def _same_match(a: MatchRow, b: MatchRow) -> bool:
+def same_match(row: MatchRow, home: str, away: str, day: date) -> bool:
     # The file and the feed can date a match a day apart.
-    return (a.home, a.away) == (b.home, b.away) and abs(a.date - b.date) <= timedelta(days=1)
+    return (row.home, row.away) == (home, away) and abs(row.date - day) <= timedelta(days=1)
 
 
 def _board_row(league: str, match: espn.BoardMatch) -> MatchRow:

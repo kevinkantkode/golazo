@@ -1,6 +1,6 @@
 import json
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -156,6 +156,15 @@ def read_object(run_dir: Path, name: str, keys: Iterable[str]) -> dict[str, Any]
     return found
 
 
+def require_keys(
+    run_dir: Path, name: str, found: Mapping[str, Any], part: str, keys: Iterable[str]
+) -> None:
+    """Refuse one of the run's files whose `part` is not an object with these keys."""
+    for key in keys:
+        if not isinstance(found[part], dict) or key not in found[part]:
+            raise GolazoError(f"{run_dir}: {name} has no '{part}.{key}'")
+
+
 def has_file(run_dir: Path, name: str) -> bool:
     # Not Path.exists: from Python 3.14 it answers False for a file it cannot look up, such as one in
     # a folder it may not enter.
@@ -176,9 +185,7 @@ def read_match(run_dir: Path) -> dict[str, Any]:
             raise GolazoError(f"{run_dir}: no match.json") from exc
         raise
     for side in ("home", "away"):
-        for key in MatchTeam.__annotations__:
-            if not isinstance(match[side], dict) or key not in match[side]:
-                raise GolazoError(f"{run_dir}: match.json has no '{side}.{key}'")
+        require_keys(run_dir, "match.json", match, side, MatchTeam.__annotations__)
     return match
 
 
