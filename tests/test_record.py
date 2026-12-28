@@ -1,0 +1,282 @@
+import csv
+import io
+import json
+from datetime import UTC, date, datetime
+
+import pytest
+
+from golazo import cli, price, record
+from golazo.errors import GolazoError
+from tests.conftest import FIXTURES
+from tests.factory import write_run
+
+NOW = datetime(2026, 12, 27, 18, 5, tzinfo=UTC)
+KEYS = {"schema", "event_id", "league", "home", "away", "kickoff_utc", "state", "priced_at_utc", "minute",
+        "home_goals", "away_goals", "changed", "baseline", "adjusted", "most_likely", "rulings", "fragile", "fit"}
+
+
+def priced_run(tmp_path):
+    run = write_run(tmp_path)
+    price.price_run(run, now=NOW)
+    (run / "read.md").write_text("The read.\n")
+    return run
+
+
+def test_record(tmp_path):
+    run = priced_run(tmp_path)
+    record.record_run(run)
+    data = json.loads((run / "record.json").read_text())
+    assert set(data) == KEYS
+    assert (data["schema"], data["event_id"], data["league"], data["state"]) == (1, "401878735", "eng.1", "pre-confirmed")
+    assert data["home"] == {"id": "384", "name": "Crystal Palace"}
+    assert data["kickoff_utc"] == "2026-12-27T19:00:00+00:00"
+    assert data["changed"] is False and data["fragile"] == 1 and data["most_likely"] == "away"
+    assert data["adjusted"]["p_away"] == pytest.approx(0.5167, abs=6e-4)
+    assert len(data["rulings"]) == 3
+
+
+def test_record_refuses_to_overwrite(tmp_path):
+    run = priced_run(tmp_path)
+    record.record_run(run)
+    with pytest.raises(GolazoError, match="already recorded"):
+        record.record_run(run)
+
+
+@pytest.mark.parametrize("missing", ["priced.json", "read.md"])
+def test_record_needs_a_finished_run(tmp_path, capsys, missing):
+    run = priced_run(tmp_path)
+    (run / missing).unlink()
+    assert cli.main(["record", str(run)]) == 1
+    assert missing in capsys.readouterr().err
+    assert not (run / "record.json").exists()
+
+
+def probs(home, draw, away, over, both):
+    return dict(p_home=home, p_draw=draw, p_away=away, p_over25=over, p_btts=both, rate_home=1.2, rate_away=1.1)
+
+
+def a_record(root, name, *, home, away, kickoff, state="pre-confirmed", fragile=1, most_likely="home", **changes):
+    folder = root / "runs" / "eng.1" / name / f"180500-{state}"
+    folder.mkdir(parents=True)
+    data = {"schema": 1, "event_id": name, "league": "eng.1", "home": home, "away": away, "kickoff_utc": kickoff,
+            "state": state, "priced_at_utc": kickoff, "minute": None, "home_goals": None, "away_goals": None,
+            "changed": False, "baseline": probs(0.40, 0.30, 0.30, 0.5, 0.5),
+            "adjusted": probs(0.35, 0.35, 0.30, 0.6, 0.6), "most_likely": most_likely, "rulings": [],
+            "fragile": fragile, "fit": {}}
+    (folder / "record.json").write_text(json.dumps(data | changes))
+
+
+@pytest.fixture
+def scored(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(tmp_path, "sunderland-v-palace", home={"id": "366", "name": "Sunderland"},
+             away={"id": "384", "name": "Crystal Palace"}, kickoff="2026-12-20T15:00:00+00:00")
+    a_record(tmp_path, "fulham-v-arsenal", home={"id": "370", "name": "Fulham"},
+             away={"id": "359", "name": "Arsenal"}, kickoff="2026-12-30T19:30:00+00:00", state="pre-expected", fragile=0)
+    before = sorted(str(p) for p in tmp_path.rglob("*"))
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert sorted(str(p) for p in tmp_path.rglob("*")) == before
+    return report
+
+
+def rows(report, section):
+    body = report.split(section)[1].split("\n\n")[0]
+    return [line.split() for line in body.strip().splitlines()[1:]]
+
+
+def test_score_header(scored):
+    assert scored.splitlines()[0] == "SCORE runs=2 scored=1 pending=1"
+
+
+def test_score_by_state(scored):
+    table = rows(scored, "By state\n")
+    assert table[0] == ["pre-confirmed", "1", "result", "1.2040", "1.0498", "1.1811"]
+    assert table[1] == ["pre-confirmed", "1", "over2.5", "0.6931", "0.5108", "0.8569"]
+    assert table[2] == ["pre-confirmed", "1", "btts", "0.6931", "0.5108", "N/A"]
+
+
+def test_score_wild_card(scored):
+    table = rows(scored, "Wild card\n")
+    assert table[0] == ["yes", "1", "1.0498", "1.00", "0.65"]
+    assert table[1] == ["no", "0", "N/A", "N/A", "N/A"]
+
+
+def test_score_pending(scored):
+    assert rows(scored, "Pending\n") == [["eng.1", "2026-12-30", "Fulham", "v", "Arsenal", "pre-expected"]]
+
+
+def test_score_with_no_runs(tmp_path):
+    assert record.score_report(tmp_path, today=date(2026, 12, 28)).splitlines()[0] == "SCORE runs=0 scored=0 pending=0"
+
+
+def test_live_runs_have_no_market_column(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(tmp_path, "sunderland-v-palace", home={"id": "366", "name": "Sunderland"},
+             away={"id": "384", "name": "Crystal Palace"}, kickoff="2026-12-20T15:00:00+00:00", state="half-time")
+    table = rows(record.score_report(tmp_path, today=date(2026, 12, 28)), "By state\n")
+    assert table[0] == ["half-time", "1", "result", "1.2040", "1.0498", "N/A"]
+
+
+def table(report, section):
+    return rows(report, f"{section}\n")
+
+
+SUNDERLAND = {"id": "366", "name": "Sunderland"}
+PALACE = {"id": "384", "name": "Crystal Palace"}
+ARSENAL = {"id": "359", "name": "Arsenal"}
+UNITED = {"id": "360", "name": "Manchester United"}
+
+
+def test_an_away_win_to_nil_under_two_goals(web, tmp_path):
+    """Forest 0-1 Arsenal: every outcome is the opposite of the 2-2 draw's or of a home win's."""
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(tmp_path, "forest-v-arsenal", home={"id": "393", "name": "Nottingham Forest"}, away=ARSENAL,
+             kickoff="2026-10-18T15:30:00+00:00", most_likely="away",
+             baseline=probs(0.20, 0.25, 0.55, 0.38, 0.42), adjusted=probs(0.15, 0.25, 0.60, 0.30, 0.35))
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    # The chances of what happened: 0.55, 0.60 and 0.6307; 0.62, 0.70 and 0.4973; 0.58 and 0.65.
+    assert table(report, "By state") == [
+        ["pre-confirmed", "1", "result", "0.5978", "0.5108", "0.4610"],
+        ["pre-confirmed", "1", "over2.5", "0.4780", "0.3567", "0.6985"],
+        ["pre-confirmed", "1", "btts", "0.5447", "0.4308", "N/A"],
+    ]
+    assert table(report, "Wild card")[0] == ["yes", "1", "0.5108", "0.00", "0.40"]
+
+
+@pytest.mark.parametrize(
+    ("changes", "named"),
+    [
+        ({"league": "xxx.1"}, "league"),
+        ({"state": "paused"}, "state"),
+        ({"state": None}, "state"),
+        ({"most_likely": "nobody"}, "most_likely"),
+        ({"fragile": None}, "fragile"),
+        ({"kickoff_utc": "soon"}, "kickoff_utc"),
+        ({"kickoff_utc": None}, "kickoff_utc"),
+        ({"home": {}}, "home.id"),
+        ({"away": {"id": "384"}}, "away.name"),
+        ({"home": {"id": 366, "name": "Sunderland"}}, "home.id"),
+        ({"baseline": {}}, "baseline.p_home"),
+        ({"adjusted": None}, "adjusted.p_home"),
+        ({"adjusted": probs(0.35, 0.35, 0.30, None, 0.6)}, "adjusted.p_over25"),
+        ({"adjusted": probs(0.35, 0.35, 0.30, 0.6, 60.0)}, "adjusted.p_btts"),
+    ],
+)
+def test_a_damaged_record_is_named(tmp_path, changes, named):
+    teams = {"home": SUNDERLAND, "away": PALACE, "kickoff": "2026-12-20T15:00:00+00:00"}
+    a_record(tmp_path, "whole", **teams)
+    a_record(tmp_path, "damaged", **teams)
+    path = next((tmp_path / "runs").rglob("damaged/*/record.json"))
+    path.write_text(json.dumps(json.loads(path.read_text()) | changes))
+    with pytest.raises(GolazoError) as stop:
+        record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert str(path.parent) in str(stop.value)
+    assert "record.json" in str(stop.value) and named in str(stop.value)
+
+
+def test_a_settled_market_may_sum_to_a_hair_over_one(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(tmp_path, "sunderland-v-palace", home=SUNDERLAND, away=PALACE, kickoff="2026-12-20T15:00:00+00:00",
+             state="live-80", adjusted=probs(0.1, 0.8, 0.1, 1.0000000000000002, 1.0))
+    over = table(record.score_report(tmp_path, today=date(2026, 12, 28)), "By state")[1]
+    assert over == ["live", "1", "over2.5", "0.6931", "0.0000", "N/A"]
+
+
+@pytest.fixture
+def no_odds(web, tmp_path):
+    """Arsenal 3-2 Manchester United on 20 December has a result in the season file and no usable prices."""
+    reader = csv.DictReader(io.StringIO((FIXTURES / "E0_2627.csv").read_text("utf-8-sig")))
+    out = io.StringIO()
+    writer = csv.DictWriter(out, reader.fieldnames)
+    writer.writeheader()
+    for row in reader:
+        if (row["HomeTeam"], row["AwayTeam"]) == ("Arsenal", "Man United"):
+            # One set is missing and the other is impossible.
+            row |= {"AvgCH": "", "AvgH": "", "AvgC>2.5": "0.42", "Avg>2.5": "0.42"}
+        writer.writerow(row)
+    web.add("mmz4281/2627/E0.csv", out.getvalue().encode())
+    a_record(tmp_path, "arsenal-v-united", home=ARSENAL, away=UNITED, kickoff="2026-12-20T16:30:00+00:00")
+    return tmp_path
+
+
+def test_a_run_without_closing_odds_leaves_the_compared_markets(no_odds):
+    a_record(no_odds, "sunderland-v-palace", home=SUNDERLAND, away=PALACE, kickoff="2026-12-20T15:00:00+00:00")
+    report = record.score_report(no_odds, today=date(2026, 12, 28))
+    assert report.splitlines()[0] == "SCORE runs=2 scored=2 pending=0"
+    assert table(report, "By state") == [
+        ["pre-confirmed", "1", "result", "1.2040", "1.0498", "1.1811"],
+        ["pre-confirmed", "1", "over2.5", "0.6931", "0.5108", "0.8569"],
+        ["pre-confirmed", "2", "btts", "0.6931", "0.5108", "N/A"],
+    ]
+    assert table(report, "No closing odds") == [["pre-confirmed", "1", "result"], ["pre-confirmed", "1", "over2.5"]]
+    assert table(report, "Wild card")[0][:2] == ["yes", "2"]
+
+
+def test_a_state_with_no_closing_odds_at_all(no_odds):
+    report = record.score_report(no_odds, today=date(2026, 12, 28))
+    assert table(report, "By state")[0] == ["pre-confirmed", "0", "result", "N/A", "N/A", "N/A"]
+
+
+def test_every_live_minute_is_one_state_after_half_time(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    for state in ("live-63", "live-71", "half-time", "pre-confirmed", "pre-expected"):
+        a_record(tmp_path, "sunderland-v-palace", home=SUNDERLAND, away=PALACE,
+                 kickoff="2026-12-20T15:00:00+00:00", state=state)
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert [row[:3] for row in table(report, "By state") if row[2] == "btts"] == [
+        ["pre-expected", "1", "btts"], ["pre-confirmed", "1", "btts"], ["half-time", "1", "btts"], ["live", "2", "btts"],
+    ]
+    assert "No closing odds" not in report
+
+
+def test_a_played_match_is_pending_until_the_season_file_has_it(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(tmp_path, "palace-v-arsenal", home=PALACE, away=ARSENAL, kickoff="2026-12-27T19:00:00+00:00")
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert report.splitlines()[0] == "SCORE runs=1 scored=0 pending=1"
+    assert all("football-data" in url for url in web.calls)
+
+
+def test_a_row_dated_a_day_off_is_the_same_match(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    for name, kickoff in (("near", "2026-12-21T00:30:00+00:00"), ("far", "2026-12-23T15:00:00+00:00")):
+        a_record(tmp_path, name, home=SUNDERLAND, away=PALACE, kickoff=kickoff)
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert report.splitlines()[0] == "SCORE runs=2 scored=1 pending=1"
+    # Once for the rows and once for the odds, however many runs the season has.
+    assert len(web.calls) == 2
+
+
+def test_an_earlier_season_is_read_from_its_own_file(web, tmp_path):
+    web.add("mmz4281/2526/E0.csv", "E0_2526_head.csv")
+    a_record(tmp_path, "sunderland-v-palace", home=SUNDERLAND, away=PALACE, kickoff="2026-05-20T15:00:00+00:00")
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert table(report, "Pending") == [["eng.1", "2026-05-20", "Sunderland", "v", "Crystal", "Palace", "pre-confirmed"]]
+
+
+def test_record_that_cannot_be_written_leaves_nothing(tmp_path, monkeypatch):
+    run = priced_run(tmp_path)
+    before = sorted(run.iterdir())
+
+    def refuse(self, target):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("pathlib.Path.replace", refuse)
+    with pytest.raises(GolazoError, match="cannot write record.json: disk full"):
+        record.record_run(run)
+    assert sorted(run.iterdir()) == before
+
+
+def test_commands(tmp_path, capsys, monkeypatch):
+    run = priced_run(tmp_path)
+    assert cli.main(["record", str(run)]) == 0
+    assert capsys.readouterr().out == f"{run / 'record.json'}\n"
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")
+    assert cli.main(["score"]) == 0
+    assert capsys.readouterr().out == (
+        "SCORE runs=0 scored=0 pending=0\n\n"
+        "By state\nstate n market baseline adjusted closing\n\n"
+        "Wild card\nfragile n adjusted failed expected\nyes 0 N/A N/A N/A\nno 0 N/A N/A N/A\n\n"
+        "Pending\nleague date match state\n"
+    )

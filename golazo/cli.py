@@ -3,7 +3,7 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from golazo import __version__, backtest, formats, price, rundir, sheet
+from golazo import __version__, backtest, formats, price, record, rundir, sheet
 from golazo.errors import GolazoError
 
 
@@ -37,6 +37,13 @@ def build_parser() -> argparse.ArgumentParser:
     price_.add_argument("run_dir", metavar="RUN_DIR", type=Path)
     price_.set_defaults(func=_price)
 
+    record_ = commands.add_parser("record", help="save a run's prices so that they can be scored")
+    record_.add_argument("run_dir", metavar="RUN_DIR", type=Path)
+    record_.set_defaults(func=_record)
+
+    score = commands.add_parser("score", help="compare every recorded run with the results")
+    score.set_defaults(func=_score)
+
     return parser
 
 
@@ -68,6 +75,17 @@ def _check(args: argparse.Namespace) -> int:
 def _price(args: argparse.Namespace) -> int:
     price.price_run(args.run_dir, now=datetime.now(UTC))
     print(args.run_dir / "priced.md")
+    return 0
+
+
+def _record(args: argparse.Namespace) -> int:
+    record.record_run(args.run_dir)
+    print(args.run_dir / "record.json")
+    return 0
+
+
+def _score(args: argparse.Namespace) -> int:
+    print(record.score_report(Path.cwd(), today=datetime.now(UTC).date()), end="")
     return 0
 
 
