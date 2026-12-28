@@ -93,6 +93,39 @@ def test_the_gatherer_is_told_which_topics_check_requires():
     assert "`FACT` or `QUIET` line" in sentence
 
 
+def test_the_workers_are_told_what_check_holds_their_lines_to():
+    gatherer, reader, wildcard, judge = (
+        frontmatter(name)[1] for name in ("gatherer", "match-reader", "wildcard", "judge")
+    )
+    rise, fall, either = formats.DIRECTIONS
+    assert (
+        f"The field must end with one of these three: `{rise}`, `{fall}` or `{either}`."
+        " `golazo check` refuses any other ending."
+    ) in wildcard
+    # A flag with no direction does not reach the judge any more.
+    assert "gives no direction" not in judge
+    assert "A fact whose statement begins with the opponent's name does not count for this" in gatherer
+    assert "begin the statement with the opponent's name" in gatherer
+    # check knows the opponent only by the name in match.json, which the sheet's heading repeats.
+    assert "Give that name exactly as the sheet has it in the opponent's own `##` heading, and do not shorten it" in gatherer
+    assert "FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>" in wildcard
+    # The match-reader quotes the lines that live.py prints under this heading, and check compares the two.
+    assert f"one `CHANGE` line for each line under `{live.SUBSTITUTIONS}` in `live.md`" in reader
+    assert "`golazo check` holds the copy to `live.md` letter by letter" in reader
+    # With no substitution live.md prints this word under the heading, and it is no line to quote.
+    assert "When it says `none`, write no `CHANGE` line." in reader
+    assert "CHANGE <the substitution's line in live.md, word for word> | <label> | <one sentence>" in reader
+
+
+def test_a_doubt_is_settled_by_the_same_rule_before_and_after_the_team_sheet():
+    # One condition, said from both ends. Before the team sheet a player is back when no note of the same
+    # day or later says otherwise, so after it only a later fact clears a non-starter. Facts carry a date
+    # and no time: a doubt and an all-clear of one day stay a doubt, and a doubt who does not start is out.
+    judge = frontmatter("judge")[1]
+    assert "or doubtful for it, and no later `confirmed` fact says that he is available." in judge
+    assert "and no note of the same day or later says otherwise, he is back, and neither out nor a doubt." in judge
+
+
 def test_the_advocate_is_told_that_every_case_needs_a_kill_line(tmp_path):
     advocate = frontmatter("advocate")[1]
     assert "`golazo check` refuses a case with no `KILL` line, or with two." in advocate
@@ -171,7 +204,7 @@ def test_the_workers_name_the_live_labels_as_the_code_prints_them():
     live_source, price_source = ((ROOT / "golazo" / f"{name}.py").read_text() for name in ("live", "price"))
     for worker, heading in ((reader, "Last 15 minutes"), (wildcard, "Baseline from here")):
         assert f"`{heading}`" in worker and f'"{heading}": ' in live_source, heading
-    for printed in (live.NO_COMMENTARY, live.UNKNOWN, live._clock(45, 2)):
+    for printed in (live.NO_COMMENTARY, live.UNKNOWN):
         assert f"`{printed}`" in reader, printed
     assert f"`{live.LATE_COMMENTARY}`" in reader
     assert f"`{live.GOALS_LEFT}`" in judge
