@@ -979,6 +979,7 @@ def test_every_file_that_rests_on_the_sheet_is_named():
         ("0.44 of them, in 13 matches", ["0.44", "13"]),
         ("It ended 2-1.", ["2-1"]),
         ("a 4-2-3-1", ["4-2-3-1"]),
+        ("an xG of 1.69-1.44", ["1.69-1.44"]),
         ("won 6, drawn 3, lost 0", ["won 6, drawn 3, lost 0"]),
         ("Won 6, drawn 3 and lost 0.", ["Won 6, drawn 3 and lost 0"]),
         ("Liverpool 7, 2 and 0", ["7", "2", "0"]),
@@ -1079,8 +1080,14 @@ def test_a_name_with_a_number_in_it_is_not_a_figure(tmp_path):
         ("Headline", "| Home win | 40.2 | (39.9) |", ["40.2"]),
         # Rounded: priced.md prints no price without a decimal.
         ("Headline", "Palace win about 40% of the time.", ["40"]),
+        ("Headline", "Palace win 45 percent of the time, Arsenal 30 per cent.", ["45", "30"]),
+        # The % can stand in the head of the table, and the cells have the number alone.
+        ("Headline", "| Home win | 41 | (38) |\n| Draw | 25 (27) |", ["41", "38", "25", "27"]),
         ("Headline", "40.2 here, 40.2 there and 7.5.", ["40.2", "7.5"]),
         ("How it plays out", "| first goal | 41.0 |", ["41.0"]),
+        ("How it plays out", "| 0-0 at 60 | 40.1 | 14 |", ["14"]),
+        # A count in a sentence is no price.
+        ("Headline", "He is banned (2 matches of 3).", []),
         # The script may quote the sheet, as with a share from Timing.
         ("How it plays out", "They score 0.26 of their goals late.", []),
         ("The wild card", "It fails 12.3 of the time.", []),

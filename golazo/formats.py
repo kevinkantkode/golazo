@@ -86,10 +86,14 @@ READ_FIGURES = 60
 FIGURE = re.compile(
     r"(?<![\w.])(?<!\w-)"
     rf"(?:\d{{4}}-\d\d-\d\d|{'|'.join(map(re.escape, BANDS))}"
-    r"|(won \d+,\s+drawn \d+(?:,|,?\s+and)\s+lost \d+|-?\d+(?:\.\d+)?(?:-\d+)*))"
+    r"|(won \d+,\s+drawn \d+(?:,|,?\s+and)\s+lost \d+|-?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)*))"
     r"(?![\w-]|\.\d)",
     re.IGNORECASE,
 )
+# A price in the read, and a whole number that is alone in a table's cell, in brackets or not. priced.md
+# prints every price with a decimal, so a whole number is never one of them.
+PRICE = re.compile(r"\d+\.\d+|\d+(?=\s?(?:%|per ?cent))")
+WHOLE_CELL = re.compile(r"(?<=[|(])\s*(\d+)(?=\)|\s*[|(])")
 
 SEPARATOR = " | "
 CASE_KEYWORDS = ("CASE", "PROPOSE", "KILL")
@@ -714,10 +718,10 @@ def _read_faults(run_dir: Path, *, live: bool) -> list[str]:
             previous = number
             counted[first] = f"{counted.get(first, '')} {line}"
         elif section == "Headline" or (section == "How it plays out" and line.startswith("|")):
-            # Every price in priced.md has a decimal, so a whole number with a % is never one of them.
+            found = PRICE.findall(line) + (WHOLE_CELL.findall(line) if line.startswith("|") else [])
             prices += [
                 f"read.md:{number}: {price} is not a figure of priced.md"
-                for price in dict.fromkeys(re.findall(r"\d+\.\d+|\d+(?=\s?%)", line))
+                for price in dict.fromkeys(found)
                 if price not in priced
             ]
     faults = []

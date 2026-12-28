@@ -182,6 +182,9 @@ def test_the_judge_is_told_what_check_holds_the_read_to():
     assert f"two or three, and never more than {formats.COUNT_WORDS[formats.PARAGRAPH_FIGURES]}." in step
     first, second, third = formats.COUNTED_TOPICS
     assert f"{first}, {second} and {third} have at most {formats.READ_FIGURES} figures between them." in step
+    # What check does with a list and with a heading of the judge's own, or a read by the rules is refused.
+    assert "A paragraph is the lines between two blank lines, its bullets included." in step
+    assert "Leave the last one out when you have nothing to write under it. Begin no other line there with `### `." in step
     # The form it is told to write a record in is the one that counts as one figure.
     [record] = re.findall(r"a record written as `(.+?)`", step)
     assert formats.figures(record) == [record]
@@ -192,6 +195,7 @@ def test_the_judge_checks_its_read_and_corrects_it_once():
     check = body.split("\n## Step 4: Check the read\n")[1]
     assert "You work in four steps" in body and "\ngolazo check <run folder>\n" in check
     assert "That is your one correction" in check and "Do not touch `rulings.md`" in check
+    assert "whatever the second run prints, change nothing more, and reply as below." in check
     assert "You run no command but `golazo price` and `golazo check`." in check
 
 

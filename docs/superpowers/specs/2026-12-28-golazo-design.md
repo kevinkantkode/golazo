@@ -470,7 +470,7 @@ It tests `read.md` when the folder has one:
 | Test | Runs | Refused when |
 |---|---|---|
 | Headings | Always | The first line does not begin with `# `, the `## ` headings are not the sections of section 14 in their order, `State now` in a live run only, or the `### ` headings of The match are not its topics in their order. `Style` may be left out |
-| Prices | Always | In the Headline, or in a row of the branch table, a number with a decimal point or a whole number before a `%` is not one of the decimals in `priced.md` |
+| Prices | Always | In the Headline, or in a row of the branch table, a number with a decimal point, a whole number before a `%` or `percent`, or a whole number alone in a table's cell is not one of the decimals in `priced.md` |
 | Figures in a paragraph | Before kickoff | A paragraph of a counted topic has more than 4 |
 | Figures in all | Before kickoff | The counted topics have more than 60 between them |
 
@@ -1597,5 +1597,5 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - `check` reads `read.md`, and the judge corrects it once. The rule of two or three figures a paragraph stood in the judge's definition, and in the third real read 9 of the 20 paragraphs of The match had more. A worker of its own for the read was weighed. It would cost a start on every run, and a writer sent back starts with no memory of what it read. It stays open, for the rules that no program can test.
 - The limits are 4 in a paragraph and 60 in all. The third real read has 70 in the counted topics, and 49 when each paragraph is cut to four. Without the second limit a paragraph of eight passes as two of four with every figure kept.
 - Team news and the schedule are not counted, and nor is a live read. The review of the design found that the team news of the third real read counts none only because its numbers are words, and that three substitutions and two bookings in a live read are six figures by their minutes alone. No live read exists to set a limit from.
-- The prices in the Headline and the branch table are looked up in `priced.md`. No read has broken that rule. It is the project's first, and the live path has never run.
+- The prices in the Headline and the branch table are looked up in `priced.md`. No read has broken that rule. It is the project's first, and the live path has never run. `priced.md` prints every price with a decimal, so a whole number is refused. The final review found that a table of rounded prices had passed, with the `%` in its head.
 - What the last `check` prints ends no run. `price` has read the cases, the rulings and the wild card again before it prices, so ending the run there would lose a priced run and guard very little.
