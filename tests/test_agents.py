@@ -83,21 +83,39 @@ def test_the_advocate_is_told_the_sources_check_accepts():
     assert shared in judge
 
 
-def test_the_read_is_about_the_match_before_the_rulings():
+def test_the_read_comes_in_the_order_the_owner_needs_it():
     step = frontmatter("judge")[1].split("\n## Step 3: Write the read\n")[1]
     assert re.findall(r"^\d\. \*\*(.+?)\.\*\*", step, re.MULTILINE) == [
         "Title",
         "State now",
         "Headline",
-        "The match",
-        "What the numbers do with that",
         "How it plays out",
+        "The match",
         "Scorers and corners",
         "The wild card",
         "What would change this read",
+        "What the numbers do with that",
     ]
-    assert "**The match** is the longest section of the read, and the rulings are the shortest." in step
+    assert "**The match** is the longest section of the read." in step
+    assert (
+        "one sentence for each ruling you applied, one for the rejections together,"
+        " one for the players who are not in the numbers, at most one for a figure no case used, and nothing else."
+    ) in step
     assert "When `priced.md` has no Corners section, say that neither side is flagged for corners." in step
+
+
+def test_the_judge_names_the_sheet_lines_as_the_sheet_prints_them():
+    judge = frontmatter("judge")[1]
+    sheet = (ROOT / "golazo" / "sheet.py").read_text()
+    for label in (
+        "league runs",
+        "last eleven",
+        "eleven before that",
+        "changes between them",
+        "roster goals",
+        "on the roster with no minutes in the window",
+    ):
+        assert f"`{label}`" in judge and f'"{label}' in sheet, label
 
 
 def test_settings_allow_the_command_and_the_web_tools():
