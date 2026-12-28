@@ -289,8 +289,8 @@ def test_a_roster_behind_the_window_is_named(run, web):
     lag = "season figures behind the window for: "
     # The ten matches of the window are one saved match, so the saved roster is behind.
     players = section((run / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
-    assert players[-3].startswith("| ") and players[-2] == ""
-    assert players[-1].startswith(lag) and "Kai Havertz" in players[-1]
+    assert players[-4].startswith("| ") and players[-3] == ""
+    assert players[-2].startswith(lag) and "Kai Havertz" in players[-2]
     # Nobody at Palace is on the saved roster, which is Arsenal's: nothing to compare.
     assert lag not in section((run / "sheet.md").read_text(), "Crystal Palace", "Players")
 
@@ -308,7 +308,220 @@ def test_a_roster_behind_the_window_is_named(run, web):
         return section((run / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
 
     assert not any(line.startswith(lag) for line in rebuilt(99.0))
-    assert rebuilt(0.0)[-1] == f"{lag}Martin Ødegaard"
+    assert rebuilt(0.0)[-2] == f"{lag}Martin Ødegaard"
+
+
+def roster_with(goals: int) -> bytes:
+    """The saved roster, with that many goals, all of them Havertz's."""
+    roster = json.loads((FIXTURES / "roster.json").read_text())
+    for player in roster["athletes"]:
+        splits = (player.get("statistics") or {}).get("splits") or {}
+        for stat in (stat for group in splits.get("categories", []) for stat in group["stats"]):
+            if stat["name"] == "totalGoals":
+                stat["value"] = goals if player["displayName"] == "Kai Havertz" else 0
+    return json.dumps(roster).encode()
+
+
+def roster_goals_lines(run_dir) -> list[str]:
+    players = section((run_dir / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
+    return [line for line in players if line.startswith("roster goals")]
+
+
+@pytest.mark.parametrize(
+    "own_goals, on_the_roster, expected",
+    [
+        ([False], 1, []),
+        ([True], 0, []),
+        ([False, True], 1, []),
+        ([False], 0, ["roster goals 0, own goals for 0, team league goals 1: roster 1 short"]),
+        ([False], 2, ["roster goals 2, own goals for 0, team league goals 1: roster 1 over"]),
+        ([True], 1, ["roster goals 1, own goals for 1, team league goals 1: roster 1 over"]),
+        ([False, True], 0, ["roster goals 0, own goals for 1, team league goals 2: roster 1 short"]),
+    ],
+    ids=[
+        "equal", "equal after an own goal", "equal after one of two", "short", "over",
+        "over by the own goal", "an own goal and one short",
+    ],
+)
+def test_the_roster_goals_and_own_goals_are_set_against_the_teams(
+    web, tmp_path, own_goals, on_the_roster, expected
+):
+    """Arsenal's season is one match, at Palace, with these goals for it: own goals or Havertz's."""
+    fulham_before_its_first_match(web, tmp_path)
+    rows = (FIXTURES / "E0_2627.csv").read_text("utf-8-sig").splitlines(keepends=True)
+    web.add("mmz4281/2627/E0.csv", "".join(r for r in rows if "Fulham" not in r and "Arsenal" not in r).encode())
+    results = json.loads((FIXTURES / "team_results.json").read_text())
+    results["events"] = [event for event in results["events"] if event["id"] == "401878735"]
+    web.add("eng.1/teams/359/schedule", json.dumps(results).encode())
+    board = json.loads((FIXTURES / "scoreboard_post.json").read_text())
+    (match,) = [event["competitions"][0] for event in board["events"] if event["id"] == "401878735"]
+    (goal,) = [d for d in match["details"] if d["scoringPlay"] and d["team"]["id"] == "359"]
+    others = [d for d in match["details"] if d is not goal]
+    match["details"] = [*({**goal, "ownGoal": own} for own in own_goals), *others]
+    (arsenal,) = [side for side in match["competitors"] if side["team"]["id"] == "359"]
+    arsenal["score"] = str(len(own_goals))
+    web.add("eng.1/scoreboard?dates=20261227", json.dumps(board).encode())
+    web.add("eng.1/teams/359/roster", roster_with(on_the_roster))
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    assert roster_goals_lines(tmp_path) == expected
+
+
+def test_the_roster_goals_line_is_under_the_table_and_explained_above_it(run, web):
+    web.add("eng.1/teams/359/roster", roster_with(27))
+    sheet.build_sheet(run, today=DAY)
+    lines = section((run / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
+    assert lines[-5].startswith("| ") and lines[-4] == "" and lines[-3].startswith("roster goals 27, ")
+    assert lines[-2].startswith("season figures behind the window for: ")
+    assert lines[-1].startswith("on the roster with no minutes in the window: ")
+    assert (
+        "under the table, when they do not add up: the roster's goals and the own goals scored for the"
+        " team, against the team's league goals; short is a roster that has not caught up with the latest"
+        " match, or a scorer who is no longer on the roster, and the tool cannot tell which; over can be a"
+        " match the sheet's league rows leave out; own goals for N/A means that the scoreboards did not"
+        " list every goal, so the own goals are unknown and no verdict is given"
+    ) in lines
+
+
+ABSENT = "on the roster with no minutes in the window: "
+
+
+def absent_lines(run_dir, team: str) -> list[str]:
+    players = section((run_dir / "sheet.md").read_text(), team, "Players").splitlines()
+    return [line for line in players if line.startswith(ABSENT)]
+
+
+def test_players_who_have_played_this_season_but_not_in_the_window_are_named(run):
+    # Meslier, on no appearances, and the players with no statistics at all are left out.
+    assert absent_lines(run, "Arsenal") == [
+        f"{ABSENT}Bruno Guimarães (14 appearances, 3 goals), Ezri Konsa (13 appearances, 1 goals),"
+        " Myles Lewis-Skelly (12 appearances, 0 goals), Martín Zubimendi (8 appearances, 0 goals),"
+        " Bukayo Saka (7 appearances, 3 goals), Cristhian Mosquera (2 appearances, 0 goals),"
+        " Kepa Arrizabalaga (1 appearances, 0 goals)"
+    ]
+    assert (
+        "the players named under the table as on the roster with no minutes in the window have season"
+        " figures and no row because they did not play in the window, which does not mean that they are"
+        " unavailable; coming on in added time counts as no minutes"
+    ) in section((run / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
+
+
+@pytest.mark.parametrize(
+    "appearances, expected",
+    [
+        ({}, []),
+        ({"Bukayo Saka": 7}, [f"{ABSENT}Bukayo Saka (7 appearances, 3 goals)"]),
+        (
+            {"Bukayo Saka": 7, "Ezri Konsa": 9},
+            [f"{ABSENT}Ezri Konsa (9 appearances, 1 goals), Bukayo Saka (7 appearances, 3 goals)"],
+        ),
+        (
+            {"Ezri Konsa": 7, "Bukayo Saka": 7},
+            [f"{ABSENT}Bukayo Saka (7 appearances, 3 goals), Ezri Konsa (7 appearances, 1 goals)"],
+        ),
+    ],
+    ids=["none", "one", "most appearances first", "then by name"],
+)
+def test_the_absent_players_order(run, web, appearances, expected):
+    played = {p.athlete_id for p in espn.summary("eng.1", "401878735").away.players if p.minutes}
+    roster = json.loads((FIXTURES / "roster.json").read_text())
+    for player in roster["athletes"]:
+        if player["id"] not in played and player.get("statistics"):
+            for group in player["statistics"]["splits"]["categories"]:
+                for stat in group["stats"]:
+                    if stat["name"] == "appearances":
+                        stat["value"] = appearances.get(player["displayName"], 0)
+    web.add("eng.1/teams/359/roster", json.dumps(roster).encode())
+    sheet.build_sheet(run, today=DAY)
+    assert absent_lines(run, "Arsenal") == expected
+
+
+def test_nobody_is_absent_from_a_window_without_line_ups(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    assert absent_lines(tmp_path, "Fulham") == []
+
+
+def test_an_empty_roster_has_no_goals_to_compare(run, web):
+    web.add("eng.1/teams/359/roster", b'{"athletes": []}')
+    sheet.build_sheet(run, today=DAY)
+    assert "roster goals 0" not in (run / "sheet.md").read_text()
+
+
+def test_own_goals_are_unknown_when_a_goal_is_on_no_scoreboard(web, tmp_path):
+    # The boards hold one of Arsenal's 29 goals: any of the others could be an own goal.
+    fulham_before_its_first_match(web, tmp_path)
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    assert roster_goals_lines(tmp_path) == ["roster goals 28, own goals for N/A, team league goals 29"]
+
+
+def test_the_schedule_has_the_current_league_runs(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    lines = section(text, "Arsenal", "Schedule").splitlines()
+    at = lines.index("league runs, this season: unbeaten 11, scored in 11, conceded in 6")
+    assert lines[at + 1] == (
+        "league runs away, this season: draws 3, unbeaten 5, scored in 5, conceded in 3"
+    )
+    assert lines[at - 2].startswith("| 2026-") and lines[at - 1] == lines[at + 2] == ""
+    assert lines[at + 3].startswith("days since the last match")
+    fulham = section(text, "Fulham", "Schedule").splitlines()
+    assert "league runs, this season: none of three or more" in fulham
+    assert "league runs at home, this season: none of three or more" in fulham
+
+    # Palace 1-1 Arsenal, which the season file does not have yet, comes from the scoreboard.
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    lines = section((tmp_path / "sheet.md").read_text(), "Arsenal", "Schedule").splitlines()
+    assert "league runs, this season: unbeaten 12, scored in 12, conceded in 7" in lines
+    assert "league runs away, this season: draws 4, unbeaten 6, scored in 6, conceded in 4" in lines
+
+
+ARSENAL_ELEVEN = (
+    "David Raya, Gabriel Magalhães, William Saliba, Riccardo Calafiori, Ben White, Declan Rice,"
+    " Mikel Merino, Martin Ødegaard, Kai Havertz, Christos Tzolis, Max Dowman"
+)
+
+
+def test_the_last_two_elevens(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    earlier = json.loads((FIXTURES / "summary_post.json").read_text())
+    earlier["header"]["competitions"][0]["date"] = "2026-12-20T16:30Z"
+    (arsenal,) = [side for side in earlier["rosters"] if side["homeAway"] == "away"]
+    del arsenal["formation"]
+    # Four others in the places of Raya, Gabriel, Saliba and Calafiori.
+    for number, player in enumerate(arsenal["roster"][:4], start=1):
+        assert player["starter"]
+        player["athlete"] = {"id": f"other{number}", "displayName": f"Other {number}"}
+    # The same player under another name is not a change.
+    (white,) = [p for p in arsenal["roster"] if p["athlete"]["displayName"] == "Ben White"]
+    white["athlete"]["displayName"] = "Benjamin White"
+    results = json.loads((FIXTURES / "team_results.json").read_text())["events"]
+    second = sorted(results, key=lambda event: event["date"])[-2]
+    web.add(f"eng.1/summary?event={second['id']}", json.dumps(earlier).encode())
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    lines = section(text, "Arsenal", "Eleven").splitlines()
+    _, rest = ARSENAL_ELEVEN.replace("Ben White", "Benjamin White").split("Riccardo Calafiori, ")
+    assert lines[-5:] == [
+        "NEW none",
+        "",
+        f"last eleven (2026-12-27 v Crystal Palace, away, 4-3-3): {ARSENAL_ELEVEN}",
+        f"eleven before that (2026-12-20 v Crystal Palace, away): Other 1, Other 2, Other 3, Other 4, {rest}",
+        "changes between them: 4",
+    ]
+    assert section(text, "Fulham", "Eleven").splitlines()[-2:] == ["", "last eleven: not available"]
+
+
+def test_one_match_has_only_a_last_eleven(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    results = json.loads((FIXTURES / "team_results.json").read_text())
+    results["events"] = [max(results["events"], key=lambda event: event["date"])]
+    web.add("eng.1/teams/359/schedule", json.dumps(results).encode())
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    lines = section((tmp_path / "sheet.md").read_text(), "Arsenal", "Eleven").splitlines()
+    assert lines[-2:] == ["", f"last eleven (2026-12-27 v Crystal Palace, away, 4-3-3): {ARSENAL_ELEVEN}"]
 
 
 def test_the_table_says_which_side_of_each_line_a_team_is_on(web, tmp_path):

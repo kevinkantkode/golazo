@@ -12,7 +12,7 @@ from golazo.data.espn_team import Fixture, ResultRef, SquadPlayer, TableRow
 from golazo.data.history import MatchRow
 from golazo.grid import Markets, markets, score_grid
 from golazo.remainder import RED_OPP, RED_OWN
-from golazo.squad import Eleven, PlayerLine
+from golazo.squad import Eleven, PlayerLine, StartingEleven
 from golazo.teamstats import Record
 
 SECTIONS = (
@@ -328,9 +328,9 @@ def _sections(
                 ),
             ),
         ],
-        _players(team.lines),
+        _players(team, rows, own_boards),
         _eleven(team),
-        _schedule(team, kickoff),
+        _schedule(team, rows, kickoff),
         _standing(table, team.team_id),
         _corners(rows, team.team_id),
     )
@@ -421,14 +421,64 @@ def _profile(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
     )
 
 
-def _players(lines: Sequence[PlayerLine]) -> list[str]:
-    behind = [line.name for line in lines if line.roster_behind]
+def _roster_goals(
+    team: _Team, rows: Sequence[MatchRow], own_boards: Sequence[BoardMatch]
+) -> list[str]:
+    """One line when the roster's goals and the own goals do not add up to the team's."""
+    on_roster = sum(player.goals for player in team.roster)
+    team_goals = teamstats.season_goals(rows, team.team_id)
+    own_goals = teamstats.own_goals_for(own_boards, team.team_id, team_goals)
+    short = team_goals - on_roster - (own_goals or 0)
+    # An empty roster has no goals to compare: they are unknown, not zero.
+    if not team.roster or short == 0:
+        return []
+    line = (
+        f"roster goals {fmt(on_roster)}, own goals for {fmt(own_goals)},"
+        f" team league goals {fmt(team_goals)}"
+    )
+    # With the own goals unknown, the difference could be all theirs.
+    if own_goals is None:
+        return [line]
+    return [f"{line}: roster {fmt(abs(short))} {'short' if short > 0 else 'over'}"]
+
+
+def _absent(team: _Team) -> list[str]:
+    """One line naming the roster players who have played this season and not in the window."""
+    # With no line-up in the window it is unknown who played in it.
+    if not team.lines:
+        return []
+    in_window = {line.athlete_id for line in team.lines}
+    # The feed's appearances include the substitute ones, so they are the total as they stand.
+    found = sorted(
+        (p for p in team.roster if p.appearances > 0 and p.athlete_id not in in_window),
+        key=lambda p: (-p.appearances, p.name),
+    )
+    named = (f"{p.name} ({fmt(p.appearances)} appearances, {fmt(p.goals)} goals)" for p in found)
+    return [f"on the roster with no minutes in the window: {', '.join(named)}"] if found else []
+
+
+def _players(
+    team: _Team, rows: Sequence[MatchRow], own_boards: Sequence[BoardMatch]
+) -> list[str]:
+    behind = [line.name for line in team.lines if line.roster_behind]
+    below = _roster_goals(team, rows, own_boards)
+    if behind:
+        below.append(f"season figures behind the window for: {', '.join(behind)}")
+    below += _absent(team)
     return [
         "starts, minutes share and the per-90 figures: over the minutes window",
         f"season columns and squad shares: from the feed's roster, {PUBLISHED};"
         " they can be a match behind or ahead of the window columns",
         "squad shares: of the goals scored, and of the shots put on target, by the players on the"
         " roster; own goals are not counted",
+        "under the table, when they do not add up: the roster's goals and the own goals scored for the"
+        " team, against the team's league goals; short is a roster that has not caught up with the latest"
+        " match, or a scorer who is no longer on the roster, and the tool cannot tell which; over can be a"
+        " match the sheet's league rows leave out; own goals for N/A means that the scoreboards did not"
+        " list every goal, so the own goals are unknown and no verdict is given",
+        "the players named under the table as on the roster with no minutes in the window have season"
+        " figures and no row because they did not play in the window, which does not mean that they are"
+        " unavailable; coming on in added time counts as no minutes",
         "",
         *table_lines(
             (
@@ -471,10 +521,10 @@ def _players(lines: Sequence[PlayerLine]) -> list[str]:
                         ),
                     ),
                 )
-                for line in lines
+                for line in team.lines
             ),
         ),
-        *(["", f"season figures behind the window for: {', '.join(behind)}"] if behind else []),
+        *(["", *below] if below else []),
     ]
 
 
@@ -508,10 +558,33 @@ def _eleven(team: _Team) -> list[str]:
         "after each name: the player's share of the team's minutes in the window",
         f"MISSING {shares(found.missing)}",
         f"NEW {shares(found.new)}",
+        "",
+        *_last_elevens(squad.last_elevens(team.window, team.team_id)),
     ]
 
 
-def _schedule(team: _Team, kickoff: datetime) -> list[str]:
+def _last_elevens(elevens: Sequence[StartingEleven]) -> list[str]:
+    if not elevens:
+        return ["last eleven: not available"]
+    lines = []
+    for label, one in zip(("last eleven", "eleven before that"), elevens, strict=False):
+        opponent = names.by_espn_id(one.league, one.opponent_id).name
+        about = [f"{one.date} v {opponent}", "home" if one.home else "away"]
+        if one.formation:
+            about.append(one.formation)
+        lines.append(f"{label} ({', '.join(about)}): {', '.join(p.name for p in one.starters)}")
+    if len(elevens) == 2:
+        last, before = ({player.athlete_id for player in one.starters} for one in elevens)
+        lines.append(f"changes between them: {fmt(len(last - before))}")
+    return lines
+
+
+def _runs(rows: Sequence[MatchRow], team_id: str, venue: str | None = None) -> str:
+    runs = teamstats.current_runs(rows, team_id, venue=venue)
+    return ", ".join(f"{name} {fmt(length)}" for name, length in runs) or "none of three or more"
+
+
+def _schedule(team: _Team, rows: Sequence[MatchRow], kickoff: datetime) -> list[str]:
     view = teamstats.schedule(team.recent, team.fixtures, kickoff)
     day = kickoff.astimezone(UTC).date()
     before = sorted((g for g in team.recent if g.date < day), key=lambda g: g.date, reverse=True)
@@ -532,6 +605,10 @@ def _schedule(team: _Team, kickoff: datetime) -> list[str]:
                 for game in before
             ),
         ),
+        "",
+        f"league runs, this season: {_runs(rows, team.team_id)}",
+        f"league runs {'at home' if team.venue == 'home' else 'away'}, this season:"
+        f" {_runs(rows, team.team_id, team.venue)}",
         "",
         f"days since the last match: {fmt(view.days_since)}",
         # The feed stops at a handful of games, so a full list may hide an earlier one.

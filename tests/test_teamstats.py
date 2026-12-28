@@ -61,6 +61,83 @@ def test_profile():
     assert teamstats.profile(ROWS, ARSENAL, venue="away").avg_total == 2.0
 
 
+def results(*scores):
+    """One row per score, a day apart, oldest first: the venue, Arsenal's goals, the opponent's."""
+    return [
+        replace(
+            ROWS[0],
+            date=date(2026, 9, day),
+            home=ARSENAL if venue == "home" else PALACE,
+            away=PALACE if venue == "home" else ARSENAL,
+            home_goals=ours if venue == "home" else theirs,
+            away_goals=theirs if venue == "home" else ours,
+        )
+        for day, (venue, ours, theirs) in enumerate(scores, start=1)
+    ]
+
+
+@pytest.mark.parametrize(
+    "scores, expected",
+    [
+        ([(2, 0), (1, 1), (0, 1), (0, 0)], (("winless", 3),)),
+        (
+            [(1, 0), (0, 1), (1, 1), (1, 1), (1, 1)],
+            (("draws", 3), ("unbeaten", 3), ("winless", 4), ("scored in", 3), ("conceded in", 4)),
+        ),
+        ([(0, 1), (2, 1), (1, 0), (3, 1)], (("wins", 3), ("scored in", 3))),
+        ([(1, 1), (2, 1), (1, 0), (3, 1)], (("wins", 3), ("unbeaten", 4), ("scored in", 4))),
+        ([(1, 0), (0, 1), (0, 2), (0, 3)], (("defeats", 3), ("without scoring", 3), ("conceded in", 3))),
+        (
+            [(0, 1), (1, 0), (0, 0), (0, 0), (0, 0)],
+            (("draws", 3), ("unbeaten", 4), ("without scoring", 3), ("clean sheets", 4)),
+        ),
+        ([(1, 0), (2, 0), (3, 0)], (("wins", 3), ("scored in", 3), ("clean sheets", 3))),
+        ([(1, 0), (0, 1), (2, 2)], ()),
+        ([(1, 0), (1, 0)], ()),
+        ([], ()),
+    ],
+    ids=[
+        "winless mixes draws and defeats", "a longer winless run than draws", "wins hide unbeaten",
+        "unbeaten longer than wins", "defeats hide winless", "draws hide winless",
+        "back to the first match", "none of three", "two matches", "no matches",
+    ],
+)
+def test_current_runs(scores, expected):
+    rows = results(*(("home", *score) for score in scores))
+    assert teamstats.current_runs(rows, ARSENAL) == expected
+    assert teamstats.current_runs(rows[::-1], ARSENAL) == expected
+
+
+def test_current_runs_at_one_venue():
+    rows = results(
+        ("away", 0, 1), ("home", 2, 0), ("away", 0, 1), ("home", 1, 0), ("away", 1, 2), ("home", 3, 0)
+    )
+    assert teamstats.current_runs(rows, ARSENAL) == (("scored in", 3),)
+    assert teamstats.current_runs(rows, ARSENAL, venue="home") == (
+        ("wins", 3), ("scored in", 3), ("clean sheets", 3),
+    )
+    assert teamstats.current_runs(rows, ARSENAL, venue="away") == (("defeats", 3), ("conceded in", 3))
+
+
+def test_season_goals():
+    # 28 is 16 matches at 1.75, and 9 is eight away matches at 1.125, as in test_scoring.
+    assert teamstats.season_goals(ROWS, ARSENAL) == 28
+    assert teamstats.season_goals([row for row in ROWS if row.away == ARSENAL], ARSENAL) == 9
+    assert teamstats.season_goals([], ARSENAL) == 0
+
+
+def test_own_goals_for(boards):
+    def match(*goals):
+        return replace(boards[2], goals=tuple(Goal(10, team, "A", False, own) for team, own in goals))
+
+    two = [match((ARSENAL, True), (PALACE, True), (ARSENAL, False)), match((ARSENAL, True))]
+    assert teamstats.own_goals_for(two, ARSENAL, 3) == 2
+    assert teamstats.own_goals_for(two, PALACE, 1) == 1
+    assert teamstats.own_goals_for([], ARSENAL, 0) == 0
+    # One of the four is not listed, and could be an own goal.
+    assert teamstats.own_goals_for(two, ARSENAL, 4) is None
+
+
 def test_timing(boards):
     chelsea = teamstats.timing(boards, CHELSEA)
     assert chelsea.goals_for == (1, 0, 0, 1, 1, 0) and chelsea.goals_against == (0, 0, 0, 0, 0, 1)

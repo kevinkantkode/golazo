@@ -1,7 +1,7 @@
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from itertools import accumulate
+from itertools import accumulate, takewhile
 from typing import TypeVar
 
 from golazo.data import espn
@@ -17,6 +17,8 @@ T = TypeVar("T")
 # and "Champions League qualifying" (France) can still miss out, so it does not count.
 CHAMPIONS_LEAGUE = ("Champions League",)
 RELEGATION = ("Relegation", "Relegated", "Relegation playoff")
+# The shortest run worth naming.
+MIN_RUN = 3
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,47 @@ def scoring(
         xg_played=len(with_xg),
         without_xg=tuple(g.row for g in games if None in g.xg),
     )
+
+
+def season_goals(rows: Sequence[MatchRow], team: str) -> int:
+    return sum(g.goals[0] for g in _games(rows, team))
+
+
+def own_goals_for(boards: Sequence[BoardMatch], team: str, team_goals: int) -> int | None:
+    """None unless the boards list all of team_goals: one that is missing could be an own goal."""
+    ours = [g for match in _finished(boards, team) for g in match.goals if g.team_id == team]
+    return sum(g.own_goal for g in ours) if len(ours) == team_goals else None
+
+
+def current_runs(
+    rows: Sequence[MatchRow], team: str, *, venue: str | None = None
+) -> tuple[tuple[str, int], ...]:
+    """Every run of MIN_RUN or more matches that the latest match is part of, with its length."""
+    # ponytail: rows hold one season, so a run that began in the last one is cut at the first match.
+    # Upgrade: pass both seasons' rows and say in the sheet's label that a run can cross them.
+    latest_first = [g.goals for g in reversed(_games(rows, team, venue))]
+
+    def run(holds: Callable[[int, int], bool]) -> int:
+        return len(list(takewhile(lambda goals: holds(*goals), latest_first)))
+
+    wins = run(lambda ours, theirs: ours > theirs)
+    draws = run(lambda ours, theirs: ours == theirs)
+    defeats = run(lambda ours, theirs: ours < theirs)
+    unbeaten = run(lambda ours, theirs: ours >= theirs)
+    winless = run(lambda ours, theirs: ours <= theirs)
+    found = (
+        ("wins", wins),
+        ("draws", draws),
+        ("defeats", defeats),
+        # The same matches under a second name say nothing new.
+        ("unbeaten", unbeaten if unbeaten != wins else 0),
+        ("winless", winless if winless not in (defeats, draws) else 0),
+        ("scored in", run(lambda ours, _: ours > 0)),
+        ("without scoring", run(lambda ours, _: ours == 0)),
+        ("clean sheets", run(lambda _, theirs: theirs == 0)),
+        ("conceded in", run(lambda _, theirs: theirs > 0)),
+    )
+    return tuple((name, length) for name, length in found if length >= MIN_RUN)
 
 
 def profile(rows: Sequence[MatchRow], team: str, *, venue: str | None = None) -> Profile:

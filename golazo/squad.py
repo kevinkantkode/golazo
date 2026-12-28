@@ -1,6 +1,7 @@
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from golazo.data.espn import Player, Side, Summary
 from golazo.data.espn_team import ResultRef, SquadPlayer
@@ -68,6 +69,18 @@ class Eleven:
     missing: tuple[tuple[str, float], ...]
     new: tuple[tuple[str, float], ...]
     reliable: bool
+
+
+@dataclass(frozen=True)
+class StartingEleven:
+    """The team's starters in one match, in the feed's order."""
+
+    date: date
+    league: str
+    opponent_id: str
+    home: bool
+    formation: str | None
+    starters: tuple[Player, ...]
 
 
 def minutes_window(results: Sequence[ResultRef], size: int = 10) -> list[ResultRef]:
@@ -165,6 +178,29 @@ def eleven(
         new=new,
         reliable=len(_line_ups(window, team)) >= 3,
     )
+
+
+def last_elevens(window: Sequence[Summary], team: str) -> list[StartingEleven]:
+    """The latest two in the window, newest first. A squad without eleven starters is not one."""
+    # ponytail: league matches only, as the window is, so the eleven of a cup match in between is not
+    # seen. Upgrade: fetch the summaries of the team's matches in the other competitions too.
+    found = []
+    for summary in window:
+        side = _side(summary, team)
+        starters = tuple(player for player in side.players if player.starter)
+        if len(starters) == 11:
+            home = side is summary.home
+            found.append(
+                StartingEleven(
+                    date=summary.kickoff.date(),
+                    league=summary.league,
+                    opponent_id=(summary.away if home else summary.home).team_id,
+                    home=home,
+                    formation=side.formation,
+                    starters=starters,
+                )
+            )
+    return found[:2]
 
 
 def style(window: Sequence[Summary], team: str) -> dict[str, float | None]:

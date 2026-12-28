@@ -1,3 +1,5 @@
+from datetime import UTC, date, datetime
+
 import pytest
 
 from golazo import squad
@@ -257,3 +259,25 @@ def test_style_averages_the_matches_that_have_the_figure():
 def test_a_match_the_team_did_not_play_is_an_error():
     with pytest.raises(GolazoError, match="team 359 did not play in match 1"):
         squad.style([make_summary()], ARSENAL)
+
+
+def test_the_last_two_elevens_are_the_newest_with_a_line_up():
+    kickoff = datetime(2026, 12, 20, 16, 30, tzinfo=UTC)
+    bench = make_player("Sub", starter=False)
+    away = make_summary(
+        kickoff=kickoff, home=make_side("20", "Other", starters("A")),
+        away=make_side("10", "Home", (*starters("H"), bench), formation=None),
+    )
+    window = [home_match(), home_match(*starters("N"), bench), home_match(make_player("H1")), away, home_match(*starters("X"))]
+    last, before = squad.last_elevens(window, "10")
+    assert (last.date, last.league, last.opponent_id, last.home, last.formation) == (
+        date(2026, 12, 30), "eng.1", "20", True, "4-3-3",
+    )
+    assert last.starters == starters("N")
+    assert (before.date, before.opponent_id, before.home, before.formation) == (date(2026, 12, 20), "20", False, None)
+    assert before.starters == starters("H")
+
+
+def test_a_window_with_fewer_than_two_line_ups_has_fewer_last_elevens():
+    assert len(squad.last_elevens([home_match(), home_match(*starters("H"))], "10")) == 1
+    assert squad.last_elevens([home_match()], "10") == [] == squad.last_elevens([], "10")
