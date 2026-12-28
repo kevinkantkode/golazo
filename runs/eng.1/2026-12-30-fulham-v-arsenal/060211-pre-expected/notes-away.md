@@ -1,0 +1,19 @@
+NOTES Arsenal 401879191
+FACT availability confirmed | Bukayo Saka out since 2026-10-21 with a thigh injury, nearing a return to first-team training; the coach was unsure whether he would play before the new year | Arsenal, https://www.arsenal.com/news/arteta-offers-saka-injury-update-before-christmas-fixtures-ayfxA5V48pYD | 2026-12-23
+FACT availability reported | Bukayo Saka major doubt for this match, quad, still to be assessed in training | Sports Mole, https://www.sportsmole.co.uk/football/arsenal/injury-news/injuries-and-suspensions/saka-recovery-update-arsenal-injury-suspension-list-vs-fulham_611924.html | 2026-12-27
+FACT availability reported | Kepa Arrizabalaga missed the Crystal Palace squad for family reasons, unclear whether he returns for this match | Sports Mole, https://www.sportsmole.co.uk/football/arsenal/injury-news/injuries-and-suspensions/saka-recovery-update-arsenal-injury-suspension-list-vs-fulham_611924.html | 2026-12-27
+FACT availability reported | Myles Lewis-Skelly left out of the Crystal Palace squad with a back injury, no club confirmation and no timeline | Sports Mole, https://www.sportsmole.co.uk/football/arsenal/injury-news/news/injury-latest-reason-for-arsenal-stars-absence-revealed-as-timeline-assessed_611915.html | 2026-12-27
+FACT selection confirmed | Arteta on Myles Lewis-Skelly not being in the Crystal Palace squad: only 18 outfield players can be named and he was not involved; no injury cited | Yahoo Sports, https://sports.yahoo.com/soccer/articles/mikel-arteta-reveals-real-reason-230346055.html | 2026-12-27
+FACT availability reported | Martín Zubimendi back from a hamstring injury, came on as a substitute against Manchester United | Sports Mole, https://sportsmole.co.uk/football/arsenal/injury-news/injuries-and-suspensions/saka-training-update-arsenal-injury-suspension-list-vs-crystal-palace_611727.html | 2026-12-24
+FACT availability reported | no Arsenal player suspended for this match and none one booking from a ban | Sports Mole, https://www.sportsmole.co.uk/football/arsenal/injury-news/injuries-and-suspensions/saka-recovery-update-arsenal-injury-suspension-list-vs-fulham_611924.html | 2026-12-27
+QUIET selection | no expected eleven from a journalist and no stated decision to rest a player found for this match
+QUIET manager | no change of manager this season found
+FACT player-xg reported | Kai Havertz 5.28 xG in 1244 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Martin Ødegaard 3.55 xG in 1391 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Bukayo Saka 3.51 xG in 598 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Noni Madueke 2.03 xG in 927 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Gabriel Magalhães 1.96 xG in 1530 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Viktor Gyökeres 1.94 xG in 353 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Bruno Guimarães 1.58 xG in 864 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Eberechi Eze 1.57 xG in 556 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28
+FACT player-xg reported | Christos Tzolis 1.14 xG in 849 minutes | Timeline Football, https://timelinefootball.com/epl/2026-27/players/expected-goals/ | 2026-12-28

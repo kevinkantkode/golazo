@@ -1,0 +1,96 @@
+{
+  "event_id": "401879191",
+  "state": "pre-expected",
+  "priced_at_utc": "2026-12-28T06:06:47+00:00",
+  "minute": null,
+  "home_goals": null,
+  "away_goals": null,
+  "changed": [],
+  "baseline": {
+    "p_home": 0.16354272838332382,
+    "p_draw": 0.2877735418228213,
+    "p_away": 0.5486837297938548,
+    "p_over25": 0.40406744777821946,
+    "p_btts": 0.431670310608682,
+    "rate_home": 0.7487722361888298,
+    "rate_away": 1.5516302460255569
+  },
+  "adjusted": {
+    "p_home": 0.16513919946528918,
+    "p_draw": 0.2839723547700838,
+    "p_away": 0.550888445764627,
+    "p_over25": 0.41799912300093256,
+    "p_btts": 0.4430774550727195,
+    "rate_home": 0.7704686605046372,
+    "rate_away": 1.582662850946068
+  },
+  "most_likely": "away",
+  "unrated": {
+    "home": [],
+    "away": []
+  },
+  "rulings": [
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": 4.0,
+      "kind": "tactics",
+      "reason": "0.88 goals against 1.35 xG a match is in the sheet over 16 matches with xG and is a real gap, but wildcard.md marks the figure FRAGILE, and part of that chance creation belonged to Josh King, the team leader in shots on target, who is reported out",
+      "case": "case-home.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": 2.0,
+      "kind": "tactics",
+      "reason": "Arsenal's 3.87 goals conceded under xG against is in the sheet and is a separate fact about their defence, but wildcard.md marks the margin FRAGILE and the last-six xG against of 1.72 covers only five matches",
+      "case": "case-home.md#2"
+    },
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": -3.0,
+      "kind": "lineup",
+      "reason": "King passes the minutes rule at 0.55 and has 0.16 of the team's shots on target, but the absence is reported and not confirmed, and he already missed close to half the minutes in the window",
+      "case": "case-away.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 2.0,
+      "kind": "tactics",
+      "reason": "Arsenal's xG for of 2.13 and Fulham's xG against of 2.12 over the last six are in the sheet, but each covers five matches at mixed venues and Arsenal's away xG is 1.50, under the baseline rate of 1.55",
+      "case": "case-away.md#2"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": 5.0,
+      "kind": "tactics",
+      "reason": "the goals missing against xG sit mostly in Fulham's attack and Arsenal's defence, the same facts already ruled on for home_rate in case-home.md, and Arsenal's own scoring is level with their xG, so this would count one fact twice",
+      "case": "case-open.md#1"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": -3.0,
+      "kind": "tactics",
+      "reason": "wildcard.md marks the 0.22 share over 2.5 FRAGILE at 9 matches, and those same away matches carry 1.50 xG for and 1.25 against, so the low totals owe more to finishing than to slow matches",
+      "case": "case-tight.md#1"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": -1.5,
+      "kind": "tactics",
+      "reason": "the record after scoring first is a fact about Arsenal's results and not about both sides' scoring, and the late shares rest on 4 goals for and 2 against while Fulham concede 0.33 of theirs after minute 75",
+      "case": "case-tight.md#2"
+    }
+  ],
+  "fragile": 3,
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}
