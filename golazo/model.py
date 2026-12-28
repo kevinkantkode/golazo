@@ -30,6 +30,13 @@ class FitSettings:
     half_life_days: float
     goal_weight: float
 
+    def __post_init__(self) -> None:
+        # Written as "not in range" so that nan, which fails every comparison, is refused too.
+        if not self.half_life_days > 0:
+            raise GolazoError("half-life must be above 0 days")
+        if not 0 <= self.goal_weight <= 1:
+            raise GolazoError("goal weight must be between 0 and 1")
+
 
 @dataclass(frozen=True)
 class Fit:

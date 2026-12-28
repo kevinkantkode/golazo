@@ -174,3 +174,15 @@ def test_missing_settings_file_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr("golazo.model.resources.files", lambda package: tmp_path)
     with pytest.raises(GolazoError, match="fit settings are missing"):
         model.load_settings()
+
+
+@pytest.mark.parametrize("days", [0, -1, float("nan")])
+def test_a_half_life_must_be_above_zero(days):
+    with pytest.raises(GolazoError, match="^half-life must be above 0 days$"):
+        FitSettings(days, 0.6)
+
+
+@pytest.mark.parametrize("goal_weight", [-0.1, 1.1, float("nan")])
+def test_a_goal_weight_must_be_a_share(goal_weight):
+    with pytest.raises(GolazoError, match="^goal weight must be between 0 and 1$"):
+        FitSettings(365, goal_weight)
