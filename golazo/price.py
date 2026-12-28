@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from golazo import formats, live, rulings, rundir
-from golazo.data import espn
 from golazo.errors import GolazoError
 from golazo.grid import Markets, markets, score_grid
 from golazo.live import GOALS_LEFT, LiveState, percent
@@ -96,8 +95,7 @@ def _in_play(
     rates: tuple[float, float],
     adjusted_rates: tuple[float, float],
 ) -> _Moment:
-    fetched = espn.summary(match["league"], match["event_id"], cache=False)
-    state = live.live_state(fetched)
+    fetched, state = live.read_live(match)
     sides = {"home": fetched.home, "away": fetched.away}
     here = live.here(baseline, state.minute, state.reds)
     rho, score = baseline["rho"], (state.home_goals, state.away_goals)
