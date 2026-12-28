@@ -1,4 +1,7 @@
+from pathlib import Path
+
 import pytest
+import requests
 
 from golazo.data import http
 from golazo.errors import GolazoError
@@ -28,14 +31,76 @@ def test_without_cache_every_call_fetches(web):
     assert len(web.calls) == 2
 
 
-def test_bad_status_names_the_url(monkeypatch):
-    class Reply:
-        status_code = 503
-        content = b""
+class Reply:
+    def __init__(self, status_code: int, content: bytes = b""):
+        self.status_code, self.content = status_code, content
 
-    monkeypatch.setattr("golazo.data.http.requests.get", lambda *a, **k: Reply())
-    with pytest.raises(GolazoError, match=r"example\.test/a.*503"):
+
+def answers(monkeypatch, *each: Reply | Exception) -> list[Reply | Exception]:
+    """Gives one of them to each request. What is left at the end was never asked for."""
+    left = list(each)
+
+    def get(*args, **kwargs):
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr("golazo.data.http.requests.get", get)
+    return left
+
+
+PASSING = [
+    Reply(503), Reply(500), Reply(429), requests.ConnectionError("refused"), requests.Timeout("slow"),
+    requests.exceptions.ChunkedEncodingError("cut off"),
+]
+
+
+@pytest.mark.parametrize("failure", PASSING, ids=lambda f: getattr(f, "status_code", type(f).__name__))
+def test_a_failure_that_can_pass_is_tried_again(monkeypatch, failure):
+    left = answers(monkeypatch, failure, failure, Reply(200, b"x"), Reply(200, b"y"))
+    assert http._fetch("https://example.test/a") == b"x"
+    assert len(left) == 1
+
+
+@pytest.mark.parametrize("failure, reason", [(Reply(503), "HTTP 503"), (requests.Timeout("slow"), "slow")])
+def test_the_third_failure_is_the_last(monkeypatch, failure, reason):
+    left = answers(monkeypatch, *[failure] * 3, Reply(200, b"x"))
+    with pytest.raises(GolazoError) as err:
         http._fetch("https://example.test/a")
+    assert str(err.value) == (
+        f"https://example.test/a: {reason} (tried 3 times);"
+        " the site or the connection is down, try again in a few minutes"
+    )
+    assert len(left) == 1
+
+
+@pytest.mark.parametrize("status", [400, 403, 404])
+def test_any_other_status_is_tried_once(monkeypatch, status):
+    left = answers(monkeypatch, Reply(status), Reply(200, b"x"))
+    with pytest.raises(GolazoError, match=rf"^https://example\.test/a: HTTP {status}$"):
+        http._fetch("https://example.test/a")
+    assert len(left) == 1
+
+
+def test_it_waits_before_each_new_try_and_not_after_the_last(monkeypatch):
+    waits: list[float] = []
+    monkeypatch.setattr("golazo.data.http.time.sleep", waits.append)
+    monkeypatch.setattr("golazo.data.http.RETRY_SECONDS", 7.0)
+    answers(monkeypatch, *[Reply(503)] * 3)
+    with pytest.raises(GolazoError):
+        http._fetch("https://example.test/a")
+    assert [wait for wait in waits if wait] == [7.0, 7.0]
+
+
+def test_a_working_directory_that_is_gone_is_a_golazo_error(web, monkeypatch):
+    def gone():
+        raise FileNotFoundError("no working directory")
+
+    monkeypatch.delenv("GOLAZO_CACHE")
+    monkeypatch.setattr(Path, "cwd", gone)
+    with pytest.raises(GolazoError, match=r"^https://example\.test/a: cache: no working directory$"):
+        http.get_text("https://example.test/a", cache=True)
 
 
 def test_invalid_json_is_a_golazo_error(web):

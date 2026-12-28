@@ -11,6 +11,14 @@ from golazo import __version__
 from golazo.errors import GolazoError
 
 PACE_SECONDS = 0.25
+ATTEMPTS = 3
+RETRY_SECONDS = 2.0
+# What can pass by itself within seconds. Any other failure would only be repeated.
+PASSING = (
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
 
 _last_request = float("-inf")
 
@@ -52,8 +60,8 @@ def forget(url: str) -> None:
 def _get(url: str, cache: bool) -> bytes:
     if not cache:
         return _fetch(url)
-    path = _cache_path(url)
     try:
+        path = _cache_path(url)
         if path.exists():
             return path.read_bytes()
         body = _fetch(url)
@@ -73,13 +81,26 @@ def _cache_path(url: str) -> Path:
 
 def _fetch(url: str) -> bytes:
     global _last_request
-    time.sleep(max(0.0, _last_request + PACE_SECONDS - time.monotonic()))
-    _last_request = time.monotonic()
-    try:
-        reply = requests.get(url, headers={"User-Agent": f"golazo/{__version__}"}, timeout=30)
-    except OSError as exc:
-        # RequestException is an OSError; a missing CA bundle raises a plain one.
-        raise GolazoError(f"{url}: {exc}") from exc
-    if reply.status_code != 200:
-        raise GolazoError(f"{url}: HTTP {reply.status_code}")
-    return reply.content
+    failure = ""
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            time.sleep(RETRY_SECONDS)
+        time.sleep(max(0.0, _last_request + PACE_SECONDS - time.monotonic()))
+        _last_request = time.monotonic()
+        try:
+            reply = requests.get(url, headers={"User-Agent": f"golazo/{__version__}"}, timeout=30)
+        except PASSING as exc:
+            failure = str(exc)
+            continue
+        except OSError as exc:
+            # RequestException is an OSError; a missing CA bundle raises a plain one.
+            raise GolazoError(f"{url}: {exc}") from exc
+        if reply.status_code == 200:
+            return reply.content
+        failure = f"HTTP {reply.status_code}"
+        if reply.status_code != 429 and reply.status_code < 500:
+            raise GolazoError(f"{url}: {failure}")
+    raise GolazoError(
+        f"{url}: {failure} (tried {ATTEMPTS} times);"
+        " the site or the connection is down, try again in a few minutes"
+    )
