@@ -303,24 +303,29 @@ def parse_case(path: Path) -> Case:
     return _strict(_read_case, path)
 
 
-def parse_rulings(path: Path) -> tuple[Ruling, ...]:
+def parse_rulings(path: Path, errors: list[GolazoError] | None = None) -> tuple[Ruling, ...]:
+    """The rulings. Bad lines are added to `errors`, or raised as one error when it is not given."""
+    bad: list[GolazoError] = [] if errors is None else errors
     rulings = []
     for number, line in _lines(path):
         if line.startswith("#"):
             continue
-        verdict, target, size, kind, reason, ref = _fields(
-            path, number, line, r"RULING (\S+) (\S+) (\S+) (\S+)",
-            "RULING <verdict> <target> <size> <kind> | <reason> | <case file>#<n>",
-        )
-        _known(path, number, "verdict", verdict, ("accept", "shrink", "reject"))
-        percent = _size(path, number, target, size, kind)
-        found = re.fullmatch(r"(\S+)#([1-9][0-9]{0,2})", ref)
-        if not found:
-            raise _error(path, number, f"expected a reference like case-home.md#1, got {ref!r}")
-        _known(path, number, "case file", found[1], CASE_FILES.values())
-        rulings.append(
-            Ruling(number, verdict, target, percent, kind, reason, found[1], int(found[2]))
-        )
+        with _collect(bad):
+            verdict, target, size, kind, reason, ref = _fields(
+                path, number, line, r"RULING (\S+) (\S+) (\S+) (\S+)",
+                "RULING <verdict> <target> <size> <kind> | <reason> | <case file>#<n>",
+            )
+            _known(path, number, "verdict", verdict, ("accept", "shrink", "reject"))
+            percent = _size(path, number, target, size, kind)
+            found = re.fullmatch(r"(\S+)#([1-9][0-9]{0,2})", ref)
+            if not found:
+                raise _error(path, number, f"expected a reference like case-home.md#1, got {ref!r}")
+            _known(path, number, "case file", found[1], CASE_FILES.values())
+            rulings.append(
+                Ruling(number, verdict, target, percent, kind, reason, found[1], int(found[2]))
+            )
+    if errors is None and bad:
+        raise GolazoError("\n".join(map(str, bad)))
     return tuple(rulings)
 
 

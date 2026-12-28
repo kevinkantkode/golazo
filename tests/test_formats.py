@@ -121,6 +121,17 @@ def test_bad_ruling_lines(tmp_path, line):
         formats.parse_rulings(write(tmp_path, "rulings.md", line + "\n"))
 
 
+def test_every_bad_ruling_line_is_reported(tmp_path):
+    text = ("RULING maybe away_rate -6 lineup | a | case-home.md#1\n"
+            "RULING accept tempo -5 tactics | a | case-tight.md#1\n"
+            "The home case is stronger.\n")
+    with pytest.raises(GolazoError) as err:
+        formats.parse_rulings(write(tmp_path, "rulings.md", text))
+    first, second = str(err.value).split("\n")
+    assert first.startswith("rulings.md:1: unknown verdict 'maybe'")
+    assert second.startswith("rulings.md:3: expected three fields")
+
+
 def test_parse_notes(tmp_path):
     text = ("NOTES Crystal Palace 401878735\n"
             "FACT availability confirmed | Eddie Nketiah out, hamstring | Club site, https://example.test/a | 2026-12-26\n"
