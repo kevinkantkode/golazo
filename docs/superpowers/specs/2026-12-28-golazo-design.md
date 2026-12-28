@@ -888,11 +888,14 @@ The file is never edited. There is no shared ledger, so two runs cannot conflict
 
 For each record whose match appears in a season file, `score` computes the log loss of the baseline and of the adjusted numbers for the result, over 2.5 and both teams to score. For runs before kickoff it adds the closing odds' log loss for the result and for over 2.5, with the margin removed by normalising the inverse odds. The files have no odds for both teams to score.
 
-The report has three tables:
+The report has these sections, in the order below, apart from the last, which prints second:
 
 - **By state** (`pre-expected`, `pre-confirmed`, `half-time`, live): the count, and baseline, adjusted and market log loss for each market.
 - **Wild card**: runs with a `FRAGILE` line against runs without. The count, the adjusted log loss, the share of runs where the most likely result failed, and the share the model expected.
 - **Pending**: recorded matches not yet in a season file.
+- **No closing odds**, printed only when there are some: runs left out of a market's comparison because the season file has no usable prices for it.
+
+In every table `n` counts runs, not matches: a match priced more than once appears more than once in a row. In the wild card table, read `failed` against `expected` within a row and not `adjusted` across rows, because the rows mix runs from different stages of a match and a late live run has a low log loss whatever was flagged.
 
 Every table shows its count. Differences over a few dozen matches are noise. A season of regular use gives a few hundred records, which is enough to see a large effect and not a small one.
 
