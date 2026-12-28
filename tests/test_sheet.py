@@ -393,10 +393,10 @@ def absent_lines(run_dir, team: str) -> list[str]:
 def test_players_who_have_played_this_season_but_not_in_the_window_are_named(run):
     # Meslier, on no appearances, and the players with no statistics at all are left out.
     assert absent_lines(run, "Arsenal") == [
-        f"{ABSENT}Bruno Guimarães (14 appearances, 3 goals), Ezri Konsa (13 appearances, 1 goals),"
+        f"{ABSENT}Bruno Guimarães (14 appearances, 3 goals), Ezri Konsa (13 appearances, 1 goal),"
         " Myles Lewis-Skelly (12 appearances, 0 goals), Martín Zubimendi (8 appearances, 0 goals),"
         " Bukayo Saka (7 appearances, 3 goals), Cristhian Mosquera (2 appearances, 0 goals),"
-        " Kepa Arrizabalaga (1 appearances, 0 goals)"
+        " Kepa Arrizabalaga (1 appearance, 0 goals)"
     ]
     assert (
         "the players named under the table as on the roster with no minutes in the window have season"
@@ -412,11 +412,11 @@ def test_players_who_have_played_this_season_but_not_in_the_window_are_named(run
         ({"Bukayo Saka": 7}, [f"{ABSENT}Bukayo Saka (7 appearances, 3 goals)"]),
         (
             {"Bukayo Saka": 7, "Ezri Konsa": 9},
-            [f"{ABSENT}Ezri Konsa (9 appearances, 1 goals), Bukayo Saka (7 appearances, 3 goals)"],
+            [f"{ABSENT}Ezri Konsa (9 appearances, 1 goal), Bukayo Saka (7 appearances, 3 goals)"],
         ),
         (
             {"Ezri Konsa": 7, "Bukayo Saka": 7},
-            [f"{ABSENT}Bukayo Saka (7 appearances, 3 goals), Ezri Konsa (7 appearances, 1 goals)"],
+            [f"{ABSENT}Bukayo Saka (7 appearances, 3 goals), Ezri Konsa (7 appearances, 1 goal)"],
         ),
     ],
     ids=["none", "one", "most appearances first", "then by name"],

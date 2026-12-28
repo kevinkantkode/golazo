@@ -453,7 +453,11 @@ def _absent(team: _Team) -> list[str]:
         (p for p in team.roster if p.appearances > 0 and p.athlete_id not in in_window),
         key=lambda p: (-p.appearances, p.name),
     )
-    named = (f"{p.name} ({fmt(p.appearances)} appearances, {fmt(p.goals)} goals)" for p in found)
+    named = (
+        f"{p.name} ({fmt(p.appearances)} {'appearance' if p.appearances == 1 else 'appearances'},"
+        f" {fmt(p.goals)} {'goal' if p.goals == 1 else 'goals'})"
+        for p in found
+    )
     return [f"on the roster with no minutes in the window: {', '.join(named)}"] if found else []
 
 
