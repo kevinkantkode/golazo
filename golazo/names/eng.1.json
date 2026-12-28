@@ -1,0 +1,22 @@
+[
+  {"espn_id": "359", "name": "Arsenal", "csv_name": "Arsenal", "aliases": []},
+  {"espn_id": "362", "name": "Aston Villa", "csv_name": "Aston Villa", "aliases": ["villa"]},
+  {"espn_id": "349", "name": "AFC Bournemouth", "csv_name": "Bournemouth", "aliases": []},
+  {"espn_id": "337", "name": "Brentford", "csv_name": "Brentford", "aliases": []},
+  {"espn_id": "331", "name": "Brighton & Hove Albion", "csv_name": "Brighton", "aliases": []},
+  {"espn_id": "363", "name": "Chelsea", "csv_name": "Chelsea", "aliases": []},
+  {"espn_id": "388", "name": "Coventry City", "csv_name": "Coventry", "aliases": []},
+  {"espn_id": "384", "name": "Crystal Palace", "csv_name": "Crystal Palace", "aliases": []},
+  {"espn_id": "368", "name": "Everton", "csv_name": "Everton", "aliases": []},
+  {"espn_id": "370", "name": "Fulham", "csv_name": "Fulham", "aliases": []},
+  {"espn_id": "306", "name": "Hull City", "csv_name": "Hull", "aliases": []},
+  {"espn_id": "373", "name": "Ipswich Town", "csv_name": "Ipswich", "aliases": []},
+  {"espn_id": "357", "name": "Leeds United", "csv_name": "Leeds", "aliases": []},
+  {"espn_id": "364", "name": "Liverpool", "csv_name": "Liverpool", "aliases": []},
+  {"espn_id": "382", "name": "Manchester City", "csv_name": "Man City", "aliases": []},
+  {"espn_id": "360", "name": "Manchester United", "csv_name": "Man United", "aliases": ["man utd"]},
+  {"espn_id": "361", "name": "Newcastle United", "csv_name": "Newcastle", "aliases": []},
+  {"espn_id": "393", "name": "Nottingham Forest", "csv_name": "Nott'm Forest", "aliases": ["forest"]},
+  {"espn_id": "366", "name": "Sunderland", "csv_name": "Sunderland", "aliases": []},
+  {"espn_id": "367", "name": "Tottenham Hotspur", "csv_name": "Tottenham", "aliases": ["spurs"]}
+]

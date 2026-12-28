@@ -1,0 +1,20 @@
+[
+  {"espn_id": "172", "name": "AJ Auxerre", "csv_name": "Auxerre", "aliases": []},
+  {"espn_id": "7868", "name": "Angers", "csv_name": "Angers", "aliases": []},
+  {"espn_id": "174", "name": "AS Monaco", "csv_name": "Monaco", "aliases": []},
+  {"espn_id": "6997", "name": "Brest", "csv_name": "Brest", "aliases": []},
+  {"espn_id": "3236", "name": "Le Havre AC", "csv_name": "Le Havre", "aliases": []},
+  {"espn_id": "2697", "name": "Le Mans", "csv_name": "Le Mans", "aliases": []},
+  {"espn_id": "175", "name": "Lens", "csv_name": "Lens", "aliases": []},
+  {"espn_id": "166", "name": "Lille", "csv_name": "Lille", "aliases": []},
+  {"espn_id": "273", "name": "Lorient", "csv_name": "Lorient", "aliases": []},
+  {"espn_id": "167", "name": "Lyon", "csv_name": "Lyon", "aliases": []},
+  {"espn_id": "176", "name": "Marseille", "csv_name": "Marseille", "aliases": []},
+  {"espn_id": "2502", "name": "Nice", "csv_name": "Nice", "aliases": []},
+  {"espn_id": "6851", "name": "Paris FC", "csv_name": "Paris FC", "aliases": []},
+  {"espn_id": "160", "name": "Paris Saint-Germain", "csv_name": "Paris SG", "aliases": ["psg", "paris saint germain"]},
+  {"espn_id": "169", "name": "Stade Rennais", "csv_name": "Rennes", "aliases": []},
+  {"espn_id": "180", "name": "Strasbourg", "csv_name": "Strasbourg", "aliases": []},
+  {"espn_id": "179", "name": "Toulouse", "csv_name": "Toulouse", "aliases": []},
+  {"espn_id": "170", "name": "Troyes", "csv_name": "Troyes", "aliases": []}
+]

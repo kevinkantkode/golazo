@@ -1,0 +1,20 @@
+[
+  {"espn_id": "598", "name": "1. FC Union Berlin", "csv_name": "Union Berlin", "aliases": []},
+  {"espn_id": "131", "name": "Bayer Leverkusen", "csv_name": "Leverkusen", "aliases": []},
+  {"espn_id": "132", "name": "Bayern Munich", "csv_name": "Bayern Munich", "aliases": ["bayern", "bayern munchen"]},
+  {"espn_id": "124", "name": "Borussia Dortmund", "csv_name": "Dortmund", "aliases": ["bvb"]},
+  {"espn_id": "268", "name": "Borussia Mönchengladbach", "csv_name": "M'gladbach", "aliases": []},
+  {"espn_id": "125", "name": "Eintracht Frankfurt", "csv_name": "Ein Frankfurt", "aliases": []},
+  {"espn_id": "3841", "name": "FC Augsburg", "csv_name": "Augsburg", "aliases": []},
+  {"espn_id": "122", "name": "FC Cologne", "csv_name": "FC Koln", "aliases": ["koln"]},
+  {"espn_id": "127", "name": "Hamburg SV", "csv_name": "Hamburg", "aliases": ["hsv"]},
+  {"espn_id": "2950", "name": "Mainz", "csv_name": "Mainz", "aliases": ["mainz 05"]},
+  {"espn_id": "11420", "name": "RB Leipzig", "csv_name": "RB Leipzig", "aliases": []},
+  {"espn_id": "126", "name": "SC Freiburg", "csv_name": "Freiburg", "aliases": []},
+  {"espn_id": "3307", "name": "SC Paderborn 07", "csv_name": "Paderborn", "aliases": []},
+  {"espn_id": "133", "name": "Schalke 04", "csv_name": "Schalke 04", "aliases": []},
+  {"espn_id": "10388", "name": "SV Elversberg", "csv_name": "Elversberg", "aliases": []},
+  {"espn_id": "7911", "name": "TSG Hoffenheim", "csv_name": "Hoffenheim", "aliases": []},
+  {"espn_id": "134", "name": "VfB Stuttgart", "csv_name": "Stuttgart", "aliases": []},
+  {"espn_id": "137", "name": "Werder Bremen", "csv_name": "Werder Bremen", "aliases": []}
+]
