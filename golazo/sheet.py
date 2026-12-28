@@ -1,0 +1,601 @@
+import json
+from collections.abc import Collection, Iterable, Sequence
+from contextlib import suppress
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, date, datetime
+from pathlib import Path
+from statistics import fmean
+
+from golazo import __version__, model, rundir, squad, teamstats
+from golazo.data import espn, espn_team, history, names
+from golazo.data.espn import BoardMatch, RecentGame, Side, Summary
+from golazo.data.espn_team import Fixture, ResultRef, SquadPlayer, TableRow
+from golazo.data.history import MatchRow
+from golazo.errors import GolazoError
+from golazo.grid import Markets, markets, score_grid
+from golazo.squad import Eleven, PlayerLine
+from golazo.teamstats import Record
+
+SECTIONS = (
+    "Scoring",
+    "Timing",
+    "Game state",
+    "Scoreline profile",
+    "Style",
+    "Players",
+    "Eleven",
+    "Schedule",
+    "Table",
+    "Corners",
+)
+BANDS = ("0-15", "16-30", "31-45+", "46-60", "61-75", "76-90+")
+# ponytail: one typical spread of goals over the bands for every league, used until the boards hold
+# MIN_TIMING_GOALS goals. Upgrade: each league's own spread, from its last full season.
+FALLBACK_TIMING = (0.13, 0.15, 0.17, 0.16, 0.17, 0.22)
+MIN_TIMING_GOALS = 100
+# ponytail: published averages used as constants, though the effect varies with minute and score.
+# Upgrade: fit them from the red cards in the season files.
+RED_OWN = 0.67
+RED_OPP = 1.25
+# The standings and the roster cannot be cut off at the kickoff date, as the other figures are.
+PUBLISHED = "as published when this sheet was written; may include matches from kickoff day on"
+
+
+@dataclass(frozen=True)
+class _Team:
+    """One side of the match: what was fetched for it, up to the day before kickoff, and its players.
+
+    side and recent come from the current summary.
+    """
+
+    team_id: str
+    name: str
+    venue: str
+    side: Side
+    recent: tuple[RecentGame, ...]
+    results: list[ResultRef]
+    window: list[Summary]
+    roster: list[SquadPlayer]
+    fixtures: list[Fixture]
+    lines: list[PlayerLine]
+    eleven: Eleven
+
+
+def fmt(value: float | int | None, places: int = 2) -> str:
+    if value is None:
+        return "N/A"
+    return str(value) if isinstance(value, int) else f"{value:z.{places}f}"
+
+
+def build_sheet(run_dir: Path, *, today: date) -> None:
+    match = rundir.read_match(run_dir)
+    league = match["league"]
+    kickoff = datetime.fromisoformat(match["kickoff_utc"])
+    day = kickoff.astimezone(UTC).date()
+    settings, prior = model.load_settings()
+
+    clubs = frozenset(team.espn_id for team in names.teams(league))
+    season = history.current_season(today)
+    before = history.load_season(league, season - 1, current=False)
+    topped_up = history.top_up(league, history.load_season(league, season, current=True), today)
+    rows = [row for row in topped_up if row.date < day]
+    fitted = [*before, *rows]
+    promoted = clubs - {team for row in before for team in (row.home, row.away)}
+    strengths = model.fit(league, fitted, day, settings, promoted=promoted, prior=prior)
+    rates = strengths.rates(match["home"]["id"], match["away"]["id"])
+    priced = markets(score_grid(*rates, strengths.rho))
+
+    fetched = espn.summary(league, match["event_id"])
+    current = replace(fetched, home=_team_sheet(fetched.home), away=_team_sheet(fetched.away))
+    teams = [
+        _fetch_team(match["home"], "home", current.home, current, day, strengths.goals_per_sot),
+        _fetch_team(match["away"], "away", current.away, current, day, strengths.goals_per_sot),
+    ]
+    boards = _boards(league, {result.date for team in teams for result in team.results}, today)
+    table = espn_team.standings(league)
+
+    lines = [
+        f"SHEET {match['event_id']} {today} {match['home']['name']} {match['away']['name']}",
+        "",
+        "## Match",
+        "",
+        f"competition: {league}",
+        f"kickoff: {kickoff.astimezone(UTC):%Y-%m-%d %H:%M} UTC",
+        f"venue: {match['venue']}",
+        f"state: {match['state']}",
+        *(f"{team.name} minutes window: {fmt(len(team.window))}" for team in teams),
+        "",
+        "## Baseline",
+        "",
+        *_baseline(teams, clubs, strengths, fitted, rates, priced),
+    ]
+    for team in teams:
+        lines += ["", f"## {team.name}"]
+        sections = _sections(team, rows, boards, table, kickoff)
+        for heading, body in zip(SECTIONS, sections, strict=True):
+            lines += ["", f"### {heading}", "", *body]
+
+    baseline = {
+        "event_id": match["event_id"],
+        "league": league,
+        "state": match["state"],
+        "as_of": today.isoformat(),
+        "home": {"id": teams[0].team_id, "name": teams[0].name},
+        "away": {"id": teams[1].team_id, "name": teams[1].name},
+        "rates": {"home": rates[0], "away": rates[1]},
+        "rho": strengths.rho,
+        "timing": _timing_weights(boards),
+        "red": {"own": RED_OWN, "opp": RED_OPP},
+        "goals_per_sot": strengths.goals_per_sot,
+        "players": {team.venue: _players_json(team) for team in teams},
+        "eleven": {team.venue: team.eleven.confirmed for team in teams},
+        "corners": {team.venue: asdict(teamstats.corners(rows, team.team_id)) for team in teams},
+        "probabilities": {
+            "home": priced.home,
+            "draw": priced.draw,
+            "away": priced.away,
+            "over25": priced.over25,
+            "btts": priced.btts,
+        },
+        "most_likely": priced.most_likely,
+        "fit": {
+            "half_life_days": settings.half_life_days,
+            "goal_weight": settings.goal_weight,
+            "version": __version__,
+        },
+    }
+    _write(run_dir, "\n".join(lines) + "\n", json.dumps(baseline, indent=2) + "\n")
+
+
+def _team_sheet(side: Side) -> Side:
+    # As in rundir.state_of, a squad without eleven starters is not a team sheet yet. Read as one,
+    # it would report the usual starters as missing.
+    return side if sum(p.starter for p in side.players) == 11 else replace(side, players=())
+
+
+def _fetch_team(
+    team: rundir.MatchTeam,
+    venue: str,
+    side: Side,
+    current: Summary,
+    day: date,
+    goals_per_sot: float,
+) -> _Team:
+    team_id, league = team["id"], current.league
+    results = [r for r in espn_team.team_results(league, team_id) if r.date < day]
+    window = [
+        espn.summary(league, result.event_id, cache=True) for result in squad.minutes_window(results)
+    ]
+    roster = espn_team.roster(league, team_id)
+    lines = squad.player_lines(window, team_id, roster, goals_per_sot)
+    return _Team(
+        team_id=team_id,
+        name=team["name"],
+        venue=venue,
+        side=side,
+        recent=current.recent.get(team_id, ()),
+        results=results,
+        window=window,
+        roster=roster,
+        fixtures=espn_team.team_fixtures(team_id),
+        lines=sorted(lines, key=lambda line: line.minutes_share, reverse=True),
+        eleven=squad.eleven(window, team_id, current, lines),
+    )
+
+
+def _boards(league: str, days: Iterable[date], today: date) -> list[BoardMatch]:
+    """Every finished match on those days' scoreboards, once each."""
+    found = {
+        match.event_id: match
+        for day in sorted(days)
+        for match in espn.scoreboard(league, day, cache=history.board_is_final(day, today))
+        if match.status == espn.FULL_TIME
+    }
+    return list(found.values())
+
+
+def _timing_weights(boards: Sequence[BoardMatch]) -> list[float]:
+    bands = [espn.band(goal.minute) for match in boards for goal in match.goals]
+    if len(bands) < MIN_TIMING_GOALS:
+        return list(FALLBACK_TIMING)
+    return [bands.count(number) / len(bands) for number in range(len(BANDS))]
+
+
+def _players_json(team: _Team) -> list[dict[str, str | float | None]]:
+    with_line = {line.athlete_id for line in team.lines}
+    return [
+        {
+            "id": line.athlete_id,
+            "name": line.name,
+            "listed_position": line.listed_position,
+            "usual_position": line.usual_position,
+            "figure": line.figure,
+        }
+        for line in team.lines
+    ] + [
+        {
+            "id": player.athlete_id,
+            "name": player.name,
+            "listed_position": player.position,
+            "usual_position": None,
+            "figure": None,
+        }
+        for player in team.roster
+        if player.athlete_id not in with_line
+    ]
+
+
+def _baseline(
+    teams: Sequence[_Team],
+    clubs: Collection[str],
+    strengths: model.Fit,
+    fitted: Sequence[MatchRow],
+    rates: tuple[float, float],
+    priced: Markets,
+) -> list[str]:
+    return [
+        f"league average goals: home {fmt(fmean(r.home_goals for r in fitted))},"
+        f" away {fmt(fmean(r.away_goals for r in fitted))}"
+        f" (the {fmt(len(fitted))} matches in the fit, this season and last)",
+        f"home advantage: {fmt(strengths.home_advantage)} (multiplies the home side's goal rate)",
+        *(f"goal rate of {team.name}: {fmt(rate)}" for team, rate in zip(teams, rates, strict=True)),
+        "",
+        *_table(
+            ("team", "attack (higher scores more)", "defence (higher concedes more)"),
+            (
+                *(
+                    (
+                        team.name,
+                        fmt(strengths.attack[team.team_id]),
+                        fmt(strengths.defence[team.team_id]),
+                    )
+                    for team in teams
+                ),
+                # Defence is on a goals scale, not around 1, so it cannot be read without its mean.
+                (
+                    f"mean of the league's {fmt(len(clubs))} clubs",
+                    fmt(fmean(strengths.attack[club] for club in clubs)),
+                    fmt(fmean(strengths.defence[club] for club in clubs)),
+                ),
+            ),
+        ),
+        "",
+        *_table(
+            (f"{teams[0].name} win", "draw", f"{teams[1].name} win", "over 2.5", "both teams score"),
+            [
+                [
+                    fmt(p, 3)
+                    for p in (priced.home, priced.draw, priced.away, priced.over25, priced.btts)
+                ]
+            ],
+        ),
+    ]
+
+
+def _sections(
+    team: _Team,
+    rows: Sequence[MatchRow],
+    boards: Sequence[BoardMatch],
+    table: Sequence[TableRow],
+    kickoff: datetime,
+) -> tuple[list[str], ...]:
+    """The bodies, in SECTIONS order."""
+    own_boards = [match for match in boards if team.team_id in (match.home_id, match.away_id)]
+    state = teamstats.game_state(own_boards, rows, team.team_id)
+    coverage = f"matches on scoreboards: {fmt(len(own_boards))} of {fmt(len(team.results))}"
+
+    halves = (state.ht_leading, state.ht_level, state.ht_trailing)
+    half_time_known = any(record != Record(0, 0, 0) for record in halves)
+
+    # With no board these counts are unknown, not zero.
+    def counted(count: int) -> str:
+        return fmt(count if own_boards else None)
+
+    return (
+        [
+            *_scoring(team, rows),
+            "",
+            coverage,
+            f"penalties scored: {counted(state.penalties_for)}",
+            f"penalties conceded: {counted(state.penalties_against)}",
+        ],
+        _timing(own_boards, team.team_id, coverage),
+        [
+            coverage,
+            "",
+            *_table(
+                ("situation", "won", "drawn", "lost"),
+                (
+                    _record("scored first", state.scored_first if own_boards else None),
+                    _record("conceded first", state.conceded_first if own_boards else None),
+                    _record("leading at half-time", state.ht_leading if half_time_known else None),
+                    _record("level at half-time", state.ht_level if half_time_known else None),
+                    _record("trailing at half-time", state.ht_trailing if half_time_known else None),
+                ),
+            ),
+            "",
+            f"matches led and not won: {counted(state.leads_not_won)}",
+        ],
+        _profile(team, rows),
+        [
+            "average per match over the minutes window",
+            "",
+            *_table(
+                ("figure", "average"),
+                (
+                    (figure.replace("tackles_", "tackles plus ").replace("_", " "), fmt(value))
+                    for figure, value in squad.style(team.window, team.team_id).items()
+                ),
+            ),
+        ],
+        _players(team.lines),
+        _eleven(team),
+        _schedule(team, kickoff),
+        _standing(table, team.team_id),
+        _corners(rows, team.team_id),
+    )
+
+
+def _scoring(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
+    splits = (
+        teamstats.scoring(rows, team.team_id),
+        teamstats.scoring(rows, team.team_id, last=6),
+        teamstats.scoring(rows, team.team_id, venue=team.venue),
+    )
+    figures = (
+        ("goals for", [s.goals_for for s in splits]),
+        ("goals against", [s.goals_against for s in splits]),
+        ("shots for", [s.shots_for for s in splits]),
+        ("shots against", [s.shots_against for s in splits]),
+        ("shots on target for", [s.sot_for for s in splits]),
+        ("shots on target against", [s.sot_against for s in splits]),
+        ("xG for", [s.xg_for for s in splits]),
+        ("xG against", [s.xg_against for s in splits]),
+        ("goals minus xG for, total", [s.goals_minus_xg_for for s in splits]),
+        ("goals minus xG against, total", [s.goals_minus_xg_against for s in splits]),
+    )
+    return _table(
+        ("per match", "season", "last six", f"{team.venue} only"),
+        (
+            ("matches", *(f"played {fmt(s.played)}" for s in splits)),
+            ("matches behind the xG rows", *(f"matches with xG {fmt(s.xg_played)}" for s in splits)),
+            *((label, *map(fmt, values)) for label, values in figures),
+        ),
+    )
+
+
+def _timing(own_boards: Sequence[BoardMatch], team_id: str, coverage: str) -> list[str]:
+    timing = teamstats.timing(own_boards, team_id)
+    sides = (
+        ("for", timing.goals_for, timing.late_for),
+        ("against", timing.goals_against, timing.late_against),
+    )
+    return [
+        coverage,
+        "",
+        *_table(
+            ("goals", *BANDS, "share after minute 75"),
+            (
+                (label, *(fmt(count if own_boards else None) for count in counts), fmt(late))
+                for label, counts, late in sides
+            ),
+        ),
+    ]
+
+
+def _record(situation: str, record: Record | None) -> tuple[str, ...]:
+    counts = (record.wins, record.draws, record.losses) if record else (None, None, None)
+    return (situation, *map(fmt, counts))
+
+
+def _profile(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
+    profiles = (
+        teamstats.profile(rows, team.team_id),
+        teamstats.profile(rows, team.team_id, venue=team.venue),
+    )
+    figures = (
+        ("over 2.5", [p.over25 for p in profiles]),
+        ("both teams scored", [p.btts for p in profiles]),
+        ("clean sheet", [p.clean_sheets for p in profiles]),
+        ("failed to score", [p.failed_to_score for p in profiles]),
+        ("drawn", [p.draws for p in profiles]),
+        ("0-0", [p.nil_nil for p in profiles]),
+        ("average total goals", [p.avg_total for p in profiles]),
+    )
+    return _table(
+        ("share of matches", "season", f"{team.venue} only"),
+        (
+            ("matches", *(f"played {fmt(p.played)}" for p in profiles)),
+            *((label, *map(fmt, values)) for label, values in figures),
+        ),
+    )
+
+
+def _players(lines: Sequence[PlayerLine]) -> list[str]:
+    return [
+        "starts, minutes share and the per-90 figures: over the minutes window",
+        f"season columns, share of team goals and share of team on target: {PUBLISHED}",
+        "",
+        *_table(
+            (
+                "player",
+                "listed",
+                "usual",
+                "starts",
+                "minutes share",
+                "goals/90",
+                "assists/90",
+                "shots/90",
+                "on target/90",
+                "season goals",
+                "season assists",
+                "season shots",
+                "season on target",
+                "share of team goals",
+                "share of team on target",
+            ),
+            (
+                (
+                    line.name,
+                    line.listed_position or "N/A",
+                    line.usual_position or "N/A",
+                    *map(
+                        fmt,
+                        (
+                            line.starts,
+                            line.minutes_share,
+                            line.goals90,
+                            line.assists90,
+                            line.shots90,
+                            line.sot90,
+                            line.season_goals,
+                            line.season_assists,
+                            line.season_shots,
+                            line.season_sot,
+                            line.goal_share,
+                            line.sot_share,
+                        ),
+                    ),
+                )
+                for line in lines
+            ),
+        ),
+    ]
+
+
+def _eleven(team: _Team) -> list[str]:
+    found = team.eleven
+    known = {line.athlete_id: line.name for line in team.lines}
+    known |= {player.athlete_id: player.name for player in team.side.players}
+
+    def listed(ids: Iterable[str]) -> str:
+        return ", ".join(known[one] for one in ids) or "N/A"
+
+    def shares(pairs: Iterable[tuple[str, float]]) -> str:
+        return ", ".join(f"{known[one]} {fmt(share)}" for one, share in pairs) or "none"
+
+    lines = [f"usual eleven: {listed(found.usual)}", f"usual formation: {found.usual_formation or 'N/A'}"]
+    if not found.reliable:
+        lines.append(
+            "usual eleven unreliable: fewer than three matches with a line-up in the window"
+        )
+    if found.confirmed is None:
+        lines.append("confirmed eleven: team sheet not published")
+    else:
+        lines += [
+            f"confirmed eleven: {listed(found.confirmed)}",
+            f"confirmed formation: {found.formation or 'N/A'}",
+            f"bench: {listed(found.bench)}",
+        ]
+    return [
+        *lines,
+        "",
+        "after each name: the player's share of the team's minutes in the window",
+        f"MISSING {shares(found.missing)}",
+        f"NEW {shares(found.new)}",
+    ]
+
+
+def _schedule(team: _Team, kickoff: datetime) -> list[str]:
+    view = teamstats.schedule(team.recent, team.fixtures, kickoff)
+    day = kickoff.astimezone(UTC).date()
+    before = sorted((g for g in team.recent if g.date < day), key=lambda g: g.date, reverse=True)
+    # The lookup's name comes first, so that a club has one spelling. It holds the five leagues only:
+    # any other cup or European opponent has the feed's name.
+    clubs = {club.espn_id: club.name for league in names.LEAGUES for club in names.teams(league)}
+    return [
+        *_table(
+            ("last matches", "competition", "venue", "opponent", "result"),
+            (
+                (
+                    f"{game.date}",
+                    game.competition,
+                    "home" if game.home else "away",
+                    clubs.get(game.opponent_id, game.opponent_name),
+                    f"{fmt(game.goals_for)}-{fmt(game.goals_against)}",
+                )
+                for game in before
+            ),
+        ),
+        "",
+        f"days since the last match: {fmt(view.days_since)}",
+        # The feed stops at a handful of games, so a full list may hide an earlier one.
+        f"matches in the last 14 days: {fmt(view.matches_last_14 if before else None)}"
+        f" (of the {fmt(len(before))} the feed lists)",
+        "",
+        *_table(
+            ("next matches", "competition", "venue", "opponent"),
+            (
+                (
+                    f"{fixture.kickoff:%Y-%m-%d}",
+                    fixture.competition,
+                    *(
+                        ("home", clubs.get(fixture.away_id, fixture.away_name))
+                        if fixture.home_id == team.team_id
+                        else ("away", clubs.get(fixture.home_id, fixture.home_name))
+                    ),
+                )
+                for fixture in view.next
+            ),
+        ),
+        "",
+        f"days until the next match: {fmt(view.days_until_next)}",
+    ]
+
+
+def _standing(table: Sequence[TableRow], team_id: str) -> list[str]:
+    view = teamstats.table_view(table, team_id)
+    return [
+        PUBLISHED,
+        "",
+        f"rank: {fmt(view.rank)}",
+        f"played: {fmt(view.played)}",
+        f"points: {fmt(view.points)}",
+        f"goal difference: {fmt(view.goal_difference)}",
+        f"games left: {fmt(view.games_left)}",
+        "",
+        "each gap is this team's points minus the points in that place",
+        f"gap to first place: {fmt(view.gap_first)}",
+        f"gap to the last Champions League place: {fmt(view.gap_cl)}",
+        f"gap to the first relegation place: {fmt(view.gap_drop)}",
+    ]
+
+
+def _corners(rows: Sequence[MatchRow], team_id: str) -> list[str]:
+    corners = teamstats.corners(rows, team_id)
+    return [
+        *_table(
+            ("corners", "per match", "league rank, 1 is the most"),
+            (
+                ("won", fmt(corners.won), fmt(corners.rank_won)),
+                ("conceded", fmt(corners.conceded), fmt(corners.rank_conceded)),
+            ),
+        ),
+        "",
+        f"flag: {'yes' if corners.flag else 'no'}",
+    ]
+
+
+def _table(head: Sequence[str], rows: Iterable[Sequence[str]]) -> list[str]:
+    return [f"| {' | '.join(cells)} |" for cells in (head, ["---"] * len(head), *rows)]
+
+
+def _write(run_dir: Path, sheet: str, baseline: str) -> None:
+    sheet_path, baseline_path = run_dir / "sheet.md", run_dir / "baseline.json"
+    partial = [path.with_name(f"{path.name}.tmp") for path in (sheet_path, baseline_path)]
+    unwanted = partial
+    try:
+        for path, text in zip(partial, (sheet, baseline), strict=True):
+            path.write_text(text, "utf-8")
+        # Up to here an earlier run's pair is whole, and a failure keeps it. From here on a failure
+        # removes both files, and a kill leaves no baseline.json, so the commands that price from it
+        # refuse to start and never pair this sheet with an earlier baseline.
+        baseline_path.unlink(missing_ok=True)
+        unwanted = [*partial, sheet_path, baseline_path]
+        partial[0].replace(sheet_path)
+        partial[1].replace(baseline_path)
+    except OSError as exc:
+        for path in unwanted:
+            with suppress(OSError):
+                path.unlink()
+        raise GolazoError(f"{run_dir}: cannot write the sheet: {exc}") from exc

@@ -1,0 +1,416 @@
+import json
+import re
+from collections import Counter
+from datetime import UTC, date, datetime
+from pathlib import Path
+from statistics import fmean
+
+import pytest
+
+from golazo import cli, model, sheet
+from golazo.data import espn, history, http, names
+from golazo.data.espn import BoardMatch, Goal
+from golazo.errors import GolazoError
+from golazo.model import FitSettings
+from tests.conftest import FIXTURES
+
+KEYS = {"event_id", "league", "state", "as_of", "home", "away", "rates", "rho", "timing", "red",
+        "goals_per_sot", "players", "eleven", "corners", "probabilities", "most_likely", "fit"}
+MATCH = {
+    "event_id": "401878735", "league": "eng.1", "home": {"id": "384", "name": "Crystal Palace"},
+    "away": {"id": "359", "name": "Arsenal"}, "kickoff_utc": "2026-12-27T19:00:00+00:00",
+    "venue": "Selhurst Park", "state": "pre-confirmed", "opened_utc": "2026-12-27T17:55:00+00:00",
+}
+
+
+@pytest.fixture
+def run(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    web.add("mmz4281/2526/E0.csv", "E0_2526_head.csv")
+    web.add("eng.1/scoreboard?dates=", b'{"events": []}')
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    web.add("eng.1/summary?event=", "summary_post.json")
+    web.add("eng.1/teams/359/schedule", "team_results.json")
+    web.add("eng.1/teams/384/schedule", "team_results.json")
+    web.add("all/teams/", "team_fixtures.json")
+    web.add("eng.1/teams/359/roster", "roster.json")
+    web.add("eng.1/teams/384/roster", "roster.json")
+    web.add("soccer/eng.1/standings", "standings.json")
+    (tmp_path / "match.json").write_text(json.dumps(MATCH))
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 27))
+    return tmp_path
+
+
+def test_fmt():
+    assert sheet.fmt(None) == "N/A"
+    assert sheet.fmt(0.0) == "0.00"
+    assert sheet.fmt(1.7669) == "1.77"
+    assert sheet.fmt(0.4375, 4) == "0.4375"
+    assert sheet.fmt(16) == "16"
+
+
+def test_first_line_and_headings(run):
+    lines = (run / "sheet.md").read_text().splitlines()
+    assert lines[0] == "SHEET 401878735 2026-12-27 Crystal Palace Arsenal"
+    headings = [line for line in lines if line.startswith("#")]
+    per_team = [f"### {name}" for name in sheet.SECTIONS]
+    assert headings == ["## Match", "## Baseline", "## Crystal Palace", *per_team, "## Arsenal", *per_team]
+
+
+def test_sheet_carries_known_figures(run):
+    text = (run / "sheet.md").read_text()
+    arsenal = text.split("## Arsenal")[1]
+    assert "1.75" in arsenal and "0.88" in arsenal
+    assert "MISSING" in arsenal and "NEW" in arsenal
+    assert "minutes window: 10" in text
+
+
+def test_baseline_json(run):
+    baseline = json.loads((run / "baseline.json").read_text())
+    assert set(baseline) == KEYS
+    assert baseline["event_id"] == "401878735" and baseline["state"] == "pre-confirmed"
+    assert baseline["rates"]["home"] > 0 and baseline["rates"]["away"] > 0
+    assert baseline["timing"] == list(sheet.FALLBACK_TIMING)
+    assert baseline["red"] == {"own": 0.67, "opp": 1.25}
+    assert len(baseline["eleven"]["home"]) == 11 and len(baseline["eleven"]["away"]) == 11
+    assert baseline["corners"]["home"]["flag"] is True and baseline["corners"]["away"]["flag"] is False
+    probs = baseline["probabilities"]
+    assert probs["home"] + probs["draw"] + probs["away"] == pytest.approx(1.0)
+    assert baseline["most_likely"] == max(("home", "draw", "away"), key=probs.get)
+    assert all(set(p) == {"id", "name", "listed_position", "usual_position", "figure"} for p in baseline["players"]["away"])
+
+
+def test_a_roster_player_without_minutes_keeps_his_position(run):
+    away = json.loads((run / "baseline.json").read_text())["players"]["away"]
+    (kepa,) = [p for p in away if p["name"] == "Kepa Arrizabalaga"]
+    assert (kepa["listed_position"], kepa["usual_position"], kepa["figure"]) == ("G", None, None)
+    assert len({p["id"] for p in away}) == len(away)
+
+
+def test_the_match_being_priced_is_not_in_the_fit(run):
+    baseline = json.loads((run / "baseline.json").read_text())
+    assert baseline["as_of"] == "2026-12-27"
+    text = (run / "sheet.md").read_text()
+    assert "played 16" in text.split("## Arsenal")[1]
+
+
+def test_no_betting_data_reaches_the_folder(run):
+    for name in ("sheet.md", "baseline.json"):
+        assert "odds" not in (run / name).read_text().lower()
+
+
+def test_finished_matches_are_cached(run, web):
+    summaries = [url for url in web.calls if "summary?event=" in url]
+    assert len(summaries) == len(set(summaries))
+
+
+def test_command_needs_a_run_folder(tmp_path, capsys):
+    assert cli.main(["sheet", str(tmp_path / "nowhere")]) == 1
+    assert "match.json" in capsys.readouterr().err
+
+
+DAY = date(2026, 12, 27)
+UPCOMING = {
+    "event_id": "401879191", "league": "eng.1", "home": {"id": "370", "name": "Fulham"},
+    "away": {"id": "359", "name": "Arsenal"}, "kickoff_utc": "2026-12-30T19:30:00+00:00",
+    "venue": "Craven Cottage", "state": "pre-expected", "opened_utc": "2026-12-28T12:00:00+00:00",
+}
+
+
+def fulham_before_its_first_match(web, tmp_path):
+    """The saved routes, then Fulham v Arsenal before the team sheets, with no Fulham results."""
+    rows = (FIXTURES / "E0_2627.csv").read_text("utf-8-sig").splitlines(keepends=True)
+    web.add("mmz4281/2627/E0.csv", "".join(r for r in rows if "Fulham" not in r).encode())
+    web.add("mmz4281/2526/E0.csv", "E0_2526_head.csv")
+    web.add("eng.1/scoreboard?dates=", b'{"events": []}')
+    web.add("eng.1/summary?event=", "summary_post.json")
+    web.add("eng.1/summary?event=401879191", "summary_pre.json")
+    web.add("eng.1/teams/359/schedule", "team_results.json")
+    web.add("eng.1/teams/370/schedule", b'{"events": []}')
+    web.add("all/teams/359/", "team_fixtures.json")
+    web.add("all/teams/370/", b'{"events": []}')
+    web.add("eng.1/teams/359/roster", "roster.json")
+    web.add("eng.1/teams/370/roster", "roster.json")
+    web.add("soccer/eng.1/standings", "standings.json")
+    (tmp_path / "match.json").write_text(json.dumps(UPCOMING))
+
+
+def section(text: str, team: str, heading: str) -> str:
+    return text.split(f"## {team}\n")[1].split(f"### {heading}\n")[1].split("\n#")[0]
+
+
+def outputs(run_dir):
+    return sorted(path.name for path in run_dir.iterdir() if path.name != "cache")
+
+
+def test_the_requests_of_one_run(run, web):
+    results = json.loads((FIXTURES / "team_results.json").read_text())["events"]
+    before = sorted((r["date"][:10].replace("-", ""), r["id"]) for r in results if r["date"][:10] < "2026-12-27")
+    parts = Counter(re.sub(r"^https://[^/]+/(apis/site/v2/sports/|apis/v2/sports/)?", "", u) for u in web.calls)
+    boards = {url: n for url, n in parts.items() if "scoreboard" in url}
+    topped_up = {f"202612{day}" for day in range(21, 28)}
+    assert boards == {
+        # A board is only asked for again when it was too recent to keep.
+        f"soccer/eng.1/scoreboard?dates={day}": 1 for day in topped_up | {day for day, _ in before}
+    }
+    others = {url: n for url, n in parts.items() if "scoreboard" not in url}
+    assert others == dict.fromkeys(
+        [
+            "mmz4281/2627/E0.csv", "mmz4281/2526/E0.csv", "soccer/eng.1/standings",
+            "soccer/eng.1/summary?event=401878735",
+            *(f"soccer/eng.1/summary?event={event_id}" for _, event_id in before[-10:]),
+            *(f"soccer/eng.1/teams/{team}/{page}" for team in (384, 359) for page in ("schedule", "roster")),
+            *(f"soccer/all/teams/{team}/schedule?fixture=true" for team in (384, 359)),
+        ],
+        1,
+    )
+
+
+def test_a_second_run_asks_again_only_for_what_can_change(run, web):
+    web.calls.clear()
+    sheet.build_sheet(run, today=DAY)
+    boards = [url[-8:] for url in web.calls if "scoreboard" in url]
+    assert boards == ["20261226", "20261227"]
+    assert [url[-9:] for url in web.calls if "summary?event=" in url] == ["401878735"]
+    assert [url for url in web.calls if ".csv" in url and "2627" not in url] == []
+
+
+def test_the_fit_uses_both_seasons_the_promoted_teams_and_the_saved_settings(run, monkeypatch):
+    settings, prior = FitSettings(100.0, 0.5), (0.7, 1.4)
+    monkeypatch.setattr(model, "load_settings", lambda: (settings, prior))
+    sheet.build_sheet(run, today=DAY)
+    before = history.parse_season("eng.1", (FIXTURES / "E0_2526_head.csv").read_text("utf-8-sig"), strict=False)
+    rows = history.parse_season("eng.1", (FIXTURES / "E0_2627.csv").read_text("utf-8-sig"), strict=True)
+    promoted = {t.espn_id for t in names.teams("eng.1")} - {side for r in before for side in (r.home, r.away)}
+    assert "388" in promoted
+    fit = model.fit("eng.1", before + rows, DAY, settings, promoted=frozenset(promoted), prior=prior)
+    baseline = json.loads((run / "baseline.json").read_text())
+    assert (baseline["rates"]["home"], baseline["rates"]["away"]) == pytest.approx(fit.rates("384", "359"))
+    assert baseline["rho"] == fit.rho and baseline["goals_per_sot"] == pytest.approx(fit.goals_per_sot)
+    assert baseline["fit"] == {"half_life_days": 100.0, "goal_weight": 0.5, "version": "0.1.0"}
+    # Defence is on a goals scale, not around 1, so a figure means nothing without the league's mean.
+    attack, defence = (
+        fmean(strengths[team.espn_id] for team in names.teams("eng.1"))
+        for strengths in (fit.attack, fit.defence)
+    )
+    lines = (run / "sheet.md").read_text().split("## Crystal Palace")[0].splitlines()
+    assert f"| mean of the league's 20 clubs | {attack:.2f} | {defence:.2f} |" in lines
+    assert f"home advantage: {fit.home_advantage:.2f} (multiplies the home side's goal rate)" in lines
+
+
+def test_the_match_being_priced_is_left_out_when_its_result_is_known(run, web):
+    known = json.loads((run / "baseline.json").read_text())
+    web.add("eng.1/scoreboard?dates=20261227", b'{"events": []}')
+    sheet.build_sheet(run, today=DAY)
+    assert json.loads((run / "baseline.json").read_text()) == known
+
+
+def test_a_team_with_no_matches_yet(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    assert "Fulham minutes window: 0" in text and "Arsenal minutes window: 10" in text
+    scoring = section(text, "Fulham", "Scoring")
+    assert "played 0" in scoring and "0.00" not in scoring and "penalties scored: N/A" in scoring
+    for heading in ("Scoreline profile", "Style", "Corners"):
+        body = section(text, "Fulham", heading)
+        assert "N/A" in body and "0.00" not in body
+    records = [line for line in section(text, "Fulham", "Game state").splitlines() if "| " in line][2:]
+    assert len(records) == 5 and all(line.endswith("| N/A | N/A | N/A |") for line in records)
+    eleven = section(text, "Fulham", "Eleven")
+    assert "usual eleven unreliable: fewer than three matches with a line-up in the window" in eleven
+    assert "unreliable" not in section(text, "Arsenal", "Eleven")
+    baseline = json.loads((tmp_path / "baseline.json").read_text())
+    assert baseline["corners"]["home"] == {
+        "won": None, "conceded": None, "rank_won": None, "rank_conceded": None, "flag": False,
+    }
+    assert {p["figure"] for p in baseline["players"]["home"]} == {None}
+
+
+def test_before_the_team_sheet(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    for team in ("Fulham", "Arsenal"):
+        lines = section(text, team, "Eleven").splitlines()
+        assert "confirmed eleven: team sheet not published" in lines
+        assert "MISSING none" in lines and "NEW none" in lines
+    assert json.loads((tmp_path / "baseline.json").read_text())["eleven"] == {"home": None, "away": None}
+    # This summary, unlike the finished one, was saved with its betting and news keys.
+    for name in ("sheet.md", "baseline.json"):
+        written = (tmp_path / name).read_text().lower()
+        assert not [key for key in espn.BETTING_KEYS if key in written]
+
+
+def test_a_squad_without_eleven_starters_is_not_a_team_sheet(run, web):
+    summary = json.loads((FIXTURES / "summary_post.json").read_text())
+    for player in summary["rosters"][1]["roster"][:11]:
+        player["starter"] = False
+    web.add("eng.1/summary?event=401878735", json.dumps(summary).encode())
+    sheet.build_sheet(run, today=DAY)
+    text = (run / "sheet.md").read_text()
+    assert "team sheet not published" in section(text, "Arsenal", "Eleven")
+    assert "MISSING none" in section(text, "Arsenal", "Eleven")
+    eleven = json.loads((run / "baseline.json").read_text())["eleven"]
+    assert eleven["away"] is None and len(eleven["home"]) == 11
+
+
+def test_the_third_column_is_the_teams_own_venue(run):
+    text = (run / "sheet.md").read_text()
+    assert "| goals for | 1.75 | 2.17 | 1.12 |" in section(text, "Arsenal", "Scoring")
+    assert "| over 2.5 | 0.50 | 0.25 |" in section(text, "Arsenal", "Scoreline profile")
+    assert "| goals for | 1.38 | 2.00 | 1.57 |" in section(text, "Crystal Palace", "Scoring")
+    assert "| over 2.5 | 0.75 | 0.86 |" in section(text, "Crystal Palace", "Scoreline profile")
+
+
+def test_figures_that_are_not_cut_off_at_kickoff_say_so(run):
+    text = (run / "sheet.md").read_text()
+    published = "as published when this sheet was written; may include matches from kickoff day on"
+    assert published in section(text, "Arsenal", "Table")
+    players = section(text, "Arsenal", "Players")
+    assert f"season columns, share of team goals and share of team on target: {published}" in players
+    assert "starts, minutes share and the per-90 figures: over the minutes window" in players
+
+
+def test_missing_and_new_name_the_player_and_his_share(run, web):
+    summary = json.loads((FIXTURES / "summary_post.json").read_text())
+    for player in summary["rosters"][1]["roster"]:
+        if player["athlete"]["displayName"] in ("Ben White", "Jurriën Timber"):
+            player["starter"] = not player["starter"]
+    web.add("eng.1/summary?event=401878735", json.dumps(summary).encode())
+    sheet.build_sheet(run, today=DAY)
+    lines = section((run / "sheet.md").read_text(), "Arsenal", "Eleven").splitlines()
+    assert "MISSING Ben White 0.62" in lines and "NEW Jurriën Timber 0.38" in lines
+
+
+def test_board_figures_come_from_the_teams_own_matches(run, web):
+    # Three matches, of which one is Palace 1-1 Arsenal: Havertz 71', Disasi 80'.
+    web.add("eng.1/scoreboard?dates=20261220", "scoreboard_post.json")
+    # The first run kept the empty board for that day.
+    http.forget(next(url for url in web.calls if url.endswith("dates=20261220")))
+    sheet.build_sheet(run, today=DAY)
+    text = (run / "sheet.md").read_text()
+    timing = section(text, "Arsenal", "Timing")
+    assert "matches on scoreboards: 1 of 16" in timing
+    assert "| for | 0 | 0 | 0 | 0 | 1 | 0 | 0.00 |" in timing
+    assert "| against | 0 | 0 | 0 | 0 | 0 | 1 | 1.00 |" in timing
+    state = section(text, "Arsenal", "Game state")
+    assert "| scored first | 0 | 1 | 0 |" in state and "matches led and not won: 1" in state
+    assert "penalties scored: 0" in section(text, "Arsenal", "Scoring")
+
+
+def test_every_cell_is_filled(run):
+    text = (run / "sheet.md").read_text()
+    assert not re.search(r"\| *\||None|\bnan\b", text)
+
+
+def test_the_schedule_names_competitions_and_opponents(run):
+    schedule = section((run / "sheet.md").read_text(), "Arsenal", "Schedule")
+    assert "| 2026-12-20 | English Premier League | home | Manchester United | 3-2 |" in schedule
+    assert "UEFA Champions League" in schedule
+    assert "| 2026-12-30 | Premier League | away | Fulham |" in schedule
+    assert "days since the last match: 7" in schedule and "days until the next match: 3" in schedule
+
+
+def test_opponents_have_the_lookups_name_or_else_the_feeds(run, web):
+    summary = (FIXTURES / "summary_post.json").read_text()
+    web.add("eng.1/summary?event=401878735", summary.replace("Manchester United", "Man Utd").encode())
+    fixtures = (FIXTURES / "team_fixtures.json").read_text()
+    web.add("all/teams/", fixtures.replace('"Fulham"', '"Fulham FC"').encode())
+    sheet.build_sheet(run, today=DAY)
+    schedule = section((run / "sheet.md").read_text(), "Crystal Palace", "Schedule")
+    assert "| UEFA Europa League | away | Jagiellonia Bialystok | 2-2 |" in schedule
+    assert "| English Premier League | home | Manchester United | 2-1 |" in schedule
+    assert "| 2026-12-30 | Premier League | away | Fulham |" in schedule
+    assert "N/A" not in schedule
+
+
+def board(event_id: str, minutes: list[int], status: str = "STATUS_FULL_TIME") -> BoardMatch:
+    return BoardMatch(
+        event_id=event_id, kickoff=datetime(2026, 9, 1, tzinfo=UTC), state="post", status=status,
+        home_id="1", away_id="2", home_goals=len(minutes), away_goals=0,
+        goals=tuple(Goal(minute, "1", "A", False, False) for minute in minutes), reds=(),
+        home_shots=None, away_shots=None, home_sot=None, away_sot=None,
+        home_corners=None, away_corners=None,
+    )
+
+
+def test_timing_weights_need_a_hundred_goals_from_finished_matches(monkeypatch):
+    boards = {date(2026, 9, 1): [board("1", [10] * 25 + [80] * 74), board("2", [20] * 9, "STATUS_ABANDONED")]}
+    monkeypatch.setattr(espn, "scoreboard", lambda league, day, cache: boards[day])
+
+    def weights():
+        return sheet._timing_weights(sheet._boards("eng.1", boards, DAY))
+
+    assert weights() == list(sheet.FALLBACK_TIMING)
+    # The same match on a second board adds nothing.
+    boards[date(2026, 9, 2)] = boards[date(2026, 9, 1)]
+    assert weights() == list(sheet.FALLBACK_TIMING)
+    boards[date(2026, 9, 3)] = [board("3", [50])]
+    assert weights() == [0.25, 0.0, 0.0, 0.01, 0.0, 0.74]
+
+
+def test_a_board_is_cached_from_the_day_before_yesterday_back(monkeypatch):
+    cached = {}
+    monkeypatch.setattr(
+        espn, "scoreboard", lambda league, day, cache: cached.update({day.isoformat(): cache}) or []
+    )
+    sheet._boards("eng.1", [date(2026, 12, 25), date(2026, 12, 26), DAY], DAY)
+    assert cached == {"2026-12-25": True, "2026-12-26": False, "2026-12-27": False}
+
+
+def test_a_failed_fetch_writes_nothing(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    web.add("soccer/eng.1/standings", b"{}")
+    with pytest.raises(GolazoError, match="ESPN standings eng.1: missing 'children'"):
+        sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    assert outputs(tmp_path) == ["match.json"]
+
+
+@pytest.fixture
+def second_rename_fails(monkeypatch):
+    """Makes the rename of baseline.json, the last step, raise what it is given."""
+
+    def fail(error: BaseException) -> None:
+        rename = Path.replace
+
+        def replace(path, target):
+            if path.name == "baseline.json.tmp":
+                raise error
+            return rename(path, target)
+
+        monkeypatch.setattr(Path, "replace", replace)
+
+    return fail
+
+
+def test_a_failed_rename_leaves_neither_file(run, second_rename_fails):
+    second_rename_fails(OSError("disk"))
+    with pytest.raises(GolazoError, match="cannot write the sheet: disk"):
+        sheet.build_sheet(run, today=DAY)
+    assert outputs(run) == ["match.json"]
+
+
+def test_a_failure_before_the_renames_keeps_the_earlier_pair(run):
+    earlier = {name: (run / name).read_bytes() for name in ("sheet.md", "baseline.json")}
+    # A folder in the way of the second partial file: the first one is already written.
+    (run / "baseline.json.tmp").mkdir()
+    with pytest.raises(GolazoError, match="cannot write the sheet"):
+        sheet.build_sheet(run, today=DAY)
+    assert outputs(run) == ["baseline.json", "baseline.json.tmp", "match.json", "sheet.md"]
+    assert {name: (run / name).read_bytes() for name in earlier} == earlier
+
+
+def test_a_kill_between_the_renames_leaves_no_earlier_baseline(run, second_rename_fails):
+    second_rename_fails(KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        sheet.build_sheet(run, today=DAY)
+    assert (run / "sheet.md").exists() and not (run / "baseline.json").exists()
+
+
+def test_the_command_prints_the_sheets_path(run, capsys, monkeypatch):
+    built = []
+    monkeypatch.setattr(sheet, "build_sheet", lambda run_dir, *, today: built.append((run_dir, today)))
+    assert cli.main(["sheet", str(run)]) == 0
+    assert built == [(run, datetime.now(UTC).date())]
+    assert capsys.readouterr().out == f"{run / 'sheet.md'}\n"

@@ -3,7 +3,7 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from golazo import __version__, backtest, rundir
+from golazo import __version__, backtest, rundir, sheet
 from golazo.errors import GolazoError
 
 
@@ -18,6 +18,10 @@ def build_parser() -> argparse.ArgumentParser:
     open_.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
     open_.set_defaults(func=_open)
 
+    sheet_ = commands.add_parser("sheet", help="write the fact sheet and the baseline for a run")
+    sheet_.add_argument("run_dir", metavar="RUN_DIR", type=Path)
+    sheet_.set_defaults(func=_sheet)
+
     command = commands.add_parser("backtest", help="score the baseline against closing odds")
     command.add_argument("league", metavar="LEAGUE")
     command.add_argument("season", metavar="SEASON", type=int, help="the year it starts in")
@@ -30,6 +34,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _open(args: argparse.Namespace) -> int:
     print(rundir.open_run(args.home, args.away, on=args.date, now=datetime.now(UTC), root=Path.cwd()))
+    return 0
+
+
+def _sheet(args: argparse.Namespace) -> int:
+    sheet.build_sheet(args.run_dir, today=datetime.now(UTC).date())
+    print(args.run_dir / "sheet.md")
     return 0
 
 
