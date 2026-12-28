@@ -28,6 +28,8 @@ You do two things.
 
 Do not flag a number because the upset would be more interesting. Flag it because the number is thin.
 
+**The team sheet outranks the notes.** This holds for the flags and for the route. When the sheet's Eleven section shows a confirmed eleven, a player who starts is not absent, and a player who does not start is not a starter, whatever the notes say. A player `live.md` shows on the pitch is not absent either. Do not rest a flag or a step of the route on a doubt in the notes that the team sheet or `live.md` has settled.
+
 **2. Write the route.** Always. Even with no `FRAGILE` line, there is a way the favourite fails, and the owner wants to recognise it if it starts to happen. Write the sequence: what happens first, what it forces, how it ends. Tie each step to a fact on the sheet or in the notes. A route is concrete: "Palace concede 7.5 corners a match and Arsenal win few, so the set piece runs the other way; Palace have drawn two of four when leading at the interval". A route is not "anything can happen".
 
 Write the file in exactly this form. The code fence shows what goes in the file. The fence itself does not go in. The first line of the file is the `WILDCARD` line, with nothing before it. Copy the event id from the sheet's first line, where it is the number after `SHEET`.
@@ -40,6 +42,7 @@ ROUTE
 ```
 
 - `<sheet section>` is one of: Baseline, Scoring, Timing, Game state, Scoreline profile, Style, Players, Eleven, Schedule, Table, Corners. Write the section name alone, and name the team in the second field.
+- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Fulham's goals likely to rise` or `Arsenal's goals against likely to rise`. When you cannot tell, write `could go either way`. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. For example: `FRAGILE Scoring | Fulham 0.88 goals from 1.35 xG a match, Fulham's goals likely to rise | they score far less than their chances are worth`.
 - The separator is a space, a vertical bar and a space. The vertical bar is reserved for `FRAGILE` lines. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence, and only one of the three words at the end of the first line. A line with a bar that is not a valid `FRAGILE` line is rejected, and so is a `FRAGILE` line with an empty field.
 - Only `FRAGILE` lines may stand between the first line and `ROUTE`. With none, `ROUTE` is the second line.
 - The line `ROUTE` stands alone. The route follows it.

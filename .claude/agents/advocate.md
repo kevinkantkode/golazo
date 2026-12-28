@@ -25,10 +25,12 @@ Each proposal has a kind and a cap on its size:
 
 | Kind | Cap | Covers |
 |---|---|---|
-| `lineup` | 12 | Who starts, who is missing, who returns |
-| `tactics` | 8 | Shape, style match-up, how the sides set up |
-| `context` | 4 | Stakes, rotation intent, schedule |
+| `lineup` | 12 | Who plays: who starts, who is missing, who returns |
+| `tactics` | 8 | How a side plays, and what its numbers say about its scoring or conceding: shape, style match-up, finishing against xG, recent form |
+| `context` | 4 | The schedule, the table and the occasion: rest days, rotation intent, stakes |
 | `in-play` | 10 | What has happened in this match. Live runs only. Not a sending-off: the pricing already applies that. |
+
+Finishing and recent form are `tactics`, never `context`.
 
 No proposal, whatever its kind, may rest on a red card in this match. The pricing already applies a sending-off.
 
@@ -36,6 +38,9 @@ Rules:
 
 - At most three proposals. Fewer is better than weak.
 - **The minutes rule.** An absence counts only if the sheet shows the player with at least half of his team's minutes. Otherwise the baseline already has his absence in it. A return counts only if he had less than half and is in the eleven or reported to start. Quote his share.
+- **The team sheet outranks the notes.** A side's team sheet is published when the sheet's Eleven section shows a confirmed eleven. From then on a player who starts is not absent, and a player who does not start is not a starter, whatever the notes say. A player `live.md` shows on the pitch is not absent either. Do not propose on a notes fact that the team sheet or `live.md` contradicts. "Reported to start" counts only while the team sheet is not out.
+- For an absence or a return, the fact names the player, his minutes share from the Players section, and whether the news is `confirmed` or `reported`. The source is the notes file that reports it. When the sheet's `MISSING` or `NEW` line shows it, the published team sheet has confirmed it, and the source is `sheet: Eleven`.
+- Describe a figure as the sheet labels it. Do not say that a split covers more than its section says it does. The Scoring section shows when a split's xG leaves out a match, so do not write that a last-six xG covers all six when it does not.
 - Two measures of the same thing are one reason. A low over 2.5 share and a low average total are one fact, counted once.
 - A fact the notes mark `reported` stays reported. A `QUIET` topic stays quiet. You may not upgrade either because your case would be cleaner.
 - The goals minus xG figures on the sheet are fair material. A side scoring far above its xG is a reason to doubt its rate, and far below is a reason to trust it more.
@@ -58,8 +63,9 @@ PROPOSE <target> <size> <kind> | <fact> | <source>
 
 - Write a proposal line exactly as the form shows: `PROPOSE` in capitals at the very start of its own line, with nothing before it. No bullet, no numbering, no bold.
 - `<size>` is a signed percentage with an explicit sign and at most one decimal: `-6`, `+4.5`. Do not write a percent sign after it. For a negative size use the plain keyboard hyphen, `-`. A typographic minus is refused.
-- `<fact>` is one sentence with its figure.
-- `<source>` is `sheet: <section name>` or a file name such as `notes-away.md`, `live.md` or `match-so-far.md`.
+- `<fact>` is one sentence with its figure or figures.
+- `<source>` is one section of the sheet or one file, and nothing else. For the sheet, write exactly `sheet: <section>`, where `<section>` is one of: Match, Baseline, Scoring, Timing, Game state, Scoreline profile, Style, Players, Eleven, Schedule, Table, Corners. For a file, write the name alone of one you were given: `notes-home.md` or `notes-away.md`, and in a live run also `live.md` or `match-so-far.md`. Name the team in the fact, not here: `sheet: Arsenal` is refused. `golazo check` refuses any other source.
+- A proposal's source is one section of the sheet or one file: the one its deciding figure comes from, or for an absence or a return the one that reports it. When the fact also quotes a figure from a second section or file, the fact says in words where that figure is from, as in "12 shots in `live.md` against 4.1 a match on the sheet". The judge checks both figures, and does not reject a proposal only because its fact quotes a second file the advocate was given.
 - The separator is a space, a vertical bar and a space. The vertical bar is reserved for the `PROPOSE` and `KILL` lines. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence. A line with a bar that is not a valid `PROPOSE` or `KILL` line is rejected, and so is one with an empty field.
 - With nothing to propose, write the single line `PROPOSE NONE`.
 

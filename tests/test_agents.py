@@ -4,7 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from golazo.formats import CASE_FILES, CHANGE_LABELS, FRAGILE_SECTIONS, KIND_CAPS, NET_CAPS
+from golazo.formats import (
+    CASE_FILES,
+    CHANGE_LABELS,
+    FRAGILE_SECTIONS,
+    KIND_CAPS,
+    LIVE_SOURCES,
+    NET_CAPS,
+    SOURCES,
+)
 
 ROOT = Path(__file__).parent.parent
 AGENTS = ROOT / ".claude" / "agents"
@@ -60,6 +68,36 @@ def test_the_prompts_carry_the_values_the_parsers_use():
     assert f"on `home_rate` or `away_rate` may not exceed {home}, and on `tempo` {tempo}." in body["judge"]
     assert tuple(re.findall(r"^\| `([\w-]+)` \|", body["match-reader"], re.MULTILINE)) == CHANGE_LABELS
     assert f"is one of: {', '.join(FRAGILE_SECTIONS)}." in body["wildcard"]
+
+
+def test_the_advocate_is_told_the_sources_check_accepts():
+    advocate, judge = frontmatter("advocate")[1], frontmatter("judge")[1]
+    [bullet] = re.findall(r"^- `<source>` is (.+)$", advocate, re.MULTILINE)
+    sections = [source.removeprefix("sheet: ") for source in SOURCES if source.startswith("sheet: ")]
+    assert f"is one of: {', '.join(sections)}." in bullet
+    before, live = (re.findall(r"`([\w-]+\.md)`", part) for part in bullet.split("in a live run"))
+    assert before == [source for source in SOURCES if not source.startswith("sheet: ")]
+    assert before + live == [source for source in LIVE_SOURCES if not source.startswith("sheet: ")]
+    # Both sides of the rule on a second file have to read the same, or the judge rejects a good fact.
+    [shared] = re.findall(r"^- (A proposal's source is .+)$", advocate, re.MULTILINE)
+    assert shared in judge
+
+
+def test_the_read_is_about_the_match_before_the_rulings():
+    step = frontmatter("judge")[1].split("\n## Step 3: Write the read\n")[1]
+    assert re.findall(r"^\d\. \*\*(.+?)\.\*\*", step, re.MULTILINE) == [
+        "Title",
+        "State now",
+        "Headline",
+        "The match",
+        "What the numbers do with that",
+        "How it plays out",
+        "Scorers and corners",
+        "The wild card",
+        "What would change this read",
+    ]
+    assert "**The match** is the longest section of the read, and the rulings are the shortest." in step
+    assert "When `priced.md` has no Corners section, say that neither side is flagged for corners." in step
 
 
 def test_settings_allow_the_command_and_the_web_tools():
