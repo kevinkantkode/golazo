@@ -1,6 +1,5 @@
 import json
 from collections.abc import Collection, Iterable, Sequence
-from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -11,7 +10,6 @@ from golazo.data import espn, espn_team, history, names
 from golazo.data.espn import BoardMatch, RecentGame, Side, Summary
 from golazo.data.espn_team import Fixture, ResultRef, SquadPlayer, TableRow
 from golazo.data.history import MatchRow
-from golazo.errors import GolazoError
 from golazo.grid import Markets, markets, score_grid
 from golazo.remainder import RED_OPP, RED_OWN
 from golazo.squad import Eleven, PlayerLine
@@ -141,7 +139,12 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
             "version": __version__,
         },
     }
-    _write(run_dir, "\n".join(lines) + "\n", json.dumps(baseline, indent=2) + "\n")
+    rundir.write_pair(
+        run_dir,
+        "the sheet",
+        ("sheet.md", "\n".join(lines) + "\n"),
+        ("baseline.json", json.dumps(baseline, indent=2) + "\n"),
+    )
 
 
 def _team_sheet(side: Side) -> Side:
@@ -237,7 +240,7 @@ def _baseline(
         f"home advantage: {fmt(strengths.home_advantage)} (multiplies the home side's goal rate)",
         *(f"goal rate of {team.name}: {fmt(rate)}" for team, rate in zip(teams, rates, strict=True)),
         "",
-        *_table(
+        *table_lines(
             ("team", "attack (higher scores more)", "defence (higher concedes more)"),
             (
                 *(
@@ -257,7 +260,7 @@ def _baseline(
             ),
         ),
         "",
-        *_table(
+        *table_lines(
             (f"{teams[0].name} win", "draw", f"{teams[1].name} win", "over 2.5", "both teams score"),
             [
                 [
@@ -300,7 +303,7 @@ def _sections(
         [
             coverage,
             "",
-            *_table(
+            *table_lines(
                 ("situation", "won", "drawn", "lost"),
                 (
                     _record("scored first", state.scored_first if own_boards else None),
@@ -317,7 +320,7 @@ def _sections(
         [
             "average per match over the minutes window",
             "",
-            *_table(
+            *table_lines(
                 ("figure", "average"),
                 (
                     (figure.replace("tackles_", "tackles plus ").replace("_", " "), fmt(value))
@@ -351,7 +354,7 @@ def _scoring(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
         ("goals minus xG for, total", [s.goals_minus_xg_for for s in splits]),
         ("goals minus xG against, total", [s.goals_minus_xg_against for s in splits]),
     )
-    return _table(
+    return table_lines(
         ("per match", "season", "last six", f"{team.venue} only"),
         (
             ("matches", *(f"played {fmt(s.played)}" for s in splits)),
@@ -370,7 +373,7 @@ def _timing(own_boards: Sequence[BoardMatch], team_id: str, coverage: str) -> li
     return [
         coverage,
         "",
-        *_table(
+        *table_lines(
             ("goals", *BANDS, "share after minute 75"),
             (
                 (label, *(fmt(count if own_boards else None) for count in counts), fmt(late))
@@ -399,7 +402,7 @@ def _profile(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
         ("0-0", [p.nil_nil for p in profiles]),
         ("average total goals", [p.avg_total for p in profiles]),
     )
-    return _table(
+    return table_lines(
         ("share of matches", "season", f"{team.venue} only"),
         (
             ("matches", *(f"played {fmt(p.played)}" for p in profiles)),
@@ -413,7 +416,7 @@ def _players(lines: Sequence[PlayerLine]) -> list[str]:
         "starts, minutes share and the per-90 figures: over the minutes window",
         f"season columns, share of team goals and share of team on target: {PUBLISHED}",
         "",
-        *_table(
+        *table_lines(
             (
                 "player",
                 "listed",
@@ -501,7 +504,7 @@ def _schedule(team: _Team, kickoff: datetime) -> list[str]:
     # any other cup or European opponent has the feed's name.
     clubs = {club.espn_id: club.name for league in names.LEAGUES for club in names.teams(league)}
     return [
-        *_table(
+        *table_lines(
             ("last matches", "competition", "venue", "opponent", "result"),
             (
                 (
@@ -520,7 +523,7 @@ def _schedule(team: _Team, kickoff: datetime) -> list[str]:
         f"matches in the last 14 days: {fmt(view.matches_last_14 if before else None)}"
         f" (of the {fmt(len(before))} the feed lists)",
         "",
-        *_table(
+        *table_lines(
             ("next matches", "competition", "venue", "opponent"),
             (
                 (
@@ -561,7 +564,7 @@ def _standing(table: Sequence[TableRow], team_id: str) -> list[str]:
 def _corners(rows: Sequence[MatchRow], team_id: str) -> list[str]:
     corners = teamstats.corners(rows, team_id)
     return [
-        *_table(
+        *table_lines(
             ("corners", "per match", "league rank, 1 is the most"),
             (
                 ("won", fmt(corners.won), fmt(corners.rank_won)),
@@ -573,26 +576,5 @@ def _corners(rows: Sequence[MatchRow], team_id: str) -> list[str]:
     ]
 
 
-def _table(head: Sequence[str], rows: Iterable[Sequence[str]]) -> list[str]:
+def table_lines(head: Sequence[str], rows: Iterable[Sequence[str]]) -> list[str]:
     return [f"| {' | '.join(cells)} |" for cells in (head, ["---"] * len(head), *rows)]
-
-
-def _write(run_dir: Path, sheet: str, baseline: str) -> None:
-    sheet_path, baseline_path = run_dir / "sheet.md", run_dir / "baseline.json"
-    partial = [path.with_name(f"{path.name}.tmp") for path in (sheet_path, baseline_path)]
-    unwanted = partial
-    try:
-        for path, text in zip(partial, (sheet, baseline), strict=True):
-            path.write_text(text, "utf-8")
-        # Up to here an earlier run's pair is whole, and a failure keeps it. From here on a failure
-        # removes both files, and a kill leaves no baseline.json, so the commands that price from it
-        # refuse to start and never pair this sheet with an earlier baseline.
-        baseline_path.unlink(missing_ok=True)
-        unwanted = [*partial, sheet_path, baseline_path]
-        partial[0].replace(sheet_path)
-        partial[1].replace(baseline_path)
-    except OSError as exc:
-        for path in unwanted:
-            with suppress(OSError):
-                path.unlink()
-        raise GolazoError(f"{run_dir}: cannot write the sheet: {exc}") from exc

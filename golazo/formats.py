@@ -133,7 +133,7 @@ def _collect(errors: list[GolazoError]) -> Iterator[None]:
         errors.append(exc)
 
 
-def _lines(path: Path) -> list[tuple[int, str]]:
+def read_lines(path: Path) -> list[tuple[int, str]]:
     """The non-blank lines with their numbers. Reading as text turns every line ending into \\n."""
     try:
         text = path.read_text("utf-8")
@@ -154,7 +154,7 @@ def _open(
     `keywords` starts with the first line's own. A first line with one of the others means the
     real one was left out, so it is still to read.
     """
-    lines = _lines(path)
+    lines = read_lines(path)
     if not lines:
         raise _error(path, 1, f"the file is empty, expected '{form}'")
     number, line = lines[0]
@@ -307,7 +307,7 @@ def parse_rulings(path: Path, errors: list[GolazoError] | None = None) -> tuple[
     """The rulings. Bad lines are added to `errors`, or raised as one error when it is not given."""
     bad: list[GolazoError] = [] if errors is None else errors
     rulings = []
-    for number, line in _lines(path):
+    for number, line in read_lines(path):
         if line.startswith("#"):
             continue
         with _collect(bad):
@@ -488,7 +488,7 @@ def check_run(run_dir: Path) -> list[str]:
     problems: list[str] = []
     for file, read in readers.items():
         path = run_dir / file
-        if not path.exists():
+        if not rundir.has_file(run_dir, file):
             continue
         errors: list[GolazoError] = []
         try:

@@ -1,5 +1,7 @@
 import json
 import shutil
+from collections.abc import Iterable
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, TypedDict
@@ -138,20 +140,65 @@ def open_run(first: str, second: str, *, on: date | None, now: datetime, root: P
     return run_dir
 
 
+def read_object(run_dir: Path, name: str, keys: Iterable[str]) -> dict[str, Any]:
+    """The JSON object in one of the run's files, which must have these keys."""
+    try:
+        found = json.loads((run_dir / name).read_text("utf-8"))
+    except FileNotFoundError as exc:
+        raise GolazoError(f"{run_dir}: {name} is missing") from exc
+    except (OSError, ValueError) as exc:
+        raise GolazoError(f"{run_dir}: cannot read {name}: {exc}") from exc
+    if not isinstance(found, dict):
+        raise GolazoError(f"{run_dir}: cannot read {name}: not a JSON object")
+    for key in keys:
+        if key not in found:
+            raise GolazoError(f"{run_dir}: {name} has no '{key}'")
+    return found
+
+
+def has_file(run_dir: Path, name: str) -> bool:
+    # Not Path.exists: from Python 3.14 it answers False for a file it cannot look up, such as one in
+    # a folder it may not enter.
+    try:
+        (run_dir / name).stat()
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise GolazoError(f"{run_dir}: cannot read {name}: {exc}") from exc
+    return True
+
+
 def read_match(run_dir: Path) -> dict[str, Any]:
     try:
-        match = json.loads((run_dir / "match.json").read_text("utf-8"))
-    except FileNotFoundError as exc:
-        raise GolazoError(f"{run_dir}: no match.json") from exc
-    except (OSError, ValueError) as exc:
-        raise GolazoError(f"{run_dir}: cannot read match.json: {exc}") from exc
-    if not isinstance(match, dict):
-        raise GolazoError(f"{run_dir}: cannot read match.json: not a JSON object")
-    for key in Match.__annotations__:
-        if key not in match:
-            raise GolazoError(f"{run_dir}: match.json has no '{key}'")
+        match = read_object(run_dir, "match.json", Match.__annotations__)
+    except GolazoError as exc:
+        if isinstance(exc.__cause__, FileNotFoundError):
+            raise GolazoError(f"{run_dir}: no match.json") from exc
+        raise
     for side in ("home", "away"):
         for key in MatchTeam.__annotations__:
             if not isinstance(match[side], dict) or key not in match[side]:
                 raise GolazoError(f"{run_dir}: match.json has no '{side}.{key}'")
     return match
+
+
+def write_pair(run_dir: Path, what: str, first: tuple[str, str], last: tuple[str, str]) -> None:
+    """Write two files, each given as its name and its text, so that `last` stands only beside its own `first`."""
+    first_path, last_path = run_dir / first[0], run_dir / last[0]
+    partial = [path.with_name(f"{path.name}.tmp") for path in (first_path, last_path)]
+    unwanted = partial
+    try:
+        for path, (_, text) in zip(partial, (first, last), strict=True):
+            path.write_text(text, "utf-8")
+        # Up to here an earlier pair is whole, and a failure keeps it. From here on a failure
+        # removes both files, and a kill leaves no `last`. So `last` is the file whose presence
+        # tells the other commands that the pair is whole.
+        last_path.unlink(missing_ok=True)
+        unwanted = [*partial, first_path, last_path]
+        partial[0].replace(first_path)
+        partial[1].replace(last_path)
+    except OSError as exc:
+        for path in unwanted:
+            with suppress(OSError):
+                path.unlink()
+        raise GolazoError(f"{run_dir}: cannot write {what}: {exc}") from exc

@@ -114,7 +114,7 @@ def adjusted_rates(home_rate: float, away_rate: float, applied: Applied) -> tupl
 def load(run_dir: Path, *, live: bool) -> Applied:
     expected = rundir.read_match(run_dir)["event_id"]
     for name in (*CASE_FILES.values(), "rulings.md"):
-        if not (run_dir / name).exists():
+        if not rundir.has_file(run_dir, name):
             raise GolazoError(f"{run_dir}: {name} is missing")
     cases = {}
     for brief, file in CASE_FILES.items():

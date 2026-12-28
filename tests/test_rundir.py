@@ -164,6 +164,15 @@ def test_an_unreadable_match_json(tmp_path, body):
         rundir.read_match(tmp_path)
 
 
+def test_a_run_folder_that_cannot_be_looked_up(tmp_path):
+    (tmp_path / "file").write_text("")
+    for run in (tmp_path / ("x" * 300), tmp_path / "file"):
+        with pytest.raises(GolazoError, match="cannot read match.json"):
+            rundir.read_match(run)
+    with pytest.raises(GolazoError, match="cannot read priced.md"):
+        rundir.has_file(tmp_path / ("x" * 300), "priced.md")
+
+
 def test_a_failed_write_leaves_no_run_folder(web, tmp_path, monkeypatch):
     def disk_full(path, *args):
         path.touch()
