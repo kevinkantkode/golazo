@@ -24,7 +24,7 @@ Add `--date YYYY-MM-DD`, in that form only, to pick a later meeting of the two t
 
 A live run does no web search. It uses the notes from the latest earlier run of the same match. With no earlier run, its workers have the sheet and the live files only, so a run before kickoff is worth having. Right after a sending-off or a substitution the feed can contradict itself: `golazo live` and `golazo price` then read it again, for up to 40 seconds, before they end the run.
 
-A run stops to ask you for permission only at its end. `.claude/settings.json` allows the `golazo` command, the web tools and writing files under `runs/` without asking, and nothing else. In Claude Code's default permission mode you are asked before the commit and the push. The rule for `runs/` is `Edit(/runs/**)`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, and it has not been through a real run yet.
+A run stops to ask you for permission only at its end. `.claude/settings.json` allows the `golazo` command, the web tools and writing files under `runs/` without asking, and nothing else. In Claude Code's default permission mode you are asked before the commit and the push. The rule for `runs/` is `Edit(/runs/**)`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, and it has not been through a real run yet. In the Claude desktop app a session in a worktree reads its settings from the main checkout, so the rule holds there only once the main checkout has it.
 
 A finished run is committed on the current branch, its own folder only, and pushed. On `main`, or with no branch checked out, it is left uncommitted.
 
