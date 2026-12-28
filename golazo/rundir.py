@@ -1,9 +1,11 @@
 import json
+import math
 import shutil
 from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import NoneType
 from typing import Any, TypedDict
 
 from golazo.data import espn, espn_team, names
@@ -48,7 +50,7 @@ def state_of(s: Summary) -> str:
     if s.state == "post":
         raise GolazoError(f"match is over: {s.status}")
     if s.state == "pre":
-        confirmed = all(sum(p.starter for p in side.players) == 11 for side in (s.home, s.away))
+        confirmed = s.home.starting_eleven and s.away.starting_eleven
         return "pre-confirmed" if confirmed else "pre-expected"
     if s.at_half_time:
         return "half-time"
@@ -187,6 +189,92 @@ def read_match(run_dir: Path) -> dict[str, Any]:
     for side in ("home", "away"):
         require_keys(run_dir, "match.json", match, side, MatchTeam.__annotations__)
     return match
+
+
+def _typed(value: Any, *types: type) -> Any:
+    # Not isinstance, which takes true for a number.
+    if type(value) not in types:
+        raise TypeError(f"expected {types[0].__name__}, got {type(value).__name__}")
+    return value
+
+
+def _number(value: Any) -> float:
+    if not math.isfinite(_typed(value, float, int)):
+        raise ValueError(f"expected a finite number, got {value}")
+    return value
+
+
+# ponytail: the types are checked and not the ranges, so a rate edited by hand to -1 is priced.
+# Upgrade: a range for each figure.
+def _baseline(found: Mapping[str, Any]) -> dict[str, Any]:
+    """What the other commands read from baseline.json, and nothing else of it."""
+    sides = ("home", "away")
+    timing = [_number(share) for share in _typed(found["timing"], list)]
+    if len(timing) != 6:
+        raise ValueError(f"expected 6 shares in 'timing', got {len(timing)}")
+    return {
+        "event_id": _typed(found["event_id"], str),
+        "rho": _number(found["rho"]),
+        "timing": timing,
+        "most_likely": _typed(found["most_likely"], str),
+        "rates": {side: _number(found["rates"][side]) for side in sides},
+        "red": {whose: _number(found["red"][whose]) for whose in ("own", "opp")},
+        "players": {
+            side: [
+                {
+                    "id": _typed(player["id"], str),
+                    "name": _typed(player["name"], str),
+                    "listed_position": _typed(player["listed_position"], str, NoneType),
+                    "usual_position": _typed(player["usual_position"], str, NoneType),
+                    "figure": None if player["figure"] is None else _number(player["figure"]),
+                }
+                for player in _typed(found["players"][side], list)
+            ]
+            for side in sides
+        },
+        "eleven": {
+            side: None if ids is None else [_typed(one, str) for one in _typed(ids, list)]
+            for side in sides
+            for ids in [found["eleven"][side]]
+        },
+        "corners": {
+            side: {
+                "flag": _typed(corners["flag"], bool),
+                **{
+                    key: None if corners[key] is None else _number(corners[key])
+                    for key in ("won", "conceded", "rank_won", "rank_conceded")
+                },
+            }
+            for side in sides
+            for corners in [found["corners"][side]]
+        },
+        "fit": {
+            "half_life_days": _number(found["fit"]["half_life_days"]),
+            "goal_weight": _number(found["fit"]["goal_weight"]),
+            "version": _typed(found["fit"]["version"], str),
+        },
+    }
+
+
+def read_baseline(run_dir: Path, event_id: str) -> dict[str, Any]:
+    """What the other commands read from baseline.json, for this match."""
+    name = "baseline.json"
+    try:
+        baseline = _baseline(read_object(run_dir, name, ()))
+    except (GolazoError, KeyError, TypeError, ValueError, OverflowError) as exc:
+        if isinstance(exc.__cause__, OSError):
+            raise GolazoError(f"{exc}; run golazo sheet on this folder") from exc
+        reason = f"missing {exc}" if isinstance(exc, KeyError) else exc.__cause__ or exc
+        raise GolazoError(
+            f"{run_dir}: {name} is not as golazo sheet writes it ({reason});"
+            " open a new run with golazo open and run golazo sheet on it"
+        ) from exc
+    if baseline["event_id"] != event_id:
+        raise GolazoError(
+            f"{run_dir}: {name} is for match {baseline['event_id']}, not for this one ({event_id});"
+            " run golazo sheet on this folder"
+        )
+    return baseline
 
 
 def write_pair(run_dir: Path, what: str, first: tuple[str, str], last: tuple[str, str]) -> None:

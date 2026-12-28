@@ -158,6 +158,28 @@ def here(baseline: Mapping[str, Any], state: LiveState) -> dict[str, Any]:
     }
 
 
+def read_state(run_dir: Path) -> dict[str, Any]:
+    """live.json, which holds LiveState as JSON has it: lists for tuples."""
+    return rundir.read_object(run_dir, "live.json", LiveState.__annotations__)
+
+
+def final_scores(
+    baseline: Mapping[str, Any], minute: int, score: tuple[int, int], reds: tuple[int, int]
+) -> dict[tuple[int, int], float]:
+    """The chances of the final scores from a state, at the baseline's rates."""
+    return remainder(
+        baseline["rates"]["home"],
+        baseline["rates"]["away"],
+        rho=baseline["rho"],
+        minute=minute,
+        score=score,
+        reds=reds,
+        timing=baseline["timing"],
+        red_own=baseline["red"]["own"],
+        red_opp=baseline["red"]["opp"],
+    )
+
+
 def build_live(run_dir: Path) -> None:
     match = rundir.read_match(run_dir)
     if not rundir.is_live(match["state"]):
@@ -166,7 +188,7 @@ def build_live(run_dir: Path) -> None:
     # the first live.md.
     if rundir.has_file(run_dir, "live.md"):
         raise GolazoError(f"{run_dir}: already has a live file; open a new run with golazo open")
-    baseline = rundir.read_object(run_dir, "baseline.json", ("rates", "rho", "timing", "red", "players"))
+    baseline = rundir.read_baseline(run_dir, match["event_id"])
     s = espn.summary(match["league"], match["event_id"], cache=False)
     state = live_state(s)
     score = f"{state.home_goals}-{state.away_goals}"
@@ -285,7 +307,7 @@ def _last_15(s: Summary, minute: int) -> list[str]:
 def _from_here(baseline: Mapping[str, Any], state: LiveState) -> list[str]:
     rates, now = (baseline["rates"]["home"], baseline["rates"]["away"]), here(baseline, state)
     rho, score = baseline["rho"], (state.home_goals, state.away_goals)
-    grid = remainder(*rates, rho=rho, score=score, **now)
+    grid = final_scores(baseline, state.minute, score, state.reds)
     left, final = goals_left(grid, score), markets(grid)
     return [
         f"{GOALS_LEFT}: home {fmt(left[0], 4)} away {fmt(left[1], 4)}",

@@ -7,7 +7,15 @@ from golazo import cli, live
 from golazo.data import espn
 from golazo.data.espn import Event, Play
 from golazo.errors import GolazoError
-from tests.factory import BASELINE, eleven, make_player, make_side, make_summary, write_run
+from tests.factory import (
+    BASELINE,
+    DEEP_DAMAGE,
+    eleven,
+    make_player,
+    make_side,
+    make_summary,
+    write_run,
+)
 from tests.test_remainder import UNEVEN, conditioned, result
 
 
@@ -161,7 +169,24 @@ def test_live_refuses_a_run_that_is_not_live(tmp_path, capsys):
 def test_live_needs_the_low_score_correction(tmp_path):
     run = write_run(tmp_path, state="live-30")
     (run / "baseline.json").write_text(json.dumps({key: BASELINE[key] for key in BASELINE if key != "rho"}))
-    with pytest.raises(GolazoError, match="baseline.json has no 'rho'"):
+    with pytest.raises(GolazoError, match="baseline.json is not as golazo sheet writes it .missing 'rho'"):
+        live.build_live(run)
+    assert not list(tmp_path.glob("live.*"))
+
+
+def test_live_refuses_a_baseline_of_another_match(tmp_path):
+    run = write_run(tmp_path, state="live-30", baseline={"event_id": "7"})
+    with pytest.raises(GolazoError, match="match 7.*; run golazo sheet on this folder"):
+        live.build_live(run)
+    assert not list(tmp_path.glob("live.*"))
+
+
+@pytest.mark.parametrize("damage", DEEP_DAMAGE)
+def test_live_refuses_a_baseline_damaged_at_depth(tmp_path, monkeypatch, damage):
+    run = write_run(tmp_path, state="live-30", baseline=damage)
+    quiet = make_summary(event_id="401878735", state="in", clock=(30, 0))
+    monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: quiet)
+    with pytest.raises(GolazoError, match="baseline.json is not as golazo sheet writes it .*; open a new run"):
         live.build_live(run)
     assert not list(tmp_path.glob("live.*"))
 

@@ -102,7 +102,7 @@ def season_report(
     half_life_days: float | None,
     goal_weight: float | None,
     *,
-    today: date | None = None,
+    today: date,
 ) -> str:
     """Backtest one season. A setting that is None comes from the settings file."""
     if league not in LEAGUES:
@@ -113,7 +113,7 @@ def season_report(
     if goal_weight is not None:
         settings = replace(settings, goal_weight=goal_weight)
     # A cached file is never fetched again, so a season still in progress must not reach the cache.
-    in_progress = current_season(today or date.today())
+    in_progress = current_season(today)
     season_rows = load_season(league, season, current=season >= in_progress)
     earlier_rows = load_season(league, season - 1, current=season - 1 >= in_progress)
     odds = load_odds(league, season, current=season >= in_progress)

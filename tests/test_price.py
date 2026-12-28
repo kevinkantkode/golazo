@@ -9,7 +9,16 @@ import pytest
 from golazo import cli, live, price, record
 from golazo.data.espn import Event
 from golazo.errors import GolazoError
-from tests.factory import BASELINE, NO_CASES, make_player, make_side, make_summary, write_run
+from tests.factory import (
+    BASELINE,
+    DEEP_DAMAGE,
+    NO_CASES,
+    WILDCARD,
+    make_player,
+    make_side,
+    make_summary,
+    write_run,
+)
 from tests.test_remainder import UNEVEN, conditioned, result
 
 NOW = datetime(2026, 12, 27, 18, 5, tzinfo=UTC)
@@ -177,8 +186,36 @@ def test_no_fragile_lines(tmp_path):
 def test_a_baseline_without_a_key_is_an_error(tmp_path):
     run = write_run(tmp_path)
     (run / "baseline.json").write_text(json.dumps({key: BASELINE[key] for key in BASELINE if key != "rho"}))
-    with pytest.raises(GolazoError, match="baseline.json has no 'rho'"):
+    with pytest.raises(GolazoError, match="baseline.json is not as golazo sheet writes it .missing 'rho'"):
         price.price_run(run, now=NOW)
+
+
+def test_a_baseline_of_another_match_is_not_priced(tmp_path):
+    run = write_run(tmp_path, baseline={"event_id": "7"})
+    with pytest.raises(GolazoError, match="match 7.*; run golazo sheet on this folder"):
+        price.price_run(run, now=NOW)
+    assert not list(run.glob("priced.*"))
+
+
+@pytest.mark.parametrize("state", ["pre-confirmed", "half-time"])
+@pytest.mark.parametrize("damage", DEEP_DAMAGE)
+def test_a_baseline_damaged_at_depth_is_refused(tmp_path, monkeypatch, damage, state):
+    with pytest.raises(GolazoError, match="baseline.json is not as golazo sheet writes it .*; open a new run"):
+        if state == "half-time":
+            live_run(tmp_path, monkeypatch, at((45, 1)), baseline=damage)
+        else:
+            price.price_run(write_run(tmp_path, baseline=damage), now=NOW)
+    assert not list(tmp_path.glob("priced.*"))
+
+
+def test_a_wild_card_against_another_result_is_refused(tmp_path):
+    run = write_run(tmp_path, wildcard="WILDCARD 401878735 against draw\nROUTE\nA set piece.\n")
+    with pytest.raises(GolazoError) as err:
+        price.price_run(run, now=NOW)
+    assert str(err.value) == (
+        "wildcard.md:1: against draw, expected against away, the most likely result in the sheet's baseline"
+    )
+    assert not list(run.glob("priced.*"))
 
 
 def test_what_is_unknown_is_never_a_number(tmp_path):
@@ -269,8 +306,10 @@ def at(clock, events=(WHISTLE,), home=None, away=None):
                         home=home or side("384", "Crystal Palace", "h"), away=away or side("359", "Arsenal", "a"))
 
 
-def live_run(tmp_path, monkeypatch, fetched, baseline=ADJUSTED, cases=NO_CASES, rulings="", **earlier):
-    run = write_run(tmp_path, state="half-time", baseline=baseline, cases=cases, rulings=rulings)
+def live_run(tmp_path, monkeypatch, fetched, baseline=ADJUSTED, cases=NO_CASES, rulings="", against="away", **earlier):
+    """The run was opened at half-time, at 0-0, where `against` has to be the likeliest result."""
+    run = write_run(tmp_path, state="half-time", baseline=baseline, cases=cases, rulings=rulings,
+                    wildcard=WILDCARD.replace("against away", f"against {against}"))
     interval = {"minute": 45, "home_goals": 0, "away_goals": 0, "reds": [0, 0], "sent_off": [], "substitutions": [],
                 "on_pitch": {"home": [f"h{n}" for n in range(1, 12)], "away": [f"a{n}" for n in range(1, 12)]}}
     (run / "live.json").write_text(json.dumps(interval | earlier))
@@ -322,7 +361,7 @@ def test_a_sending_off_changes_the_rates(tmp_path, monkeypatch):
 def test_a_sending_off_that_is_taken_back(tmp_path, monkeypatch):
     earlier = dict(reds=[0, 1], sent_off=[[44, "Arsenal", "a1"]], on_pitch={
         "home": [f"h{n}" for n in range(1, 12)], "away": [f"a{n}" for n in range(2, 12)]})
-    text, data = live_run(tmp_path, monkeypatch, at((45, 1)), **earlier)
+    text, data = live_run(tmp_path, monkeypatch, at((45, 1)), against="draw", **earlier)
     assert text.splitlines()[2] == "CHANGED no longer sent off: Arsenal a1"
     assert data["changed"] == ["no longer sent off: Arsenal a1"]
     # Eleven against eleven, as in test_half_time_pricing.
@@ -361,7 +400,7 @@ def test_an_in_play_ruling_moves_only_the_adjusted_column(tmp_path, monkeypatch)
 def test_a_level_match_in_play_is_the_pre_match_grid_given_the_state(tmp_path, monkeypatch, goals):
     fetched = at((60, 0), events=(WHISTLE, Event(45, 0, "start-2nd-half", None, (), "")),
                  home=side("384", "Crystal Palace", "h", goals=goals), away=side("359", "Arsenal", "a", goals=goals))
-    text, data = live_run(tmp_path, monkeypatch, fetched, {**ADJUSTED, "rho": -0.14, "timing": UNEVEN})
+    text, data = live_run(tmp_path, monkeypatch, fetched, {**ADJUSTED, "rho": -0.14, "timing": UNEVEN}, against="draw")
     final = conditioned((0.9025, 1.5181), -0.14, 60, (goals, goals))
     for column in ("baseline", "adjusted"):
         found = [data[column][key] for key in ("p_home", "p_draw", "p_away")]
@@ -380,7 +419,7 @@ def test_the_goals_still_expected_are_those_of_the_grid(tmp_path, monkeypatch, s
             "Argument.\n\nKILL | the pressure fades\n")
     fetched = at((75, 0), events=(WHISTLE, Event(45, 0, "start-2nd-half", None, (), "")),
                  home=side("384", "Crystal Palace", "h", goals=score[0]), away=side("359", "Arsenal", "a", goals=score[1]))
-    text, data = live_run(tmp_path, monkeypatch, fetched, {**ADJUSTED, "rho": -0.14, "timing": UNEVEN},
+    text, data = live_run(tmp_path, monkeypatch, fetched, {**ADJUSTED, "rho": -0.14, "timing": UNEVEN}, against="draw",
                           cases={**NO_CASES, "case-home.md": case},
                           rulings="RULING accept home_rate +10 in-play | nine shots | case-home.md#1\n")
     grids = {column: conditioned((home_rate, 1.5181), -0.14, 75, score)
@@ -405,11 +444,13 @@ def test_the_goals_still_expected_are_those_of_the_grid(tmp_path, monkeypatch, s
     assert (recorded["baseline"], recorded["adjusted"]) == (data["baseline"], data["adjusted"])
 
 
-@pytest.mark.parametrize("goals, red", [(0, {}), (1, {}), (0, {"red": True, "off_minute": 44})])
-def test_live_md_and_priced_md_expect_the_same_goals(tmp_path, monkeypatch, goals, red):
+@pytest.mark.parametrize(
+    "goals, red, against", [(0, {}, "draw"), (1, {}, "home"), (0, {"red": True, "off_minute": 44}, "draw")])
+def test_live_md_and_priced_md_expect_the_same_goals(tmp_path, monkeypatch, goals, red, against):
     fetched = at((75, 0), events=(WHISTLE, Event(45, 0, "start-2nd-half", None, (), "")),
                  home=side("384", "Crystal Palace", "h", goals=goals), away=side("359", "Arsenal", "a", **red))
-    run = write_run(tmp_path, state="live-75", baseline={"rho": -0.14, "timing": UNEVEN})
+    run = write_run(tmp_path, state="live-75", baseline={"rho": -0.14, "timing": UNEVEN},
+                    wildcard=WILDCARD.replace("against away", f"against {against}"))
     monkeypatch.setattr("golazo.data.espn.summary", lambda league, event_id, cache=False: fetched)
     live.build_live(run)
     price.price_run(run, now=NOW)
@@ -418,6 +459,14 @@ def test_live_md_and_priced_md_expect_the_same_goals(tmp_path, monkeypatch, goal
     home, away = (line.split(" | ")[1] for line in section(text, "Rates").splitlines()[2:4])
     read = section((run / "live.md").read_text(), "Baseline from here").splitlines()
     assert read[0] == f"goals still expected in the time left: home {home} away {away}"
+
+
+@pytest.mark.parametrize("minute, noted", [(89, False), (90, True)])
+def test_at_minute_90_the_rates_say_that_added_time_is_not_modelled(tmp_path, monkeypatch, minute, noted):
+    fetched = at((minute, 0), events=(WHISTLE, Event(45, 0, "start-2nd-half", None, (), "")))
+    text, _ = live_run(tmp_path, monkeypatch, fetched)
+    note = "minute 90: added time is not modelled, so the score is taken as final"
+    assert (section(text, "Rates").splitlines()[-1] == note) is noted
 
 
 def test_full_time_during_the_run_is_refused(tmp_path, monkeypatch):

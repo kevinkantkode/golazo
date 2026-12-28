@@ -51,8 +51,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _here() -> Path:
+    try:
+        return Path.cwd()
+    except OSError as exc:
+        raise GolazoError(
+            f"the current folder cannot be used: {exc}; go to the golazo repository and try again"
+        ) from exc
+
+
 def _open(args: argparse.Namespace) -> int:
-    print(rundir.open_run(args.home, args.away, on=args.date, now=datetime.now(UTC), root=Path.cwd()))
+    print(rundir.open_run(args.home, args.away, on=args.date, now=datetime.now(UTC), root=_here()))
     return 0
 
 
@@ -69,7 +78,11 @@ def _live(args: argparse.Namespace) -> int:
 
 
 def _backtest(args: argparse.Namespace) -> int:
-    print(backtest.season_report(args.league, args.season, args.half_life, args.goal_weight), end="")
+    today = datetime.now(UTC).date()
+    report = backtest.season_report(
+        args.league, args.season, args.half_life, args.goal_weight, today=today
+    )
+    print(report, end="")
     return 0
 
 
@@ -95,7 +108,7 @@ def _record(args: argparse.Namespace) -> int:
 
 
 def _score(args: argparse.Namespace) -> int:
-    print(record.score_report(Path.cwd(), today=datetime.now(UTC).date()), end="")
+    print(record.score_report(_here(), today=datetime.now(UTC).date()), end="")
     return 0
 
 
@@ -104,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_usage(sys.stderr)
-        return 1
+        return 2
     try:
         return args.func(args)
     except GolazoError as exc:

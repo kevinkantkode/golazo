@@ -82,7 +82,7 @@ def remainder(
 # Read from the grid, not from the rates left: in play the low-score correction moves the goals still
 # expected, though before kickoff it leaves them at the rates.
 # ponytail: score_grid stops at ten goals a side, so this falls short for a strong side early in the
-# match: by 0.0005 at 2.5 goals left, by 0.014 at 3.8. Upgrade: a higher MAX_GOALS.
+# match: by 0.0005 at 2.5 goals left, by 0.015 at 3.8. Upgrade: a higher MAX_GOALS.
 def goals_left(
     final: Mapping[tuple[int, int], float], score: tuple[int, int]
 ) -> tuple[float, float]:

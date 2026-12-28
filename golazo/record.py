@@ -60,6 +60,11 @@ def record_run(run_dir: Path) -> None:
     if rundir.has_file(run_dir, "record.json"):
         raise GolazoError(f"{run_dir}: already recorded")
     match = rundir.read_match(run_dir)
+    # As write_pair says: priced.json without priced.md is what a price that was cut off leaves.
+    if not rundir.has_file(run_dir, "priced.md"):
+        raise GolazoError(
+            f"{run_dir}: priced.md is missing, so the prices are not whole; run golazo price first"
+        )
     priced = rundir.read_object(run_dir, "priced.json", PRICED_KEYS)
     if not rundir.has_file(run_dir, "read.md"):
         raise GolazoError(f"{run_dir}: read.md is missing")
@@ -126,7 +131,7 @@ def _read_record(path: Path) -> dict[str, Any]:
         rundir.require_keys(path.parent, path.name, record, column, CHANCES)
     try:
         _day(record)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise GolazoError(f"{path}: kickoff_utc is not usable: {exc}") from exc
     usable = {
         "league": record["league"] in tuple(LEAGUES),
@@ -210,7 +215,7 @@ def _by_state(scored: Sequence[_Scored]) -> tuple[list[str], list[str]]:
 
 
 def _state(state: str) -> str:
-    return "live" if state.startswith("live-") else state
+    return "live" if rundir.is_live(state) and state != "half-time" else state
 
 
 def _wild_card(scored: Sequence[_Scored]) -> list[str]:

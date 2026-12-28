@@ -42,13 +42,20 @@ def test_record_refuses_to_overwrite(tmp_path):
         record.record_run(run)
 
 
-@pytest.mark.parametrize("missing", ["priced.json", "read.md"])
+@pytest.mark.parametrize("missing", ["priced.json", "priced.md", "read.md"])
 def test_record_needs_a_finished_run(tmp_path, capsys, missing):
     run = priced_run(tmp_path)
     (run / missing).unlink()
     assert cli.main(["record", str(run)]) == 1
     assert missing in capsys.readouterr().err
     assert not (run / "record.json").exists()
+
+
+def test_record_says_how_to_finish_a_price_that_was_cut_off(tmp_path):
+    run = priced_run(tmp_path)
+    (run / "priced.md").unlink()
+    with pytest.raises(GolazoError, match="priced.md is missing, so the prices are not whole; run golazo price first$"):
+        record.record_run(run)
 
 
 def probs(home, draw, away, over, both):
@@ -153,6 +160,8 @@ def test_an_away_win_to_nil_under_two_goals(web, tmp_path):
         ({"fragile": None}, "fragile"),
         ({"kickoff_utc": "soon"}, "kickoff_utc"),
         ({"kickoff_utc": None}, "kickoff_utc"),
+        # In UTC this is in the year 0, which has no date.
+        ({"kickoff_utc": "0001-01-01T00:00:00+05:00"}, "kickoff_utc"),
         ({"home": {}}, "home.id"),
         ({"away": {"id": "384"}}, "away.name"),
         ({"home": {"id": 366, "name": "Sunderland"}}, "home.id"),

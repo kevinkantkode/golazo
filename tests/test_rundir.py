@@ -10,11 +10,12 @@ from golazo.data import espn, names
 from golazo.data.espn import Event
 from golazo.errors import GolazoError
 from tests.conftest import FIXTURES
-from tests.factory import eleven, make_side, make_summary
+from tests.factory import BASELINE, eleven, make_side, make_summary, write_run
 
 EMPTY = b'{"events": []}'
 ARSENAL, FULHAM = names.find_team("arsenal"), names.find_team("fulham")
 PALACE = names.find_team("palace")
+NEW_RUN = "open a new run with golazo open and run golazo sheet on it"
 
 
 def test_slug():
@@ -268,3 +269,94 @@ def test_every_key_open_run_writes_is_required(web, tmp_path):
         (run / "match.json").write_text(json.dumps({**written, side: rest}))
         with pytest.raises(GolazoError, match=f"match.json has no '{side}.{key}'"):
             rundir.read_match(run)
+
+
+@pytest.mark.parametrize(
+    "part, key",
+    [("rates", "away"), ("red", "own"), ("players", "home"), ("eleven", "away"), ("corners", "home"),
+     ("fit", "half_life_days")],
+)
+def test_a_baseline_without_an_inner_key_is_refused(tmp_path, part, key):
+    inner = {name: value for name, value in BASELINE[part].items() if name != key}
+    run = write_run(tmp_path, baseline={part: inner})
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
+    assert str(err.value) == f"{run}: baseline.json is not as golazo sheet writes it (missing '{key}'); {NEW_RUN}"
+
+
+SIDES = ("home", "away")
+CORNERS, PLAYER = BASELINE["corners"]["home"], BASELINE["players"]["home"][0]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"rates": {"home": "0.95", "away": 1.7}},
+        {"rates": [0.95, 1.7]},
+        {"rho": None},
+        {"rho": True},
+        {"rho": float("nan")},
+        {"rho": 10**400},
+        {"timing": [1 / 6] * 5},
+        {"timing": ["a"] * 6},
+        {"timing": 1},
+        {"most_likely": 1},
+        {"red": {"own": None, "opp": 1.25}},
+        {"players": dict.fromkeys(SIDES, {"id": "h1"})},
+        {"players": dict.fromkeys(SIDES, ["h1"])},
+        {"players": dict.fromkeys(SIDES, [{**PLAYER, "id": 1}])},
+        {"players": dict.fromkeys(SIDES, [{**PLAYER, "figure": "0.6"}])},
+        {"players": dict.fromkeys(SIDES, [{**PLAYER, "usual_position": 4}])},
+        {"players": dict.fromkeys(SIDES, [{key: PLAYER[key] for key in PLAYER if key != "figure"}])},
+        {"eleven": dict.fromkeys(SIDES, "h1")},
+        {"eleven": dict.fromkeys(SIDES, [["h1"]])},
+        {"corners": dict.fromkeys(SIDES, None)},
+        {"corners": dict.fromkeys(SIDES, {**CORNERS, "flag": "no"})},
+        {"corners": dict.fromkeys(SIDES, {**CORNERS, "won": "5"})},
+        {"corners": dict.fromkeys(SIDES, {key: CORNERS[key] for key in CORNERS if key != "flag"})},
+        {"fit": {**BASELINE["fit"], "half_life_days": "365"}},
+        {"fit": {**BASELINE["fit"], "version": None}},
+    ],
+)
+def test_a_baseline_with_a_wrong_value_at_any_depth_is_refused(tmp_path, damage):
+    run = write_run(tmp_path, baseline=damage)
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
+    assert str(err.value).startswith(f"{run}: baseline.json is not as golazo sheet writes it (")
+    assert str(err.value).endswith(f"; {NEW_RUN}")
+
+
+@pytest.mark.parametrize("text", ["", "{", "[]", "null"])
+def test_a_baseline_that_is_not_an_object_is_refused(tmp_path, text):
+    run = write_run(tmp_path)
+    (run / "baseline.json").write_text(text)
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
+    assert str(err.value).startswith(f"{run}: baseline.json is not as golazo sheet writes it (")
+    assert str(err.value).endswith(f"; {NEW_RUN}")
+
+
+def test_what_the_sheet_does_not_know_is_no_fault_of_the_baseline(tmp_path):
+    unknown = {**dict.fromkeys(CORNERS), "flag": False}
+    nobody = {**PLAYER, "listed_position": None, "usual_position": None, "figure": None}
+    parts = {"corners": dict.fromkeys(SIDES, unknown), "players": dict.fromkeys(SIDES, [nobody]),
+             "eleven": dict.fromkeys(SIDES)}
+    read = rundir.read_baseline(write_run(tmp_path, baseline=parts), "401878735")
+    assert {name: read[name] for name in parts} == parts
+
+
+def test_a_missing_baseline_needs_only_the_sheet(tmp_path):
+    run = write_run(tmp_path)
+    (run / "baseline.json").unlink()
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
+    assert str(err.value) == f"{run}: baseline.json is missing; run golazo sheet on this folder"
+
+
+def test_a_baseline_of_another_match_is_refused(tmp_path):
+    run = write_run(tmp_path, baseline={"event_id": "7"})
+    with pytest.raises(GolazoError) as err:
+        rundir.read_baseline(run, "401878735")
+    assert str(err.value) == (
+        f"{run}: baseline.json is for match 7, not for this one (401878735); run golazo sheet on this folder"
+    )
