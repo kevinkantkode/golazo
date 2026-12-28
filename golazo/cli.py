@@ -3,7 +3,7 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from golazo import __version__, rundir
+from golazo import __version__, backtest, rundir
 from golazo.errors import GolazoError
 
 
@@ -18,11 +18,23 @@ def build_parser() -> argparse.ArgumentParser:
     open_.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
     open_.set_defaults(func=_open)
 
+    command = commands.add_parser("backtest", help="score the baseline against closing odds")
+    command.add_argument("league", metavar="LEAGUE")
+    command.add_argument("season", metavar="SEASON", type=int, help="the year it starts in")
+    command.add_argument("--half-life", metavar="DAYS", type=float)
+    command.add_argument("--goal-weight", metavar="W", type=float)
+    command.set_defaults(func=_backtest)
+
     return parser
 
 
 def _open(args: argparse.Namespace) -> int:
     print(rundir.open_run(args.home, args.away, on=args.date, now=datetime.now(UTC), root=Path.cwd()))
+    return 0
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    print(backtest.season_report(args.league, args.season, args.half_life, args.goal_weight), end="")
     return 0
 
 
