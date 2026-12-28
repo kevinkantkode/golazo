@@ -115,8 +115,12 @@ def test_totals(post):
 def test_recent_games_cross_competitions(post):
     palace = post.recent["384"]
     assert len(palace) == 5
-    assert palace[1] == espn.RecentGame(date(2026, 12, 10), "UEFA Europa League", "11505", False, 2, 2)
-    assert palace[2] == espn.RecentGame(date(2026, 12, 13), "English Premier League", "360", True, 2, 1)
+    assert palace[1] == espn.RecentGame(
+        date(2026, 12, 10), "UEFA Europa League", "11505", False, 2, 2, "Jagiellonia Bialystok"
+    )
+    assert palace[2] == espn.RecentGame(
+        date(2026, 12, 13), "English Premier League", "360", True, 2, 1, "Manchester United"
+    )
 
 
 def test_half_time_flag(post):

@@ -120,7 +120,9 @@ def test_schedule(web):
     recent = espn.summary("eng.1", "401878735").recent[ARSENAL]
     fixtures = espn_team.team_fixtures(ARSENAL)
     view = teamstats.schedule(recent, fixtures, datetime(2026, 12, 27, 19, 0, tzinfo=UTC))
-    assert view.last == RecentGame(date(2026, 12, 20), "English Premier League", UNITED, True, 3, 2)
+    assert view.last == RecentGame(
+        date(2026, 12, 20), "English Premier League", UNITED, True, 3, 2, "Manchester United"
+    )
     assert (view.days_since, view.matches_last_14, view.days_until_next) == (7, 2, 3)
     assert [f.event_id for f in view.next] == ["401879191", "401879185"]
     later = teamstats.schedule(recent, fixtures, datetime(2026, 12, 30, 19, 30, tzinfo=UTC))

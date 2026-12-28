@@ -115,6 +115,7 @@ class RecentGame:
     home: bool
     goals_for: int
     goals_against: int
+    opponent_name: str
 
 
 @dataclass(frozen=True)
@@ -390,4 +391,5 @@ def _recent_game(game: dict[str, Any], team_id: str) -> RecentGame:
         home=home,
         goals_for=int(game[f"{ours}TeamScore"]),
         goals_against=int(game[f"{theirs}TeamScore"]),
+        opponent_name=game["opponent"]["displayName"],
     )
