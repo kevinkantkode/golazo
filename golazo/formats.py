@@ -5,16 +5,18 @@ not exactly in its format is an error that names the file and the line, never a 
 """
 
 import re
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
+from golazo import live as live_run
 from golazo import rundir
 from golazo.errors import GolazoError
+from golazo.grid import markets
 from golazo.sheet import SECTIONS
 
 TARGETS = ("home_rate", "away_rate", "tempo")
@@ -32,7 +34,9 @@ CASE_FILES = {
     "open": "case-open.md",
     "tight": "case-tight.md",
 }
-NOTE_CATEGORIES = ("availability", "selection", "manager", "player-xg", "other")
+# The gatherer looks into each of these, and says so when it found nothing.
+NOTE_TOPICS = ("availability", "selection", "manager", "player-xg")
+NOTE_CATEGORIES = (*NOTE_TOPICS, "other")
 CHANGE_LABELS = ("attack", "defend", "control", "like-for-like", "forced")
 FRAGILE_SECTIONS = ("Baseline", *SECTIONS)
 # What a proposal may cite. By name and state only: a live run's notes are in an earlier run's folder.
@@ -344,13 +348,17 @@ def _is_date(text: str) -> bool:
 
 
 def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
-    _, header, lines = _open(
+    first, header, lines = _open(
         path, errors, r"NOTES (\S(?:.*\S)?) ([0-9]+)", "NOTES <team> <event_id>", ("NOTES", "FACT", "QUIET")
     )
     team, event_id = header or ("", "")
     facts = []
     quiet = []
+    covered = set()
     for number, line in lines:
+        # A malformed line still covers its topic: it is one error, not two.
+        if found := re.match(r"[\W\d_]*(?:FACT|QUIET)\s+([\w-]+)", line, re.IGNORECASE):
+            covered.add(found[1])
         with _collect(errors):
             if line.startswith("FACT "):
                 category, status, statement, source, day = _fields(
@@ -370,6 +378,17 @@ def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
                 quiet.append((category, text))
             else:
                 raise _error(path, number, f"expected a FACT or a QUIET line, got {line!r}")
+    # A topic left out would read as "no news", as if somebody had looked.
+    # ponytail: a fact about the opponent covers its topic too, though nobody may have looked for this
+    # team's own news. Upgrade: a field in FACT for the team it is about.
+    errors += [
+        _error(
+            path, first,
+            f"no FACT and no QUIET line for {topic}: add a FACT line, or a QUIET line when nothing was found",
+        )
+        for topic in NOTE_TOPICS
+        if topic not in covered
+    ]
     return Notes(team, event_id, tuple(facts), tuple(quiet))
 
 
@@ -479,6 +498,37 @@ def legal(proposal: Proposal, brief: str, *, live: bool) -> str | None:
     return None
 
 
+def target_fault(run_dir: Path, match: Mapping[str, Any], against: str) -> str | None:
+    """What is wrong with the result a wild card argues against. None when a file to hold it to is not there."""
+    needed = ("baseline.json", "live.json") if rundir.is_live(match["state"]) else ("baseline.json",)
+    if not all(rundir.has_file(run_dir, name) for name in needed):
+        return None
+    baseline = rundir.read_baseline(run_dir, match["event_id"])
+    likeliest, where = baseline["most_likely"], "the most likely result in the sheet's baseline"
+    if "live.json" in needed:
+        now = live_run.read_state(run_dir)
+        score = (now["home_goals"], now["away_goals"])
+        final = live_run.final_scores(baseline, now["minute"], score, now["reds"])
+        likeliest, where = markets(final).most_likely, "the most likely final result in live.md"
+    if against == likeliest:
+        return None
+    return f"wildcard.md:1: against {against}, expected against {likeliest}, {where}"
+
+
+def _sofar_fault(run_dir: Path, sofar: SoFar) -> str | None:
+    """As target_fault, for the state that match-so-far.md repeats."""
+    if not rundir.has_file(run_dir, "live.json"):
+        return None
+    now = live_run.read_state(run_dir)
+    said = f"{sofar.minute} {sofar.home_goals}-{sofar.away_goals}"
+    expected = f"{now['minute']} {now['home_goals']}-{now['away_goals']}"
+    if said == expected:
+        return None
+    return (
+        f"match-so-far.md:1: minute and score {said}, expected {expected}, as on the first line of live.md"
+    )
+
+
 def check_run(run_dir: Path) -> list[str]:
     match = rundir.read_match(run_dir)
     expected, live = match["event_id"], rundir.is_live(match["state"])
@@ -509,6 +559,17 @@ def check_run(run_dir: Path) -> list[str]:
             side, name = note_sides[file]
             if parsed.team and parsed.team != name:
                 problems.append(f"{file}:1: team {parsed.team!r} is not the {side} team ({name})")
+        # A file with a bad first line has no event id here, and nothing to compare.
+        try:
+            fault = None
+            if isinstance(parsed, SoFar) and parsed.event_id:
+                fault = _sofar_fault(run_dir, parsed)
+            if isinstance(parsed, Wildcard) and parsed.event_id:
+                fault = target_fault(run_dir, match, parsed.against)
+        except GolazoError as exc:
+            fault = str(exc)
+        if fault:
+            problems.append(fault)
         if isinstance(parsed, Case):
             if parsed.brief in BRIEFS and parsed.brief != briefs[file]:
                 problems.append(f"{file}:1: brief '{parsed.brief}' does not belong in {file}")

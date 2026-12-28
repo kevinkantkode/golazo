@@ -2,8 +2,9 @@ import json
 
 import pytest
 
-from golazo import cli, formats, sheet
+from golazo import cli, formats, live, sheet
 from golazo.errors import GolazoError
+from tests.factory import NO_CASES, NOTHING_FOUND, eleven, make_side, make_summary, write_run
 
 CASE = """CASE home 401878735
 PROPOSE away_rate -6 lineup | first-choice striker out, 82% of minutes | sheet: Eleven
@@ -136,12 +137,13 @@ def test_parse_notes(tmp_path):
     text = ("NOTES Crystal Palace 401878735\n"
             "FACT availability confirmed | Eddie Nketiah out, hamstring | Club site, https://example.test/a | 2026-12-26\n"
             "FACT selection reported | expected eleven: A, B, C | Paper, https://example.test/b | 2026-12-27\n"
-            "QUIET manager | no change this season\n")
+            "QUIET manager | no change this season\n"
+            "QUIET player-xg | no open page has it\n")
     notes = formats.parse_notes(write(tmp_path, "notes-home.md", text))
     assert (notes.team, notes.event_id) == ("Crystal Palace", "401878735")
     assert notes.facts[0] == formats.Fact("availability", "confirmed", "Eddie Nketiah out, hamstring",
                                           "Club site, https://example.test/a", "2026-12-26")
-    assert notes.quiet == (("manager", "no change this season"),)
+    assert notes.quiet == (("manager", "no change this season"), ("player-xg", "no open page has it"))
 
 
 @pytest.mark.parametrize(
@@ -346,7 +348,7 @@ HEADS = {
 )
 def test_an_empty_field_anywhere_is_an_error(tmp_path, parse, line):
     head = "CASE home 1\n\n" if line.startswith("PROPOSE") else HEADS[parse]
-    tail = "ROUTE\nText.\n" if parse is formats.parse_wildcard else ""
+    tail = {formats.parse_wildcard: "ROUTE\nText.\n", formats.parse_notes: NOTHING_FOUND}.get(parse, "")
     parse(write(tmp_path, "file.md", f"{head}{line}\n{tail}"))
     parts = line.split(" | ")
     bad = [f"{line} |", f"{line} | "]
@@ -489,8 +491,8 @@ def test_a_route_of_250_words_over_several_lines(tmp_path):
 
 def test_check_reads_the_notes_and_the_match_so_far(tmp_path):
     run = run_folder(tmp_path, state="live-60")
-    write(run, "notes-home.md", "NOTES Crystal Palace 1\n")
-    write(run, "notes-away.md", "NOTES Arsenal 401878735\nProse.\n")
+    write(run, "notes-home.md", f"NOTES Crystal Palace 1\n{NOTHING_FOUND}")
+    write(run, "notes-away.md", f"NOTES Arsenal 401878735\nProse.\n{NOTHING_FOUND}")
     write(run, "match-so-far.md", "SOFAR 2 60 0-0\n")
     (run / "wildcard.md").mkdir()
     first, second, third, fourth = formats.check_run(run)
@@ -521,7 +523,7 @@ def test_check_lists_every_bad_line_of_a_file(tmp_path, capsys):
 
 def test_check_lists_the_bad_lines_of_every_file(tmp_path):
     run = run_folder(tmp_path)
-    write(run, "notes-home.md", "NOTES Crystal Palace 401878735\nProse.\n")
+    write(run, "notes-home.md", f"NOTES Crystal Palace 401878735\nProse.\n{NOTHING_FOUND}")
     write(run, "wildcard.md", "WILDCARD 401878735 against away\nFRAGILE Vibes | a | b\nROUTE\nText.\n")
     first, second = formats.check_run(run)
     assert first.startswith("notes-home.md:2: ") and second.startswith("wildcard.md:2: ")
@@ -540,7 +542,9 @@ def test_check_lists_the_bad_lines_of_every_file(tmp_path):
         ("case-home.md", "CASE home 401878735\nPROPOSE x\n" + "PROPOSE away_rate -1 lineup | a | sheet: Style\n" * 3, [2, 5]),
         ("case-home.md", "CASE home 401878735\n\nProse.\nKILL\n", [4, 1]),
         ("case-home.md", "", [1]),
-        ("notes-away.md", "NOTES Arsenal 401878735\nFACT mood confirmed | a | b | c\nProse.\nQUIET manager\n", [2, 3, 4]),
+        ("notes-away.md", f"NOTES Arsenal 401878735\nFACT mood confirmed | a | b | c\nProse.\n{NOTHING_FOUND}", [2, 3]),
+        # A malformed line still covers its topic: no "no FACT and no QUIET line for manager" beside it.
+        ("notes-away.md", "NOTES Arsenal 401878735\n" + NOTHING_FOUND.replace(" | nothing found", ""), [2, 3, 4, 5]),
         ("match-so-far.md", "SOFAR 401878735 60\nCHANGE 56 Arsenal | a | brave | b\nCHANGE 57 Arsenal | a\n", [1, 2, 3]),
         ("wildcard.md", "WILDCARD 401878735 against away\nProse.\nFRAGILE x\nROUTE\nText.\nROUTE\n", [2, 3, 6]),
         # Without a ROUTE line the prose is the route: one error, not one for each line of it.
@@ -554,16 +558,103 @@ def test_check_lists_each_bad_line_once(tmp_path, name, text, lines):
     assert [p.split(" ")[0] for p in formats.check_run(run)] == [f"{name}:{n}:" for n in lines]
 
 
+TOPICS = ["availability", "selection", "manager", "player-xg"]
+
+
+def no_line_for(topic):
+    return (
+        f"notes-home.md:1: no FACT and no QUIET line for {topic}:"
+        " add a FACT line, or a QUIET line when nothing was found"
+    )
+
+
+@pytest.mark.parametrize("state", ["pre-expected", "live-60"])
+@pytest.mark.parametrize("topic", TOPICS)
+def test_notes_that_leave_out_a_topic_are_refused(tmp_path, topic, state):
+    run = run_folder(tmp_path, state=state)
+    head = "NOTES Crystal Palace 401878735\n"
+    left_out = NOTHING_FOUND.replace(f"QUIET {topic} | nothing found\n", "")
+    write(run, "notes-home.md", head + left_out)
+    assert formats.check_run(run) == [no_line_for(topic)]
+    with pytest.raises(GolazoError) as err:
+        formats.parse_notes(run / "notes-home.md")
+    assert str(err.value) == no_line_for(topic)
+    for line in (f"FACT {topic} reported | a | b | 2026-12-26", f"QUIET {topic} | nothing found"):
+        write(run, "notes-home.md", f"{head}{left_out}{line}\n")
+        assert formats.check_run(run) == []
+
+
+def test_notes_that_say_nothing_are_refused_for_each_topic(tmp_path):
+    run = run_folder(tmp_path)
+    for body in ("", "QUIET other | a\n"):
+        write(run, "notes-home.md", f"NOTES Crystal Palace 401878735\n{body}")
+        assert formats.check_run(run) == [no_line_for(topic) for topic in TOPICS]
+
+
+def live_folder(tmp_path):
+    """Minute 60, 0-2, as the live command leaves it."""
+    run = write_run(tmp_path, state="live-60", cases=NO_CASES, wildcard=None)
+    state = {"minute": 60, "home_goals": 0, "away_goals": 2, "reds": [0, 1], "sent_off": [], "substitutions": [],
+             "on_pitch": {"home": [], "away": []}}
+    (run / "live.json").write_text(json.dumps(state))
+    return run
+
+
+@pytest.mark.parametrize("said", ["12 5-0", "60 2-0", "61 0-2"])
+def test_check_holds_the_match_so_far_to_the_live_state(tmp_path, said):
+    run = live_folder(tmp_path)
+    write(run, "match-so-far.md", f"SOFAR 401878735 {said}\n")
+    assert formats.check_run(run) == [
+        f"match-so-far.md:1: minute and score {said}, expected 60 0-2, as on the first line of live.md"
+    ]
+    write(run, "match-so-far.md", "SOFAR 401878735 60 0-2\n")
+    assert formats.check_run(run) == []
+
+
+@pytest.mark.parametrize("against", ["home", "draw"])
+def test_check_holds_the_wild_card_to_the_likeliest_result(tmp_path, against):
+    run = write_run(tmp_path, cases=NO_CASES, wildcard=f"WILDCARD 401878735 against {against}\nROUTE\nText.\n")
+    assert formats.check_run(run) == [
+        f"wildcard.md:1: against {against}, expected against away, the most likely result in the sheet's baseline"
+    ]
+    # Without the baseline there is nothing to hold it to.
+    (run / "baseline.json").unlink()
+    assert formats.check_run(run) == []
+
+
+def test_in_a_live_run_the_likeliest_result_is_the_one_in_live_md(tmp_path, monkeypatch):
+    # Arsenal were the favourites before kickoff. Palace lead at minute 75.
+    run = write_run(tmp_path, state="live-75", cases=NO_CASES)
+    ahead = make_summary(state="in", clock=(75, 0), home=make_side("384", "Crystal Palace", eleven("h"), goals=1))
+    monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: ahead)
+    live.build_live(run)
+    assert "most likely final result: home" in (run / "live.md").read_text()
+    assert formats.check_run(run) == [
+        "wildcard.md:1: against away, expected against home, the most likely final result in live.md"
+    ]
+    write(run, "wildcard.md", "WILDCARD 401878735 against home\nROUTE\nText.\n")
+    assert formats.check_run(run) == []
+    (run / "live.json").unlink()
+    write(run, "wildcard.md", "WILDCARD 401878735 against away\nROUTE\nText.\n")
+    assert formats.check_run(run) == []
+
+
+def test_check_names_a_baseline_it_cannot_use(tmp_path):
+    run = write_run(tmp_path, cases=NO_CASES, baseline={"event_id": "7"})
+    [problem] = formats.check_run(run)
+    assert "baseline.json is for match 7" in problem
+
+
 def test_check_holds_the_notes_to_their_team(tmp_path):
     run = run_folder(tmp_path)
-    write(run, "notes-home.md", "NOTES Arsenal 401878735\n")
-    write(run, "notes-away.md", "NOTES arsenal 401878735\n")
+    write(run, "notes-home.md", f"NOTES Arsenal 401878735\n{NOTHING_FOUND}")
+    write(run, "notes-away.md", f"NOTES arsenal 401878735\n{NOTHING_FOUND}")
     assert formats.check_run(run) == [
         "notes-home.md:1: team 'Arsenal' is not the home team (Crystal Palace)",
         "notes-away.md:1: team 'arsenal' is not the away team (Arsenal)",
     ]
-    write(run, "notes-home.md", "NOTES Crystal Palace 401878735\n")
-    write(run, "notes-away.md", "NOTES Arsenal 401878735\n")
+    write(run, "notes-home.md", f"NOTES Crystal Palace 401878735\n{NOTHING_FOUND}")
+    write(run, "notes-away.md", f"NOTES Arsenal 401878735\n{NOTHING_FOUND}")
     assert formats.check_run(run) == []
 
 

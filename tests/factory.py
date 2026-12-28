@@ -52,6 +52,11 @@ BASELINE = {
     "most_likely": "away",
     "fit": {"half_life_days": 365, "goal_weight": 0.6, "version": "0.1.0"},
 }
+# One missing key and one wrong type, each inside a part of the baseline.
+DEEP_DAMAGE = [
+    {"corners": {**BASELINE["corners"], "home": {"won": 5.0}}},
+    {"players": {**BASELINE["players"], "home": [{**BASELINE["players"]["home"][0], "figure": "0.6"}]}},
+]
 THIN = "CASE {brief} 401878735\nPROPOSE NONE\n\nThe case is thin.\n"
 CASES = {
     "case-home.md": ("CASE home 401878735\n"
@@ -71,6 +76,12 @@ RULINGS = ("RULING accept away_rate -6 lineup | 82% of minutes | case-home.md#1\
 WILDCARD = ("WILDCARD 401878735 against away\n"
             "FRAGILE Scoring | goals minus xG -3.87 against | conceding far fewer than the chances allowed\n"
             "ROUTE\nPalace sit deep, survive, and score from a set piece.\n")
+
+
+# The least a notes file may say under its first line.
+NOTHING_FOUND = "".join(
+    f"QUIET {topic} | nothing found\n" for topic in ("availability", "selection", "manager", "player-xg")
+)
 
 
 def write_run(root: Path, *, state="pre-confirmed", baseline=None, cases=None,
