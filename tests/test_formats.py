@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -6,11 +7,14 @@ from golazo import cli, formats, live, rundir, sheet
 from golazo.errors import GolazoError
 from tests.factory import (
     BASELINE,
+    LIVE_READ,
     NO_CASES,
     NOTHING_FOUND,
+    READ,
     eleven,
     make_side,
     make_summary,
+    under,
     write_run,
 )
 
@@ -967,3 +971,144 @@ def test_a_case_without_a_kill_line_is_refused(tmp_path, proposal):
 
 def test_every_file_that_rests_on_the_sheet_is_named():
     assert set(rundir.AFTER_SHEET) == {"live.md", "rulings.md", *formats.WORKER_FILES}
+
+
+@pytest.mark.parametrize(
+    "text, counted",
+    [
+        ("0.44 of them, in 13 matches", ["0.44", "13"]),
+        ("It ended 2-1.", ["2-1"]),
+        ("a 4-2-3-1", ["4-2-3-1"]),
+        ("won 6, drawn 3, lost 0", ["won 6, drawn 3, lost 0"]),
+        ("Won 6, drawn 3 and lost 0.", ["Won 6, drawn 3 and lost 0"]),
+        ("Liverpool 7, 2 and 0", ["7", "2", "0"]),
+        ("over 2.5, and after minute 75", ["2.5", "75"]),
+        ("**2.83** a match (0.29), and a goal difference of -12", ["2.83", "0.29", "-12"]),
+        ("on 2027-01-02", []),
+        ("in 0-15, 31-45+ and 76-90+", []),
+        ("the 5th, the 77th minute, Starting11", []),
+        ("fifth, with three", []),
+        # A dash that an editor or a model sets in place of the hyphen.
+        ("2\u20131, and in 76\u201390+", ["2-1"]),
+    ],
+)
+def test_what_counts_as_a_figure(text, counted):
+    assert formats.figures(text) == counted
+
+
+STAND, SCORES = formats.COUNTED_TOPICS[:2]
+
+
+def read_faults(tmp_path, read, *, state="pre-confirmed"):
+    """What check says of read.md, in a run with nothing else wrong."""
+    run = run_folder(tmp_path, state=state)
+    write(run, "priced.md", "| Home win | 39.9 | 40.1 |\n")
+    write(run, "read.md", read)
+    return formats.check_run(run)
+
+
+def test_check_passes_a_read_and_names_it(tmp_path, capsys):
+    assert read_faults(tmp_path, READ) == []
+    assert cli.main(["check", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "OK checked case-home.md, read.md\n"
+    # A contrast in style is not always there.
+    assert read_faults(tmp_path, READ.replace("### Style\n", "")) == []
+    assert read_faults(tmp_path, LIVE_READ, state="live-60") == []
+
+
+@pytest.mark.parametrize(
+    "read, state, starts",
+    [
+        (READ.replace("# Crystal", "Crystal", 1), "pre-confirmed", ["read.md:1: the first line"]),
+        ("", "pre-confirmed", ["read.md:1: the first line", "read.md:1: the ## headings"]),
+        (READ.replace("## The wild card\n", ""), "pre-confirmed", ["read.md:1: the ## headings"]),
+        (READ.replace("## Headline", "## The headline"), "pre-confirmed", ["read.md:1: the ## headings"]),
+        # State now is for a live run, and a live run has it.
+        (LIVE_READ, "pre-confirmed", ["read.md:1: the ## headings"]),
+        (READ, "live-60", ["read.md:1: the ## headings"]),
+        (READ.replace("### What is around this match\n", ""), "pre-confirmed", ["read.md:7: the ### headings"]),
+        # A topic in bold is no heading, and nothing under it would be counted.
+        (READ.replace("### How each", "**How each"), "pre-confirmed", ["read.md:7: the ### headings"]),
+        (READ.replace("\n", "  \r\n"), "pre-confirmed", []),
+    ],
+)
+def test_the_headings_of_a_read(tmp_path, read, state, starts):
+    faults = read_faults(tmp_path, read, state=state)
+    assert len(faults) == len(starts) and all(map(str.startswith, faults, starts)), faults
+
+
+def test_a_paragraph_of_a_counted_topic_has_at_most_four_figures(tmp_path):
+    assert read_faults(tmp_path, under(STAND, "1, 2, 3 and 4.\n\n5, 6, 7 and 8.")) == []
+    for topic in formats.COUNTED_TOPICS:
+        # Bullets belong to the paragraph they stand in.
+        read = under(topic, "Level.\n\nThe point:\n- 1.10 and 2-1\n- won 6, drawn 3, lost 0, then 13 and 7")
+        line = read[: read.index("The point:")].count("\n") + 1
+        assert read_faults(tmp_path, read) == [
+            f"read.md:{line}: 5 figures in one paragraph, at most 4: 1.10; 2-1; won 6, drawn 3, lost 0; 13; 7"
+        ]
+
+
+def test_team_news_and_the_schedule_are_not_counted(tmp_path):
+    crowded = "1, 2, 3, 4, 5 and 6."
+    for topic in set(formats.MATCH_TOPICS) - set(formats.COUNTED_TOPICS):
+        assert read_faults(tmp_path, under(topic, crowded)) == []
+
+
+def test_the_counted_topics_have_at_most_sixty_figures_together(tmp_path):
+    fours = "\n\n".join(["1, 2, 3 and 4."] * 15)
+    assert read_faults(tmp_path, under(STAND, fours)) == []
+    [fault] = read_faults(tmp_path, under(SCORES, "One more: 5.", under(STAND, fours)))
+    assert fault == f"read.md:13: 61 figures in {', '.join(formats.COUNTED_TOPICS)} together, at most 60"
+
+
+def test_the_figures_of_a_live_read_are_not_counted(tmp_path):
+    crowded = "At 58' and 1-0: 9 shots to 4, 3 on target to 1, 5 corners to 2, 61 to 39."
+    assert read_faults(tmp_path, under(SCORES, crowded, LIVE_READ), state="live-60") == []
+
+
+def test_a_name_with_a_number_in_it_is_not_a_figure(tmp_path):
+    # Whatever the match's league, because Schedule has the European matches too.
+    text = "Schalke 04 beat 1. FC Union Berlin 2-0, SC Paderborn 07 3-1 and Schalke 04 are on 30 from 17."
+    assert read_faults(tmp_path, under(STAND, text)) == []
+
+
+@pytest.mark.parametrize(
+    "heading, text, wrong",
+    [
+        ("Headline", "| Home win | 40.1 | (39.9) |\n\nPalace 40.1%.", []),
+        ("Headline", "| Home win | 40.2 | (39.9) |", ["40.2"]),
+        # Rounded: priced.md prints no price without a decimal.
+        ("Headline", "Palace win about 40% of the time.", ["40"]),
+        ("Headline", "40.2 here, 40.2 there and 7.5.", ["40.2", "7.5"]),
+        ("How it plays out", "| first goal | 41.0 |", ["41.0"]),
+        # The script may quote the sheet, as with a share from Timing.
+        ("How it plays out", "They score 0.26 of their goals late.", []),
+        ("The wild card", "It fails 12.3 of the time.", []),
+    ],
+)
+def test_the_prices_of_a_read_are_those_of_priced_md(tmp_path, heading, text, wrong):
+    faults = read_faults(tmp_path, under(heading, text))
+    assert [fault.split(": ", 1)[1] for fault in faults] == [f"{figure} is not a figure of priced.md" for figure in wrong]
+    live_read = under(heading, text, LIVE_READ)
+    assert len(read_faults(tmp_path, live_read, state="live-60")) == len(wrong)
+
+
+def test_check_needs_priced_md_beside_a_read(tmp_path):
+    run = run_folder(tmp_path)
+    write(run, "read.md", READ)
+    [problem] = formats.check_run(run)
+    assert problem.startswith("priced.md: cannot read the file")
+
+
+def test_check_counts_the_third_real_read_as_the_design_does():
+    runs = Path(__file__).parent.parent / "runs" / "eng.1"
+    third = runs / "2026-12-30-aston-villa-v-liverpool" / "071740-pre-expected"
+    said = [line for line in formats.check_run(third) if line.startswith("read.md:")]
+    assert [line.split(" figures")[0] for line in said] == [
+        "read.md:68: 8", "read.md:70: 8", "read.md:72: 8", "read.md:78: 6", "read.md:86: 7", "read.md:90: 6",
+        "read.md:92: 6", "read.md:66: 70",
+    ]
+    second = runs / "2026-12-30-fulham-v-arsenal" / "064142-pre-expected"
+    assert [line[:12] for line in formats.check_run(second) if line.startswith("read.md:")] == [
+        "read.md:1: t", "read.md:25: ",
+    ]

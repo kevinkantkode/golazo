@@ -36,6 +36,7 @@ AFTER_SHEET = (
     "case-tight.md",
     "wildcard.md",
     "rulings.md",
+    "read.md",
 )
 NEW_RUN = "open a new run with golazo open"
 

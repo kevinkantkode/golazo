@@ -39,14 +39,14 @@ A finished run is committed on the current branch, its own folder only, and push
 
 ## Commands
 
-The skill runs these, except `price`, which the judge runs, and `score` and `backtest`, which are yours.
+The skill runs these, except `price`, which the judge runs, and `score` and `backtest`, which are yours. The judge runs `check` too, on its own read.
 
 | Command | What it does |
 |---|---|
 | `golazo open HOME AWAY [--date YYYY-MM-DD]` | Finds the fixture, creates the run folder, writes `match.json` and prints the folder's path. A `note:` line says so when you typed the away side first |
 | `golazo sheet RUN_DIR` | Writes the fact sheet and the baseline. Refused once the folder has a file that rests on them: a worker's file, `live.md`, `rulings.md` or `priced.md` |
 | `golazo live RUN_DIR` | Writes the state of a match at half-time or in play, once per run |
-| `golazo check RUN_DIR` | Checks the workers' files against their formats, and the score, the minute, the substitutions and the most likely result they repeat against the run's own files. Prints `OK checked` and the files it read, or `OK no worker file in the folder yet, so nothing was checked`, or every bad line |
+| `golazo check RUN_DIR` | Checks the workers' files against their formats, and the score, the minute, the substitutions and the most likely result they repeat against the run's own files. In `read.md` it tests the headings, that the prices in the Headline and the branch table are those of `priced.md`, and before kickoff how many figures it has: at most 4 in a paragraph and 60 in all, team news and the schedule not counted. Prints `OK checked` and the files it read, or `OK no worker file in the folder yet, so nothing was checked`, or every bad line |
 | `golazo price RUN_DIR` | Checks the rulings, applies them and prices every market, once per run. A run opened before kickoff and priced after it gets a `PRICED_LATE` line. In a live run it fetches the match again, prices the rest of it from that minute and score, and writes a `CHANGED` line for each difference from `live.md` in the score, the players sent off and the substitutions |
 | `golazo record RUN_DIR` | Writes `record.json` for a run that has been priced and read |
 | `golazo score` | Compares every recorded run with the results and prints a report |
@@ -74,14 +74,14 @@ The date is the kickoff date and the time is when the run was opened, both in UT
 | `case-home.md`, `case-away.md`, `case-open.md`, `case-tight.md` | `advocate` | `check`, `judge`, `price` | `CASE` |
 | `wildcard.md` | `wildcard` | `check`, `judge`, `price` | `WILDCARD` |
 | `rulings.md` | `judge` | `price`, and `judge` in a later live run | |
-| `priced.md` | `price` | `judge`, and the skill for its first lines | `PRICED` |
+| `priced.md` | `price` | `judge`, `check`, and the skill for its first lines | `PRICED` |
 | `priced.json` | `price` | `record` | |
-| `read.md` | `judge` | You | |
+| `read.md` | `judge` | `check`, and you | |
 | `record.json` | `record` | `score` | |
 
 A run before kickoff has no `live.md`, `live.json` or `match-so-far.md`.
 
-The first committed run, `runs/eng.1/2026-12-30-fulham-v-arsenal/060211-pre-expected`, was made before `check` tested the source of a proposal, and before it asked a `FRAGILE` line for a direction. Two lines of its `case-tight.md` cite `sheet: Arsenal`, and the three flags in its `wildcard.md` have no direction, so `golazo check` refuses it. It is kept as it was.
+The three committed runs were made before `check` read `read.md`, and `golazo check` refuses all three. It refuses the reads of the second and the third for their headings or their figures, and nothing else in those two runs. The first, `runs/eng.1/2026-12-30-fulham-v-arsenal/060211-pre-expected`, is also from before `check` tested the source of a proposal and asked a `FRAGILE` line for a direction: two lines of its `case-tight.md` cite `sheet: Arsenal`, and the three flags in its `wildcard.md` have no direction. They are kept as they were.
 
 ## Scoring
 

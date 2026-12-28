@@ -278,7 +278,7 @@ def guard(agent_type, file_path, cwd=ROOT):
 def test_the_guard_lets_each_worker_write_its_own_files():
     assert set(WRITES) == set(EXPECTED)
     written = sorted(name for names in WRITES.values() for name in names)
-    assert written == sorted([*formats.WORKER_FILES, "rulings.md", "read.md"])
+    assert written == sorted([*formats.WORKER_FILES, "rulings.md"])
     for worker, names in WRITES.items():
         for name in names:
             assert guard(worker, RUN / name) == (0, ""), (worker, name)

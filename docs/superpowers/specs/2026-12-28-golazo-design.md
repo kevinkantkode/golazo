@@ -463,15 +463,27 @@ Validates whichever worker files exist in the folder against their formats: the 
 - a `FRAGILE` line whose second field does not end with `likely to rise`, `likely to fall` or `could go either way`
 - a wild card against a result that is not the most likely one: the baseline's before kickoff, and the most likely final result of `live.md` in a live run
 
+It tests `read.md` when the folder has one:
+
+| Test | Runs | Refused when |
+|---|---|---|
+| Headings | Always | The first line does not begin with `# `, the `## ` headings are not the sections of section 14 in their order, `State now` in a live run only, or the `### ` headings of The match are not its topics in their order. `Style` may be left out |
+| Prices | Always | In the Headline, or in a row of the branch table, a number with a decimal point or a whole number before a `%` is not one of the decimals in `priced.md` |
+| Figures in a paragraph | Before kickoff | A paragraph of a counted topic has more than 4 |
+| Figures in all | Before kickoff | The counted topics have more than 60 between them |
+
+The counted topics are Where they stand and how they come in, How each side scores and concedes and Style. A figure is a number in digits that stands on its own. A match score is one figure, and so is a record in the words `won 6, drawn 3, lost 0`. A date written YYYY-MM-DD, a band as Timing names it, and a number in the name of a club in the five leagues are none.
+
 | Case | Output | Exit |
 |---|---|---|
 | Nothing wrong | `OK checked` and the names of the files it read, on one line | 0 |
 | No worker file yet | `OK no worker file in the folder yet, so nothing was checked` | 0 |
 | A bad line | On stderr, one line for each: the file's name, the line's number and the rule it breaks | 1 |
 | `baseline.json`, `live.json` or `live.md` is missing or damaged, and a worker's file is compared with it | On stderr, a line that begins with that file's name | 1 |
+| `read.md` is there and `priced.md` cannot be read | On stderr, a line that begins with `priced.md` | 1 |
 | `match.json` is missing or damaged | On stderr, a line that begins with the run folder | 1 |
 
-It reads only. The dispatcher runs it after each batch so a malformed file is caught while its worker can still be sent back. It does not read `rulings.md`, which `price` checks.
+It reads only. The dispatcher runs it after each batch so a malformed file is caught while its worker can still be sent back. The judge runs it on its own read, and the dispatcher once more at the end (section 15). It does not read `rulings.md`, which `price` checks.
 
 ### `golazo price RUN_DIR`
 
@@ -1288,6 +1300,13 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | In the notes, a fact about the opponent covers its topic for `check` unless its statement begins with the opponent's name | Nobody may have looked for the team's own news | A field in `FACT` for the team it is about |
 | The corners and the fit's settings in `baseline.json` are checked for type and not for range | One edited by hand to -1 is printed | A range for each figure |
 | A goal rate, and a player's figure, may be at most the ten goals a side that the grid counts (`grid.MAX_GOALS`) | A rate near ten is priced low, because many of its goals are outside the grid. The largest in any fit of the five leagues from 2024/25 to December 2026 is 5.1 | A higher `MAX_GOALS` |
+| `check` does not count the figures of a live read | It can be as crowded as the third real read was, with 70 in the counted topics | Set the limits from the first real live read, and leave out a minute as `live.md` prints it and the score beside it |
+| Only digits are counted | A figure written as a word passes. The second real read has a paragraph with no digit and 13 number words | Count number words |
+| Figures are counted in three topics of the read | One moved to team news, to the script or to another section is not counted | Count the whole read |
+| The prices of a read are tested in the Headline and the branch table | One written elsewhere, or rounded in the script, is not compared | Every figure written with `%`, once the notes and the live files are known to carry none |
+| A decimal in the read is compared with every decimal in `priced.md` | A figure of the sheet that a ruling's reason also quotes passes in the Headline | Compare with the sections above Rulings only |
+| Nothing tests that a paragraph of the read opens with its point | It can open with a figure | Refuse a figure in a first sentence, if a run shows the need |
+| The judgement rules for the read are held by the judge's definition alone | About 2,900 words of its Step 3, and everything that the audit of the third real run found wrong in the read | A writer of its own, Python writing the copied sections, or a second reader. Decide after a real run under the check |
 | ESPN is undocumented | It can change without notice | The keyed fallback behind the same module |
 | The gatherer relies on web search | It can miss a late injury | A structured injury source |
 
@@ -1388,7 +1407,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 **Whole runs**
 
-- One run before kickoff and one live run, from `open` to `score`, on the `baseline.json` that `sheet` wrote.
+- One run before kickoff and one live run, from `open` to `score`, on the `baseline.json` that `sheet` wrote. Each checks its read before it is recorded, as the dispatcher does.
 - A run with players for whom the feed gives no position.
 
 **Pricing**
@@ -1437,6 +1456,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 **Check, record, score, backtest**
 
 - `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, a missing first line, a case with no `KILL` line, notes that leave out a topic or have only the opponent's news for it, a `CHANGE` line that does not quote a substitution of `live.md` word for word, a substitution with no line, a `FRAGILE` line with no direction, and a first line that differs from the run's own files.
+- `check` flags a read with a heading missing, renamed or out of order, a price that `priced.md` does not have, a fifth figure in a paragraph and a sixty-first in all, each alone. Each form of a figure is counted as section 9 says. On the third real read it prints the eight lines the design was measured on.
 - `price`, `live` and `check` refuse a `baseline.json` with a key missing or a value of the wrong type at any depth, and one with a rate, `rho`, timing share or red-card factor out of range. `price` and `check` refuse a `live.json` with a minute, a number of goals or a number of players sent off out of range, and read every state that `live` writes from the two captured matches.
 - `record` writes once and refuses to overwrite.
 - `score` writes nothing and lists an unfinished match as pending.
