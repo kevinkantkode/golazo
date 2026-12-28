@@ -57,7 +57,9 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
     adjusted_rates = rulings.adjusted_rates(*rates, applied)
     before = markets(score_grid(*rates, baseline["rho"]))
     after = markets(score_grid(*adjusted_rates, baseline["rho"]))
-    branches = pre_match_branches(*adjusted_rates, timing=baseline["timing"])
+    branches = pre_match_branches(
+        *adjusted_rates, rho=baseline["rho"], timing=baseline["timing"]
+    )
     # A team sheet that came out after the run was opened does not change what the run is.
     elevens = baseline["eleven"] if state == "pre-confirmed" else {"home": None, "away": None}
     unrated = {

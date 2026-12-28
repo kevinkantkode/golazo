@@ -86,6 +86,19 @@ def test_the_low_score_parameter_is_used(tmp_path):
     assert text.split("## Rulings")[1].split("## Fragile")[0].strip() == "none"
 
 
+def test_the_branches_agree_with_the_headline(tmp_path):
+    run = write_run(tmp_path, baseline={"rho": -0.14})
+    price.price_run(run, now=NOW)
+    text, _ = priced(run)
+    rows = {cells[0]: list(map(float, cells[1:])) for line in text.splitlines()
+            if line.startswith(("| Home win", "| Draw", "| Away win", "| home scores", "| away scores", "| no goals"))
+            for cells in [[c.strip() for c in line.strip("|").split("|")]]}
+    first = [rows[name] for name in ("home scores first", "away scores first", "no goals")]
+    whole = [sum(row[0] * row[column] / 100 for row in first) for column in (1, 2, 3)]
+    # The table is rounded to one decimal.
+    assert whole == pytest.approx([rows[name][1] for name in ("Home win", "Draw", "Away win")], abs=0.2)
+
+
 def test_before_the_team_sheet_there_are_no_scorers(tmp_path):
     run = write_run(tmp_path, state="pre-expected", baseline={"eleven": {"home": None, "away": None}})
     price.price_run(run, now=NOW)

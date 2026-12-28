@@ -1,10 +1,9 @@
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
 
 from golazo.data.espn import band
-from golazo.grid import markets, score_grid
+from golazo.grid import corrected, markets, score_grid
 
 # ponytail: goals spread evenly, which understates the second half. Upgrade: pass the league's
 # weights from baseline.json.
@@ -53,12 +52,17 @@ def rates_left(
     )
 
 
-# ponytail: plain Poisson, without the low-score correction, so slightly low on draws late in
-# level matches. Upgrade: carry the correction into the remainder.
+# The full-match model is independent scoring, times the low-score correction on the final score.
+# Given the final score, the goals each side has by now are a binomial share of its total, so the
+# correction stays a factor on the final score, at the full-match rates, whatever the state.
+# ponytail: exact until a sending-off changes a rate. After one the correction still takes the
+# full-match rates, which no longer describe the match. Upgrade: rates that join the part before
+# the card to the part after it, which needs the minute of each card.
 def remainder(
     home_rate: float,
     away_rate: float,
     *,
+    rho: float,
     minute: int,
     score: tuple[int, int] = (0, 0),
     reds: tuple[int, int] = (0, 0),
@@ -66,30 +70,48 @@ def remainder(
     red_own: float = RED_OWN,
     red_opp: float = RED_OPP,
 ) -> dict[tuple[int, int], float]:
+    """The chances of the final scores. rho has no default here or below: a price without the
+    pre-match grid's own would contradict it."""
     left = rates_left(
         home_rate, away_rate, minute=minute, reds=reds, timing=timing, red_own=red_own, red_opp=red_opp
     )
-    return {(score[0] + h, score[1] + a): p for (h, a), p in score_grid(*left).items()}
+    final = {(score[0] + h, score[1] + a): p for (h, a), p in score_grid(*left).items()}
+    return corrected(final, home_rate, away_rate, rho)
 
 
-def next_goal(home_left: float, away_left: float) -> tuple[float, float, float]:
-    total = home_left + away_left
-    if total == 0:
-        return (0.0, 0.0, 1.0)
-    none = math.exp(-total)
-    return (home_left / total * (1 - none), away_left / total * (1 - none), none)
+def next_goal(
+    home_rate: float,
+    away_rate: float,
+    *,
+    rho: float,
+    minute: int,
+    score: tuple[int, int],
+    reds: tuple[int, int] = (0, 0),
+    timing: Sequence[float] = EVEN_TIMING,
+    red_own: float = RED_OWN,
+    red_opp: float = RED_OPP,
+) -> tuple[float, float, float]:
+    """The chances that the next goal is the home side's, the away side's, or does not come."""
+    final = remainder(
+        home_rate, away_rate, rho=rho, minute=minute, score=score, reds=reds, timing=timing,
+        red_own=red_own, red_opp=red_opp,
+    )
+    return (
+        _given(final, _home_next, score)[0],
+        _given(final, _away_next, score)[0],
+        _given(final, _none_left, score)[0],
+    )
 
 
 def pre_match_branches(
-    home_rate: float, away_rate: float, *, timing: Sequence[float] = EVEN_TIMING
+    home_rate: float, away_rate: float, *, rho: float, timing: Sequence[float] = EVEN_TIMING
 ) -> tuple[Branch, ...]:
-    left = partial(rates_left, home_rate, away_rate, timing=timing)
-    final = partial(remainder, home_rate, away_rate, timing=timing)
+    final = score_grid(home_rate, away_rate, rho)
     return (
-        _side_scores("home scores first", 0, 0, (0, 0), left, final),
-        _side_scores("away scores first", 1, 0, (0, 0), left, final),
-        Branch("no goals", next_goal(home_rate, away_rate)[2], 0.0, 1.0, 0.0),
-        _branch("0-0 at 60", _no_goal(left, 0, 60), final(minute=60)),
+        _branch("home scores first", final, _home_next),
+        _branch("away scores first", final, _away_next),
+        _branch("no goals", final, _none_left),
+        _branch("0-0 at 60", final, _none_between(0, 60, timing)),
     )
 
 
@@ -97,6 +119,7 @@ def live_branches(
     home_rate: float,
     away_rate: float,
     *,
+    rho: float,
     minute: int,
     score: tuple[int, int],
     reds: tuple[int, int] = (0, 0),
@@ -104,53 +127,57 @@ def live_branches(
     red_own: float = RED_OWN,
     red_opp: float = RED_OPP,
 ) -> tuple[Branch, ...]:
-    left = partial(
-        rates_left, home_rate, away_rate, reds=reds, timing=timing, red_own=red_own, red_opp=red_opp
+    final = remainder(
+        home_rate, away_rate, rho=rho, minute=minute, score=score, reds=reds, timing=timing,
+        red_own=red_own, red_opp=red_opp,
     )
-    final = partial(
-        remainder, home_rate, away_rate, reds=reds, timing=timing, red_own=red_own, red_opp=red_opp
-    )
+    quiet = _none_between(minute, minute + 15, timing)
     return (
-        _side_scores("home scores next", 0, minute, score, left, final),
-        _side_scores("away scores next", 1, minute, score, left, final),
-        _branch(
-            "no goal in the next 15 minutes",
-            _no_goal(left, minute, minute + 15),
-            final(minute=minute + 15, score=score),
-        ),
+        _branch("home scores next", final, _home_next, score),
+        _branch("away scores next", final, _away_next, score),
+        _branch("no goal in the next 15 minutes", final, quiet, score),
     )
 
 
-def _side_scores(
+# The chance of each event, given the numbers of home and away goals still to come. Both sides'
+# goals follow one timing, so with independent scoring every order of them is equally likely, and
+# each falls in a spell of play with the same chance. The low-score correction is fitted on final
+# scores and says nothing about when goals come: that the same holds under it is an assumption.
+def _home_next(home: int, away: int) -> float:
+    return home / (home + away) if home else 0.0
+
+
+def _away_next(home: int, away: int) -> float:
+    return away / (home + away) if away else 0.0
+
+
+def _none_left(home: int, away: int) -> float:
+    return 0.0 if home or away else 1.0
+
+
+def _none_between(start: int, end: int, timing: Sequence[float]) -> Callable[[int, int], float]:
+    left = share_left(start, timing)
+    after = share_left(end, timing) / left if left else 0.0
+    return lambda home, away: after ** (home + away)
+
+
+def _given(
+    final: Mapping[tuple[int, int], float],
+    chance_of: Callable[[int, int], float],
+    score: tuple[int, int] = (0, 0),
+) -> tuple[float, dict[tuple[int, int], float]]:
+    """The chance of an event, and the final scores given that it happens. score is the one now."""
+    joint = {(h, a): p * chance_of(h - score[0], a - score[1]) for (h, a), p in final.items()}
+    chance = sum(joint.values())
+    return chance, {end: p / chance if chance else 0.0 for end, p in joint.items()}
+
+
+def _branch(
     name: str,
-    side: int,
-    start: int,
-    score: tuple[int, int],
-    left: Callable[..., tuple[float, float]],
-    final: Callable[..., dict[tuple[int, int], float]],
+    final: Mapping[tuple[int, int], float],
+    chance_of: Callable[[int, int], float],
+    score: tuple[int, int] = (0, 0),
 ) -> Branch:
-    """The next goal is this side's (0 home, 1 away), summed over each minute it could come in."""
-    home_goals, away_goals = score
-    with_goal = (home_goals + 1, away_goals) if side == 0 else (home_goals, away_goals + 1)
-    chance = home = draw = away = 0.0
-    for t in range(start, 90):
-        before, after = left(minute=t), left(minute=t + 1)
-        in_this_minute = next_goal(before[0] - after[0], before[1] - after[1])[side]
-        p = _no_goal(left, start, t) * in_this_minute
-        given = markets(final(minute=t + 1, score=with_goal))
-        chance += p
-        home += p * given.home
-        draw += p * given.draw
-        away += p * given.away
-    if chance == 0:
-        return Branch(name, 0.0, 0.0, 0.0, 0.0)
-    return Branch(name, chance, home / chance, draw / chance, away / chance)
-
-
-def _no_goal(left: Callable[..., tuple[float, float]], start: int, end: int) -> float:
-    return math.exp(sum(left(minute=end)) - sum(left(minute=start)))
-
-
-def _branch(name: str, chance: float, scores: Mapping[tuple[int, int], float]) -> Branch:
-    m = markets(scores)
+    chance, given = _given(final, chance_of, score)
+    m = markets(given)
     return Branch(name, chance, m.home, m.draw, m.away)

@@ -31,17 +31,32 @@ class Markets:
 
 def score_grid(home_rate: float, away_rate: float, rho: float = 0.0) -> dict[tuple[int, int], float]:
     home_goals, away_goals = _poisson(home_rate), _poisson(away_rate)
+    independent = {
+        (h, a): p * q for h, p in enumerate(home_goals) for a, q in enumerate(away_goals)
+    }
+    return corrected(independent, home_rate, away_rate, rho)
+
+
+def corrected(
+    scores: Mapping[tuple[int, int], float], home_rate: float, away_rate: float, rho: float
+) -> dict[tuple[int, int], float]:
+    """Chances of the final scores with the low-score correction, scaled to add up to one.
+
+    The rates are the full match's, whatever part of it the scores were built from.
+    """
     # ponytail: at extreme rates the fitted rho is outside the range where the low-score correction
     # is valid, so a cell that would go negative is clamped to zero rather than modelled.
     # Upgrade: bound rho per match to the Dixon and Coles range,
     # max(-1/home_rate, -1/away_rate) <= rho <= min(1/(home_rate*away_rate), 1).
-    scores = {
-        (h, a): p * q * max(0.0, model.tau(h, a, home_rate, away_rate, rho))
-        for h, p in enumerate(home_goals)
-        for a, q in enumerate(away_goals)
+    weighted = {
+        (h, a): p * max(0.0, model.tau(h, a, home_rate, away_rate, rho))
+        for (h, a), p in scores.items()
     }
-    total = sum(scores.values())
-    return {score: p / total for score, p in scores.items()}
+    # At full time a clamped score can be the only one left, and it has happened.
+    if not any(weighted.values()):
+        weighted = dict(scores)
+    total = sum(weighted.values())
+    return {score: p / total for score, p in weighted.items()}
 
 
 def markets(scores: Mapping[tuple[int, int], float]) -> Markets:
