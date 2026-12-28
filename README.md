@@ -77,11 +77,14 @@ A run before kickoff has no `live.md`, `live.json` or `match-so-far.md`.
 
 ## Scoring
 
-`golazo score` reads every `record.json` and the season files, and writes nothing. Its figures are log loss, so lower is better. It prints three tables:
+`golazo score` reads every `record.json` and the season files, and writes nothing. Its figures are log loss, so lower is better. It prints three tables, and a fourth when a run had to be left out of a comparison:
 
 - **By state**: for each state, the log loss of the baseline, of the adjusted numbers and, before kickoff, of the closing odds, for the result, over 2.5 and both teams to score. Adjusted below baseline means the workers' adjustments helped. There are no closing odds for both teams to score.
+- **No closing odds**: runs left out of a market's row in the table above because the season file has no usable prices for the match. It is printed only when there are some.
 - **Wild card**: runs where the wild card flagged a fragile number against runs where it did not, with how often the most likely result failed and how often the model expected it to.
 - **Pending**: recorded matches that are not in a season file yet.
+
+`n` counts runs, not matches, so a match priced more than once can appear more than once in a row. In the Wild card table, read `failed` against `expected` within a row, not `adjusted` across the two rows: the rows mix runs from different stages of a match, and a late live run has a low log loss whether or not it was flagged.
 
 A few dozen records are noise. A season of regular use gives a few hundred, which is enough to see a large effect and not a small one.
 
