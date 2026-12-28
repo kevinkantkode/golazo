@@ -1,0 +1,526 @@
+{
+  "event_id": "401879194",
+  "league": "eng.1",
+  "state": "pre-expected",
+  "as_of": "2026-12-28",
+  "home": {
+    "id": "362",
+    "name": "Aston Villa"
+  },
+  "away": {
+    "id": "364",
+    "name": "Liverpool"
+  },
+  "rates": {
+    "home": 1.5881735762078313,
+    "away": 1.426825251065211
+  },
+  "rho": -0.14,
+  "timing": [
+    0.15315315315315314,
+    0.12912912912912913,
+    0.17717717717717718,
+    0.17717717717717718,
+    0.14114114114114115,
+    0.2222222222222222
+  ],
+  "red": {
+    "own": 0.67,
+    "opp": 1.25
+  },
+  "goals_per_sot": 0.32018884090802807,
+  "players": {
+    "home": [
+      {
+        "id": "265958",
+        "name": "Zion Suzuki",
+        "listed_position": "G",
+        "usual_position": "G",
+        "figure": 0.0
+      },
+      {
+        "id": "281125",
+        "name": "Ian Maatsen",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.030017703835127633
+      },
+      {
+        "id": "308524",
+        "name": "Nicolas Jackson",
+        "listed_position": "F",
+        "usual_position": "F",
+        "figure": 0.3860710917717602
+      },
+      {
+        "id": "162843",
+        "name": "John McGinn",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.06745068312124144
+      },
+      {
+        "id": "250936",
+        "name": "Boubacar Kamara",
+        "listed_position": "M",
+        "usual_position": "RM",
+        "figure": 0.0
+      },
+      {
+        "id": "251100",
+        "name": "Pau Torres",
+        "listed_position": "D",
+        "usual_position": "CD-L",
+        "figure": 0.033902347860850036
+      },
+      {
+        "id": "386992",
+        "name": "Johan Manzambi",
+        "listed_position": "M",
+        "usual_position": "AM-L",
+        "figure": 0.1163153786969927
+      },
+      {
+        "id": "281121",
+        "name": "Taylor Harwood-Bellis",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.024155067629272865
+      },
+      {
+        "id": "204679",
+        "name": "Victor Lindel\u00f6f",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.012672381566280793
+      },
+      {
+        "id": "382839",
+        "name": "Alysson",
+        "listed_position": "F",
+        "usual_position": "AM-R",
+        "figure": 0.4148101497833501
+      },
+      {
+        "id": "234698",
+        "name": "Matty Cash",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.0
+      },
+      {
+        "id": "301524",
+        "name": "Jo\u00e3o Gomes",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.13216814833589663
+      },
+      {
+        "id": "214375",
+        "name": "Emiliano Buend\u00eda",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.03219776053823746
+      },
+      {
+        "id": "174550",
+        "name": "Leon Goretzka",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.08893613937556931
+      },
+      {
+        "id": "388522",
+        "name": "Ibrahim Mbaye",
+        "listed_position": "F",
+        "usual_position": "AM-R",
+        "figure": 0.12440483801629702
+      },
+      {
+        "id": "152469",
+        "name": "Ross Barkley",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.03963823339989343
+      },
+      {
+        "id": "181312",
+        "name": "Tyrone Mings",
+        "listed_position": "D",
+        "usual_position": "CD-L",
+        "figure": 0.0
+      },
+      {
+        "id": "250945",
+        "name": "Aaron Wan-Bissaka",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.0
+      },
+      {
+        "id": "401451",
+        "name": "Brian Madjo",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": 0.18711337902633468
+      },
+      {
+        "id": "366248",
+        "name": "George Hemmings",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": 0.0
+      },
+      {
+        "id": "325555",
+        "name": "Alejandro Garnacho",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": 0.0
+      },
+      {
+        "id": "132233",
+        "name": "Marco Bizot",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "235319",
+        "name": "James Wright",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "409310",
+        "name": "Owen Asemota",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "297229",
+        "name": "Matteo Ruggeri",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "392682",
+        "name": "Modou Ciss\u00e9",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "304799",
+        "name": "Amadou Onana",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "310607",
+        "name": "Lamare Bogarde",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "236209",
+        "name": "Tammy Abraham",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      }
+    ],
+    "away": [
+      {
+        "id": "196876",
+        "name": "Alisson Becker",
+        "listed_position": "G",
+        "usual_position": "G",
+        "figure": 0.0
+      },
+      {
+        "id": "355980",
+        "name": "J\u00e9r\u00e9my Jacquet",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.010005901278375877
+      },
+      {
+        "id": "235662",
+        "name": "Alexander Isak",
+        "listed_position": "F",
+        "usual_position": "F",
+        "figure": 0.20197412376634843
+      },
+      {
+        "id": "323110",
+        "name": "Milos Kerkez",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.0
+      },
+      {
+        "id": "303748",
+        "name": "Florian Wirtz",
+        "listed_position": "M",
+        "usual_position": "AM",
+        "figure": 0.22117066785943773
+      },
+      {
+        "id": "257206",
+        "name": "Dominik Szoboszlai",
+        "listed_position": "M",
+        "usual_position": "RM",
+        "figure": 0.16317009755714634
+      },
+      {
+        "id": "270821",
+        "name": "Ronald Araujo",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.03458039481806703
+      },
+      {
+        "id": "249299",
+        "name": "Alexis Mac Allister",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.14195574179015896
+      },
+      {
+        "id": "157892",
+        "name": "Virgil van Dijk",
+        "listed_position": "D",
+        "usual_position": "CD-L",
+        "figure": 0.024629910839079082
+      },
+      {
+        "id": "328238",
+        "name": "Bradley Barcola",
+        "listed_position": "F",
+        "usual_position": "AM-L",
+        "figure": 0.05415542191509686
+      },
+      {
+        "id": "356075",
+        "name": "Trey Nyoni",
+        "listed_position": "M",
+        "usual_position": "LM",
+        "figure": 0.0
+      },
+      {
+        "id": "249524",
+        "name": "Cody Gakpo",
+        "listed_position": "F",
+        "usual_position": "AM-L",
+        "figure": 0.1552407900772293
+      },
+      {
+        "id": "397545",
+        "name": "V\u00edctor Mu\u00f1oz",
+        "listed_position": "F",
+        "usual_position": "AM-R",
+        "figure": 0.0787801448043997
+      },
+      {
+        "id": "379588",
+        "name": "Rio Ngumoha",
+        "listed_position": "F",
+        "usual_position": "AM-L",
+        "figure": 0.08129625075079572
+      },
+      {
+        "id": "102053",
+        "name": "Joe Gomez",
+        "listed_position": "D",
+        "usual_position": "CD-R",
+        "figure": 0.019901240111686827
+      },
+      {
+        "id": "281119",
+        "name": "Jeremie Frimpong",
+        "listed_position": "D",
+        "usual_position": "RB",
+        "figure": 0.0
+      },
+      {
+        "id": "274632",
+        "name": "Ryan Gravenberch",
+        "listed_position": "M",
+        "usual_position": "RM",
+        "figure": 0.0
+      },
+      {
+        "id": "226177",
+        "name": "Kostas Tsimikas",
+        "listed_position": "D",
+        "usual_position": "LB",
+        "figure": 0.0
+      },
+      {
+        "id": "350661",
+        "name": "Lewis Koumas",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": 0.04670501731235418
+      },
+      {
+        "id": "234306",
+        "name": "Federico Chiesa",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": 0.0
+      },
+      {
+        "id": "194121",
+        "name": "Freddie Woodman",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "274742",
+        "name": "Giorgi Mamardashvili",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "289840",
+        "name": "Vitezslav Jaros",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "315879",
+        "name": "Harvey Davies",
+        "listed_position": "G",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "32572",
+        "name": "Luke Chambers",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "250183",
+        "name": "Conor Bradley",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "379855",
+        "name": "Wellity Lucky",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "380082",
+        "name": "Giovanni Leoni",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "414255",
+        "name": "Talla Ndiaye",
+        "listed_position": "D",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "152479",
+        "name": "Wataru Endo",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "326230",
+        "name": "James McConnell",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "380624",
+        "name": "Michael Laffey",
+        "listed_position": "M",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "304901",
+        "name": "Hugo Ekitike",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "354737",
+        "name": "Jayden Danns",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "395778",
+        "name": "Will Wright",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      },
+      {
+        "id": "395890",
+        "name": "Joshua Lambie",
+        "listed_position": "F",
+        "usual_position": null,
+        "figure": null
+      }
+    ]
+  },
+  "eleven": {
+    "home": null,
+    "away": null
+  },
+  "corners": {
+    "home": {
+      "won": 4.705882352941177,
+      "conceded": 4.764705882352941,
+      "rank_won": 12,
+      "rank_conceded": 9,
+      "flag": false
+    },
+    "away": {
+      "won": 6.647058823529412,
+      "conceded": 4.117647058823529,
+      "rank_won": 2,
+      "rank_conceded": 16,
+      "flag": true
+    }
+  },
+  "probabilities": {
+    "home": 0.39907601624292427,
+    "draw": 0.27258296352459327,
+    "away": 0.32834102023248246,
+    "over25": 0.5801613255007232,
+    "btts": 0.6202370540816879
+  },
+  "most_likely": "home",
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}
