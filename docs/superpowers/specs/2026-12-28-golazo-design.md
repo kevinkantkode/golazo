@@ -408,7 +408,10 @@ Reads `baseline.json`, the four case files, `rulings.md` and `wildcard.md`, and 
 
 ```text
 PRICED <event_id> <state> <home%> <draw%> <away%>
+PRICED_AT <time in UTC> [minute <minute> score <home>-<away>]
 ```
+
+The second line carries the minute and score in a live run. The read takes its time, minute and score from it.
 
 - If `priced.md` already exists in that folder, the command exits 1. A run is priced once. A failed attempt writes nothing, so it can be repeated.
 - It validates the rulings (section 13). A failure prints the line and the rule, and exits 1. Nothing is clamped silently.
@@ -471,7 +474,7 @@ away rate = attack[j] x defence[i]
 
 `backtest` prints the log loss of the result market for the closing odds, for the baseline, and for the league's base rates (the share of home wins, draws and away wins, applied to every match). A forecast that knows nothing scores 1.0986.
 
-The baseline and `backtest` are built first. The decay and the blend weight are chosen on 2024/25, one pair of values for all five leagues, and stored in the package for `sheet` to use. The mark is then judged on 2025/26 with those values untouched, so the gate is not tuned on the season it is judged on. If the baseline's result log loss is more than 5% worse than the closing odds' in any of the five leagues, the build stops and the owner is told before any worker is written. The base-rate line shows how much of that gap a know-nothing forecast would cover.
+The baseline and `backtest` are built first. The decay and the blend weight are chosen on 2024/25, one pair of values for all five leagues, and stored in the package for `sheet` to use. The prior for promoted teams is computed from seasons up to 2024/25 only. The mark is then judged on 2025/26 with those values untouched, so the gate is not tuned on the season it is judged on. If the baseline's result log loss is more than 5% worse than the closing odds' in any of the five leagues, the build stops and the owner is told before any worker is written. The base-rate line shows how much of that gap a know-nothing forecast would cover.
 
 ## 12. Pricing
 
@@ -495,7 +498,7 @@ The probability of each score from 0-0 to 10-10 is the product of two Poisson pr
 | Next goal | Live runs only: home, away, no further goal. |
 | Branches | Below. |
 
-Every market is shown twice: baseline and adjusted.
+Result, margin, totals, both teams to score, the likeliest scores and the most-likely-fails figure are shown twice: baseline and adjusted. Scorers, the next goal and the branches are shown at the adjusted rates.
 
 ### Scorers
 
@@ -748,10 +751,10 @@ Rules, prices, and writes the read.
 |---|---|
 | Given | Every file in the run folder, and an earlier run's notes and rulings for the same match when they exist. |
 | Rulings | One per proposal: accept, shrink or reject. It cannot originate one. |
-| Must check | Each cited figure against the sheet and the notes. The minutes rule. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no `in-play` proposal rests on a sending-off. |
+| Must check | Each cited figure against the file the proposal names as its source. The minutes rule. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no `in-play` proposal rests on a sending-off. |
 | Must shrink | A proposal that rests on a `reported` selection. A proposal that depends on a number a `FRAGILE` line flags, when the flag holds. |
 | Order | Write `rulings.md`. Run `golazo price` once. Write `read.md` from `priced.md`. |
-| Must not | Add a fact. Edit `rulings.md` after pricing. Put a number in `read.md` that is not in `priced.md`. Advise a bet, a stake or a price. Search the web. Run any command but `golazo price`. |
+| Must not | Add a fact. Edit `rulings.md` after pricing. Put a probability or a rate in `read.md` that is not in `priced.md`. A figure quoted from a fact is quoted as its source file has it. Advise a bet, a stake or a price. Search the web. Run any command but `golazo price`. |
 
 If `price` exits 1, the judge reads the reason, corrects `rulings.md`, and runs it once more. A second failure ends the run.
 
@@ -991,6 +994,11 @@ The favourite scored first and still drew. Before kickoff the model gave that se
 | A goal, red card or substitution during the run | `CHANGED` lines. The read leads with them |
 | A proposal over its cap | The judge may shrink it to the cap. Applied over the cap, `price` exits 1 |
 | A proposal in the wrong direction or of a disallowed kind | Must be rejected, or `price` exits 1 |
+| A cup tie between the two teams before their league match | Skipped. `open` finds league fixtures only |
+| Full time arrives during a live run | `price` exits 1: the match is not in play |
+| A worker writes no file | The dispatcher sends it back once. `check` reads only files that exist |
+| A season file from an earlier season names a relegated team | Kept under its file name. Only the current season's file must map completely |
+| The season file is empty | The top-up starts on 1 August |
 | A manager changed mid-season | A `gatherer` fact. The sheet cannot know when |
 | A sending-off | Priced by the remainder function. No proposal may rest on it |
 | A live run with no earlier run of the match | The workers have the sheet and the live files only |
