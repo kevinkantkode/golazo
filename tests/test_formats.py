@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from golazo import cli, formats
+from golazo import cli, formats, sheet
 from golazo.errors import GolazoError
 
 CASE = """CASE home 401878735
@@ -54,13 +54,13 @@ def test_one_decimal_is_allowed(tmp_path):
 @pytest.mark.parametrize(
     "line, reason",
     [
-        ("PROPOSE away_rate 6 lineup | a | b", "size"),
-        ("PROPOSE away_rate -0 lineup | a | b", "size"),
-        ("PROPOSE away_rate -6.25 lineup | a | b", "size"),
-        ("PROPOSE goals -6 lineup | a | b", "target"),
-        ("PROPOSE away_rate -6 vibes | a | b", "kind"),
+        ("PROPOSE away_rate 6 lineup | a | sheet: Style", "size"),
+        ("PROPOSE away_rate -0 lineup | a | sheet: Style", "size"),
+        ("PROPOSE away_rate -6.25 lineup | a | sheet: Style", "size"),
+        ("PROPOSE goals -6 lineup | a | sheet: Style", "target"),
+        ("PROPOSE away_rate -6 vibes | a | sheet: Style", "kind"),
         ("PROPOSE away_rate -6 lineup | a", "three fields"),
-        ("PROPOSE away_rate -6 lineup | a | b | c", "three fields"),
+        ("PROPOSE away_rate -6 lineup | a | sheet: Style | c", "three fields"),
     ],
 )
 def test_bad_proposal_lines(tmp_path, line, reason):
@@ -71,9 +71,9 @@ def test_bad_proposal_lines(tmp_path, line, reason):
 def test_structural_errors(tmp_path):
     assert case_error(tmp_path, "PROPOSE NONE\n").startswith("case-home.md:1: ")
     assert "brief" in case_error(tmp_path, "CASE sideways 1\nPROPOSE NONE\n")
-    four = "CASE home 1\n" + "PROPOSE away_rate -1 lineup | a | b\n" * 4
+    four = "CASE home 1\n" + "PROPOSE away_rate -1 lineup | a | sheet: Style\n" * 4
     assert case_error(tmp_path, four).startswith("case-home.md:5: ")
-    assert "PROPOSE NONE" in case_error(tmp_path, "CASE home 1\nPROPOSE NONE\nPROPOSE away_rate -1 lineup | a | b\n")
+    assert "PROPOSE NONE" in case_error(tmp_path, "CASE home 1\nPROPOSE NONE\nPROPOSE away_rate -1 lineup | a | sheet: Style\n")
     assert "no PROPOSE" in case_error(tmp_path, "CASE home 1\n\nJust prose.\n")
 
 
@@ -229,17 +229,17 @@ def test_check_knows_a_live_run(tmp_path):
     assert formats.check_run(run) == []
 
 
-GOOD_LINE = "PROPOSE away_rate -6 lineup | a | b"
+GOOD_LINE = "PROPOSE away_rate -6 lineup | a | sheet: Style"
 
 
 @pytest.mark.parametrize("size", ["+5%", "-5.", "+ 5", "5.0", "+0.0", "\u22126", "+\u0665", "-6\u00a0"])
 def test_a_size_in_any_other_form_is_refused(tmp_path, size):
-    message = case_error(tmp_path, f"CASE home 1\nPROPOSE home_rate {size} lineup | a | b\n")
+    message = case_error(tmp_path, f"CASE home 1\nPROPOSE home_rate {size} lineup | a | sheet: Style\n")
     assert message.startswith("case-home.md:2: ")
 
 
 def test_a_size_over_its_cap_is_left_to_the_judge(tmp_path):
-    text = "CASE home 1\nPROPOSE away_rate -15.0 lineup | a | b\n"
+    text = "CASE home 1\nPROPOSE away_rate -15.0 lineup | a | sheet: Style\n"
     [proposal] = formats.parse_case(write(tmp_path, "case-home.md", text)).proposals
     assert proposal.size == -15.0
     assert formats.legal(proposal, "home", live=False) is None
@@ -248,17 +248,17 @@ def test_a_size_over_its_cap_is_left_to_the_judge(tmp_path):
 @pytest.mark.parametrize(
     "line",
     [
-        "propose away_rate -6 lineup | a | b", "- PROPOSE away_rate -6 lineup | a | b",
-        "  PROPOSE away_rate -6 lineup | a | b", "1. Propose away_rate -6 lineup | a | b",
-        "**PROPOSE** away_rate -6 lineup | a | b", "PROPOSE: away_rate -6 lineup | a | b",
-        "PROPOSE  away_rate -6 lineup | a | b", "PROPOSE away_rate -6 lineup |  | b",
-        "PROPOSE away_rate -6 lineup | a |", "PROPOSE away_rate -6 lineup\t|\ta\t|\tb",
+        "propose away_rate -6 lineup | a | sheet: Style", "- PROPOSE away_rate -6 lineup | a | sheet: Style",
+        "  PROPOSE away_rate -6 lineup | a | sheet: Style", "1. Propose away_rate -6 lineup | a | sheet: Style",
+        "**PROPOSE** away_rate -6 lineup | a | sheet: Style", "PROPOSE: away_rate -6 lineup | a | sheet: Style",
+        "PROPOSE  away_rate -6 lineup | a | sheet: Style", "PROPOSE away_rate -6 lineup |  | sheet: Style",
+        "PROPOSE away_rate -6 lineup | a |", "PROPOSE away_rate -6 lineup\t|\ta\t|\tsheet: Style",
         "PROPOSE NONE", "CASE home 1", "KILL", "KILL | a | b", "KILL: the striker starts",
         "Kill | the striker starts", "__KILL__ | the striker starts",
-        "a) PROPOSE home_rate +5 context | x | y", "Proposal 2: PROPOSE home_rate +5 context | x | y",
-        "I PROPOSE home_rate +5 context | x | y", "PROPOSED home_rate +5 context | x | y",
-        "PROPOSAL home_rate +5 context | x | y", "PROPOSE1 home_rate +5 context | x | y",
-        "home_rate +5 context | x | y", "Home_Rate +5 context | x | y", "propose home_rate +5 context",
+        "a) PROPOSE home_rate +5 context | x | sheet: Style", "Proposal 2: PROPOSE home_rate +5 context | x | sheet: Style",
+        "I PROPOSE home_rate +5 context | x | sheet: Style", "PROPOSED home_rate +5 context | x | sheet: Style",
+        "PROPOSAL home_rate +5 context | x | sheet: Style", "PROPOSE1 home_rate +5 context | x | sheet: Style",
+        "home_rate +5 context | x | sheet: Style", "Home_Rate +5 context | x | sheet: Style", "propose home_rate +5 context",
         "Propose home_rate +5 context - x - y", "Proposal 2: home_rate +5 context - x - y",
         "PROPOSED home_rate +5 context", "Propose `tempo` \u22125 tactics",
         "My KILL | the striker starts", "The CASE home 1 | again",
@@ -283,7 +283,7 @@ def test_ordinary_prose_may_start_with_a_keyword(tmp_path):
 
 @pytest.mark.parametrize(
     "line",
-    ["a) propose homerate +5 context | x | y", "My kill | x", "| a | table |", "|---|---|", "# Home | away",
+    ["a) propose homerate +5 context | x | sheet: Style", "My kill | x", "| a | table |", "|---|---|", "# Home | away",
      "a) PROPOSE home_rate +5 context|x|y", "Shots: 5 |"],
 )
 def test_a_bar_is_refused_in_the_prose_of_a_case(tmp_path, line):
@@ -315,9 +315,9 @@ def test_a_proposal_with_neither_its_keyword_nor_a_bar_reads_as_prose(tmp_path):
 
 
 def test_a_machine_line_may_quote_a_target_or_another_keyword(tmp_path):
-    text = f"CASE home 1\n{GOOD_LINE} KILL\nKILL | the home_rate case, and what I PROPOSE, falls\n"
+    text = "CASE home 1\nPROPOSE away_rate -6 lineup | a KILL | sheet: Style\nKILL | the home_rate case, and what I PROPOSE, falls\n"
     case = formats.parse_case(write(tmp_path, "case-home.md", text))
-    assert case.proposals[0].source == "b KILL" and case.kill == "the home_rate case, and what I PROPOSE, falls"
+    assert case.proposals[0].fact == "a KILL" and case.kill == "the home_rate case, and what I PROPOSE, falls"
     text = "WILDCARD 1 against away\nFRAGILE Scoring | a | no ROUTE back\nText.\n"
     with pytest.raises(GolazoError, match=r"^wildcard\.md:3: no ROUTE line"):
         formats.parse_wildcard(write(tmp_path, "wildcard.md", text))
@@ -335,7 +335,7 @@ HEADS = {
 @pytest.mark.parametrize(
     "parse, line",
     [
-        (formats.parse_case, "PROPOSE home_rate +5 context | x | y"),
+        (formats.parse_case, "PROPOSE home_rate +5 context | x | sheet: Style"),
         (formats.parse_case, "KILL | x"),
         (formats.parse_notes, "FACT availability confirmed | a | b | 2026-12-26"),
         (formats.parse_notes, "QUIET other | x"),
@@ -507,8 +507,8 @@ def test_check_outside_a_run_folder(tmp_path, capsys):
 
 def test_check_lists_every_bad_line_of_a_file(tmp_path, capsys):
     run = run_folder(tmp_path)
-    write(run, "case-home.md", "CASE home 401878735\nPROPOSE away_rate 6 lineup | a | b\n"
-                               "PROPOSE goals -6 lineup | a | b\nPROPOSE away_rate +6 lineup | a | b\n\nKILL: x\n")
+    write(run, "case-home.md", "CASE home 401878735\nPROPOSE away_rate 6 lineup | a | sheet: Style\n"
+                               "PROPOSE goals -6 lineup | a | sheet: Style\nPROPOSE away_rate +6 lineup | a | sheet: Style\n\nKILL: x\n")
     problems = formats.check_run(run)
     assert [p.split(" ")[0] for p in problems] == [f"case-home.md:{n}:" for n in (2, 3, 6, 4)]
     assert "size" in problems[0] and "target" in problems[1]
@@ -531,13 +531,13 @@ def test_check_lists_the_bad_lines_of_every_file(tmp_path):
     "name, text, lines",
     [
         # A bad first line does not hide the lines under it, nor itself when it is a machine line.
-        ("case-home.md", "CASE home\nPROPOSE away_rate 6 lineup | a | b\n", [1, 2]),
-        ("case-home.md", "PROPOSE away_rate 6 lineup | a | b\nPROPOSE home_rate -6 lineup | a | b\n", [1, 1, 2]),
+        ("case-home.md", "CASE home\nPROPOSE away_rate 6 lineup | a | sheet: Style\n", [1, 2]),
+        ("case-home.md", "PROPOSE away_rate 6 lineup | a | sheet: Style\nPROPOSE home_rate -6 lineup | a | sheet: Style\n", [1, 1, 2]),
         ("case-home.md", "# Home\nCASE home 401878735\nPROPOSE NONE\n", [1, 2]),
         ("case-home.md", "CASE sideways 999\nPROPOSE NONE\n", [1, 1]),
         # A malformed PROPOSE still counts as one: no "no PROPOSE line" beside it, and it has a place in the limit.
-        ("case-home.md", "CASE home 401878735\npropose away_rate -6 lineup | a | b\n", [2]),
-        ("case-home.md", "CASE home 401878735\nPROPOSE x\n" + "PROPOSE away_rate -1 lineup | a | b\n" * 3, [2, 5]),
+        ("case-home.md", "CASE home 401878735\npropose away_rate -6 lineup | a | sheet: Style\n", [2]),
+        ("case-home.md", "CASE home 401878735\nPROPOSE x\n" + "PROPOSE away_rate -1 lineup | a | sheet: Style\n" * 3, [2, 5]),
         ("case-home.md", "CASE home 401878735\n\nProse.\nKILL\n", [4, 1]),
         ("case-home.md", "", [1]),
         ("notes-away.md", "NOTES Arsenal 401878735\nFACT mood confirmed | a | b | c\nProse.\nQUIET manager\n", [2, 3, 4]),
@@ -576,3 +576,58 @@ def test_check_holds_a_change_to_the_two_teams(tmp_path):
     assert formats.check_run(run) == [
         "match-so-far.md:4: unknown team 'Palace', expected one of: Crystal Palace, Arsenal"
     ]
+
+
+SECTION_SOURCES = [f"sheet: {name}" for name in ("Match", "Baseline", *sheet.SECTIONS)]
+NOTES = ["notes-home.md", "notes-away.md"]
+LIVE_FILES = ["live.md", "match-so-far.md"]
+
+
+def case_citing(run, source):
+    return write(run, "case-home.md", f"CASE home 401878735\nPROPOSE home_rate +5 tactics | a | {source}\n")
+
+
+def unknown_source(source, files):
+    return f"case-home.md:2: unknown source {source!r}, expected one of: {', '.join([*SECTION_SOURCES, *files])}"
+
+
+# The folder has none of the cited files: in a live run the notes are in an earlier run's folder.
+@pytest.mark.parametrize(
+    "state, sources",
+    [
+        ("pre-expected", [*SECTION_SOURCES, *NOTES]),
+        ("pre-confirmed", NOTES),
+        ("half-time", [*SECTION_SOURCES, *NOTES, *LIVE_FILES]),
+        ("live-60", [*NOTES, *LIVE_FILES]),
+    ],
+)
+def test_the_sources_a_proposal_may_cite(tmp_path, state, sources):
+    run = run_folder(tmp_path, state=state)
+    for source in sources:
+        case_citing(run, source)
+        assert formats.check_run(run) == []
+
+
+@pytest.mark.parametrize("state, files", [("pre-expected", NOTES), ("live-60", [*NOTES, *LIVE_FILES])])
+@pytest.mark.parametrize(
+    "source",
+    ["sheet: Arsenal", "sheet: scoring", "sheet:Scoring", "sheet: Scoring, Timing", "Scoring", "sheet.md", "b",
+     "case-away.md", "../notes-home.md", "notes-home.md, sheet: Players"],
+)
+def test_a_proposal_may_cite_nothing_else(tmp_path, source, state, files):
+    run = run_folder(tmp_path, state=state)
+    case_citing(run, source)
+    assert formats.check_run(run) == [unknown_source(source, files)]
+
+
+@pytest.mark.parametrize("name", LIVE_FILES)
+def test_the_live_files_are_refused_before_kickoff(tmp_path, name):
+    run = run_folder(tmp_path)
+    path = case_citing(run, name)
+    # Its being there changes nothing: the run's state decides.
+    write(run, "live.md", "LIVE\n")
+    assert formats.check_run(run) == [unknown_source(name, NOTES)]
+    with pytest.raises(GolazoError) as err:
+        formats.parse_case(path)
+    assert str(err.value) == unknown_source(name, NOTES)
+    assert formats.parse_case(path, live=True).proposals[0].source == name

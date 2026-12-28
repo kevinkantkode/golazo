@@ -118,7 +118,7 @@ def load(run_dir: Path, *, live: bool) -> Applied:
             raise GolazoError(f"{run_dir}: {name} is missing")
     cases = {}
     for brief, file in CASE_FILES.items():
-        case = parse_case(run_dir / file)
+        case = parse_case(run_dir / file, live=live)
         # `price` can run without a clean `check`. The wording is check_run's.
         if case.event_id != expected:
             raise GolazoError(f"{file}:1: event id {case.event_id} is not this match ({expected})")

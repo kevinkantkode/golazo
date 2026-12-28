@@ -212,6 +212,22 @@ def test_load_holds_a_case_file_to_its_brief_and_match(tmp_path, text, message):
     assert message in formats.check_run(run)
 
 
+def test_load_refuses_a_source_that_check_refuses(tmp_path):
+    text = CASE_TEXTS["case-tight.md"].replace("sheet: Scoreline profile", "sheet: Arsenal")
+    run = write_run(tmp_path, cases={"case-tight.md": text})
+    with pytest.raises(GolazoError, match="^case-tight.md:2: unknown source 'sheet: Arsenal', expected one of: ") as err:
+        rulings.load(run, live=False)
+    assert formats.check_run(run) == [str(err.value)]
+
+
+def test_load_takes_the_live_files_as_sources_in_a_live_run(tmp_path):
+    text = CASE_TEXTS["case-tight.md"].replace("sheet: Scoreline profile", "live.md")
+    run = write_run(tmp_path, state="half-time", cases={"case-tight.md": text})
+    assert rulings.load(run, live=True).tempo_factor == pytest.approx(0.95)
+    with pytest.raises(GolazoError, match="unknown source 'live.md'"):
+        rulings.load(run, live=False)
+
+
 def test_load_needs_the_rulings(tmp_path):
     with pytest.raises(GolazoError) as err:
         rulings.load(write_run(tmp_path, rulings=None), live=False)

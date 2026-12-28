@@ -15,6 +15,7 @@ from typing import TypeVar
 
 from golazo import rundir
 from golazo.errors import GolazoError
+from golazo.sheet import SECTIONS
 
 TARGETS = ("home_rate", "away_rate", "tempo")
 KIND_CAPS = {"lineup": 12.0, "tactics": 8.0, "context": 4.0, "in-play": 10.0}
@@ -33,10 +34,14 @@ CASE_FILES = {
 }
 NOTE_CATEGORIES = ("availability", "selection", "manager", "player-xg", "other")
 CHANGE_LABELS = ("attack", "defend", "control", "like-for-like", "forced")
-FRAGILE_SECTIONS = (
-    "Baseline", "Scoring", "Timing", "Game state", "Scoreline profile", "Style",
-    "Players", "Eleven", "Schedule", "Table", "Corners",
+FRAGILE_SECTIONS = ("Baseline", *SECTIONS)
+# What a proposal may cite. By name and state only: a live run's notes are in an earlier run's folder.
+SOURCES = (
+    *(f"sheet: {section}" for section in ("Match", *FRAGILE_SECTIONS)),
+    "notes-home.md",
+    "notes-away.md",
 )
+LIVE_SOURCES = (*SOURCES, "live.md", "match-so-far.md")
 
 SEPARATOR = " | "
 CASE_KEYWORDS = ("CASE", "PROPOSE", "KILL")
@@ -249,7 +254,7 @@ def _strict(read: Callable[[Path, list[GolazoError]], T], path: Path) -> T:
 # raise the first error instead.
 
 
-def _read_case(path: Path, errors: list[GolazoError]) -> Case:
+def _read_case(path: Path, errors: list[GolazoError], *, live: bool = False) -> Case:
     first, header, lines = _open(
         path, errors, r"CASE (\S+) ([0-9]+)", "CASE <brief> <event_id>", CASE_KEYWORDS
     )
@@ -290,17 +295,18 @@ def _read_case(path: Path, errors: list[GolazoError]) -> Case:
                 path, number, line, r"PROPOSE (\S+) (\S+) (\S+)",
                 "PROPOSE <target> <size> <kind> | <fact> | <source>",
             )
-            proposals.append(Proposal(
-                path.name, count, number, target,
-                _size(path, number, target, size, kind), kind, fact, source,
-            ))
+            percent = _size(path, number, target, size, kind)
+            _known(path, number, "source", source, LIVE_SOURCES if live else SOURCES)
+            proposals.append(
+                Proposal(path.name, count, number, target, percent, kind, fact, source)
+            )
     if not count and not none:
         errors.append(_error(path, first, "no PROPOSE line, a thin case says PROPOSE NONE"))
     return Case(brief, event_id, tuple(proposals), kill)
 
 
-def parse_case(path: Path) -> Case:
-    return _strict(_read_case, path)
+def parse_case(path: Path, *, live: bool = False) -> Case:
+    return _strict(partial(_read_case, live=live), path)
 
 
 def parse_rulings(path: Path, errors: list[GolazoError] | None = None) -> tuple[Ruling, ...]:
@@ -482,7 +488,7 @@ def check_run(run_dir: Path) -> list[str]:
     readers: dict[str, Callable[[Path, list[GolazoError]], Notes | SoFar | Case | Wildcard]] = {
         **dict.fromkeys(note_sides, _read_notes),
         "match-so-far.md": partial(_read_sofar, teams=(home, away)),
-        **dict.fromkeys(briefs, _read_case),
+        **dict.fromkeys(briefs, partial(_read_case, live=live)),
         "wildcard.md": _read_wildcard,
     }
     problems: list[str] = []
