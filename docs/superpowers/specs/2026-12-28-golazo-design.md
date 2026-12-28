@@ -469,7 +469,7 @@ The sheet is the shared fact file. Every section has a fixed heading, so a worke
 | Style | Averages over the minutes window: possession, passes, crosses, long balls, tackles plus interceptions, clearances, fouls. | Summaries |
 | Players | One row per player with minutes in the window: listed position, usual position, starts, share of the team's minutes, and per 90: goals, assists, shots, shots on target. Season totals. Shares of the squad's goals and of its shots on target: of those by the players on the roster, own goals not counted. A label says that the season columns and the squad shares come from the feed's roster and can be a match behind or ahead of the window columns. `season figures behind the window for:` names each player with more goals, assists, shots or shots on target in the window than in the season. `roster goals` and `on the roster with no minutes in the window:`, as below. | Summaries, roster, season file, scoreboards |
 | Eleven | The usual eleven and its most-used formation. The confirmed eleven, formation and bench when published, otherwise `team sheet not published`. `MISSING`: each usual starter not in the confirmed eleven, with his share of minutes. `NEW`: each confirmed starter with under half the minutes. The last two starting elevens in the window, as below. | Summaries |
-| Schedule | The last match: date, competition, opponent, result. The current league runs, as below. Days since. Matches in the last 14 days. The next two fixtures: date, competition, opponent. Days until the next. | ESPN, season file |
+| Schedule | The last matches the feed lists: date, competition, opponent, result. The current league runs, as below. Days since. Matches in the last 14 days. The next two fixtures: date, competition, opponent. Days until the next. | ESPN, season file |
 | Table | Rank, played, points, goal difference, games left. The gap in points to first place. The Champions League places and the relegation zone, each worded for the side of the line the team is on, as below. | Standings |
 | Corners | Corners won and conceded per match, the league rank of each, and `flag: yes` when either rank is in the league's top three or bottom three. | Season file |
 
@@ -548,7 +548,7 @@ The baseline and `backtest` are built first. The decay and the blend weight are 
 
 ### The grid
 
-The probability of each score from 0-0 to 10-10 is the product of two Poisson probabilities at the adjusted rates, times the low-score correction, renormalised. Every market, the branches included, is read from this one grid, so they cannot contradict each other. The branches recombine to the headline exactly. In a live run the grid is the one the remainder function gives.
+The probability of each score from 0-0 to 10-10 is the product of two Poisson probabilities at the adjusted rates, times the low-score correction, renormalised. Every market except the scorers and the corners line is read from this one grid, and so are the branches, so they cannot contradict each other. The branches recombine to the headline exactly. In a live run the grid is the one the remainder function gives.
 
 ### Markets in `priced.md`
 
@@ -841,7 +841,7 @@ The one voice that assumes the consensus is wrong. It writes how the most likely
 |---|---|
 | Given | The same files as an advocate, and its output path. |
 | Target | The result with the highest baseline probability, from the sheet's Baseline section, or from `live.md` in a live run. |
-| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming a sheet number the baseline leans on, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. When a step runs against its figure, say so in the step and give the figure. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
+| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. When a step runs against its figure, say so in the step and give the figure. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
 | Must not | Write a `FRAGILE` line with no sheet number behind it. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Propose an adjustment or a size. State a probability. Search the web. Run `golazo`. |
 
 What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents, a key player just back.
@@ -1158,7 +1158,7 @@ The favourite scored first and still drew. Before kickoff the model gave that se
 
 ## 20. Known simplifications
 
-Each is marked in the code with a `ponytail:` comment naming its ceiling and the upgrade. The order and timing of goals is marked with a plain comment beside the branch weights.
+Each one that lives in the code is marked there with a `ponytail:` comment naming its ceiling and the upgrade. The order and timing of goals is marked with a plain comment beside the branch weights.
 
 | Simplification | Ceiling | Upgrade |
 |---|---|---|

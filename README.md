@@ -38,9 +38,9 @@ The skill runs these, except `price`, which the judge runs, and `score` and `bac
 | Command | What it does |
 |---|---|
 | `golazo open HOME AWAY [--date YYYY-MM-DD]` | Finds the fixture, creates the run folder, writes `match.json` and prints the folder's path |
-| `golazo sheet RUN_DIR` | Writes the fact sheet and the baseline |
+| `golazo sheet RUN_DIR` | Writes the fact sheet and the baseline. Refused once the run is priced |
 | `golazo live RUN_DIR` | Writes the state of a match at half-time or in play, once per run |
-| `golazo check RUN_DIR` | Checks the workers' files against their formats. Prints `OK`, or every bad line |
+| `golazo check RUN_DIR` | Checks the workers' files against their formats, and the score, the minute and the most likely result they repeat against the run's own files. Prints `OK`, or every bad line |
 | `golazo price RUN_DIR` | Checks the rulings, applies them and prices every market, once per run. In a live run it fetches the match again, prices the rest of it from that minute and score, and writes a `CHANGED` line for each difference from `live.md` in the score, the players sent off and the substitutions |
 | `golazo record RUN_DIR` | Writes `record.json` for a run that has been priced and read |
 | `golazo score` | Compares every recorded run with the results and prints a report |
@@ -114,7 +114,9 @@ Over 2.5 has no mark. There the baseline is worse than the base rates in `eng.1`
 - **ESPN's site feed**: fixtures, team sheets, events, squads and the table. It is undocumented and can change without notice, so only the modules in `golazo/data/` read it. A missing field is an error that names it. In play, one match was watched, on 2026-12-28, up to minute 48. Its status names were `STATUS_FIRST_HALF` (`STATUS_IN_PROGRESS` in two early captures), `STATUS_HALFTIME` and `STATUS_SECOND_HALF`. `displayClock` was present throughout, frozen at `45'+2'` during the interval, and a `halftime` key event marked the interval. No substitution or red card happened while it was watched, so how the feed shows them in play has not been seen.
 - **football-data.co.uk**: season files with results, shots, corners and closing odds. The odds are read only by `score` and `backtest`, never in a run.
 
-Neither needs a key. The `gatherer` finds team news by web search.
+Neither needs a key. The `gatherer` finds team news by web search. A request that fails for a reason that can pass, such as a dropped connection, is tried three times.
+
+Responses that can no longer change are kept in `.cache/golazo` under the folder the command runs in, which is not committed. Set the environment variable `GOLAZO_CACHE` to keep them in another folder.
 
 ## More
 
