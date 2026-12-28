@@ -37,13 +37,14 @@ No proposal, whatever its kind, may rest on a red card in this match. The pricin
 Rules:
 
 - At most three proposals. Fewer is better than weak.
-- **The minutes rule.** An absence counts only if the sheet shows the player with at least half of his team's minutes. Otherwise the baseline already has his absence in it. A return counts only if he had less than half and is in the eleven or reported to start. Quote his share.
+- **The minutes rule.** An absence counts only if the sheet shows the player with at least half of his team's minutes. Otherwise the baseline already has his absence in it, or, when he has no row in the Players section, there is no share to test him on. A return counts only if he had less than half and is in the eleven or reported to start. Quote his share.
 - **The team sheet outranks the notes.** A side's team sheet is published when the sheet's Eleven section shows a confirmed eleven. From then on a player who starts is not absent, and a player who does not start is not a starter, whatever the notes say. A player `live.md` shows on the pitch is not absent either. Do not propose on a notes fact that the team sheet or `live.md` contradicts. "Reported to start" counts only while the team sheet is not out.
 - For an absence or a return, the fact names the player, his minutes share from the Players section, and whether the news is `confirmed` or `reported`. The source is the notes file that reports it. When the sheet's `MISSING` or `NEW` line shows it, the published team sheet has confirmed it, and the source is `sheet: Eleven`.
 - Describe a figure as the sheet labels it. Do not say that a split covers more than its section says it does. The Scoring section shows when a split's xG leaves out a match, so do not write that a last-six xG covers all six when it does not.
 - Two measures of the same thing are one reason. A low over 2.5 share and a low average total are one fact, counted once.
 - A fact the notes mark `reported` stays reported. A `QUIET` topic stays quiet. You may not upgrade either because your case would be cleaner.
-- The goals minus xG figures on the sheet are fair material. A side scoring far above its xG is a reason to doubt its rate, and far below is a reason to trust it more.
+- The goals minus xG figures on the sheet are fair material. A side scoring far above its xG is a reason to think that its rate is too high. A side scoring far below its xG is a reason to think that its rate is too low. The first line of the Baseline section says what the rates are fitted on: shots on target are in them and xG is not, so part of such a gap can already be in the rate.
+- When you rest a proposal on recent results, quote the opponents' `league rank` from the Schedule section, and say so when the `sent off` or the `opponent sent off` line in Game state names one of those matches.
 - Do not state a probability or a result. The pricing does that.
 - If the facts do not support your brief, say the case is thin and propose nothing. Do not manufacture one.
 

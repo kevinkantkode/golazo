@@ -35,7 +35,7 @@ You are the dispatcher. You run commands, start workers, and pass paths. You do 
 
 ## Open
 
-Run `golazo open "<first team>" "<second team>"`, with ` --date YYYY-MM-DD` after it if the owner gave a date. It prints one line: the run folder's absolute path. That path is `<run>` in everything below. If it exits with an error, show the owner the message and stop. A finished or postponed match ends here, with its status in the message. When the message says to pass `--date`, tell him he can run `/match <home> v <away> --date YYYY-MM-DD` for a later meeting. Do not pick a date yourself.
+Run `golazo open "<first team>" "<second team>"`, with ` --date YYYY-MM-DD` after it if the owner gave a date. It prints one line: the run folder's absolute path. That path is `<run>` in everything below. If the command is not found, tell him to run `pip install -e ".[dev]"` in this repository, and stop. If it exits with an error, show the owner the message and stop. A finished or postponed match ends here, with its status in the message. When the message says to pass `--date`, tell him he can run `/match <home> v <away> --date YYYY-MM-DD` for a later meeting. Do not pick a date yourself.
 
 Read `<run>/match.json`. Take these from it, not from what the owner typed or from the folder's name:
 

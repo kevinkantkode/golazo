@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from golazo import live
+from golazo import formats, live, price
 from golazo.formats import (
     CASE_FILES,
     CHANGE_LABELS,
@@ -84,6 +84,12 @@ def test_the_advocate_is_told_the_sources_check_accepts():
     assert shared in judge
 
 
+def test_the_gatherer_is_told_which_topics_check_requires():
+    [sentence] = re.findall(r"[^.]*\brefuses\b[^.]*\.", frontmatter("gatherer")[1])
+    assert tuple(re.findall(r"`([a-z-]+)`", sentence)) == formats.NOTE_TOPICS
+    assert "`FACT` or `QUIET` line" in sentence
+
+
 def test_the_read_comes_in_the_order_the_owner_needs_it():
     step = frontmatter("judge")[1].split("\n## Step 3: Write the read\n")[1]
     assert re.findall(r"^\d\. \*\*(.+?)\.\*\*", step, re.MULTILINE) == [
@@ -115,8 +121,17 @@ def test_the_judge_names_the_sheet_lines_as_the_sheet_prints_them():
         "changes between them",
         "roster goals",
         "on the roster with no minutes in the window",
+        "league rank",
+        "sent off",
+        "opponent sent off",
+        "still to be played before this match",
     ):
         assert f"`{label}`" in judge and f'"{label}' in sheet, label
+    # The advocates and the wild card are sent to two of them, and the gatherer to a column.
+    for name in ("advocate", "wildcard"):
+        body = frontmatter(name)[1]
+        assert "`league rank`" in body and "the `sent off` or the `opponent sent off` line in Game state" in body
+    assert "`season goals` column" in frontmatter("gatherer")[1] and '"season goals",' in sheet
 
 
 def test_the_workers_name_the_live_labels_as_the_code_prints_them():
@@ -126,7 +141,7 @@ def test_the_workers_name_the_live_labels_as_the_code_prints_them():
         assert f"`{heading}`" in worker and f'"{heading}": ' in live_source, heading
     for printed in (live.NO_COMMENTARY, live.UNKNOWN, live._clock(45, 2)):
         assert f"`{printed}`" in reader, printed
-    assert f"`{live.GOALS_LEFT}`" in judge
+    assert f"`{live.GOALS_LEFT}`" in judge and f"`{price.ADDED_TIME}`" in judge
     # One quantity, one name: the workers read it in live.md and the judge in priced.md.
     assert 'f"{GOALS_LEFT}: home ' in live_source and "_rates(match, GOALS_LEFT, " in price_source
     for heading in ("Rates", "Next goal", "Corners", "Branches"):
@@ -160,7 +175,7 @@ def test_skill_frontmatter():
     assert "$ARGUMENTS" in text
     for name in EXPECTED:
         assert f"`{name}`" in text
-    assert "golazo open" in text
+    assert '\nRun `golazo open "<first team>" "<second team>"`, with ` --date YYYY-MM-DD` after it if' in text
     assert "golazo price" not in text.split("## What you must not do")[0]
 
 
