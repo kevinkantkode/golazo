@@ -354,14 +354,24 @@ def _scoring(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
         ("goals minus xG for, total", [s.goals_minus_xg_for for s in splits]),
         ("goals minus xG against, total", [s.goals_minus_xg_against for s in splits]),
     )
-    return table_lines(
-        ("per match", "season", "last six", f"{team.venue} only"),
-        (
-            ("matches", *(f"played {fmt(s.played)}" for s in splits)),
-            ("matches behind the xG rows", *(f"matches with xG {fmt(s.xg_played)}" for s in splits)),
-            *((label, *map(fmt, values)) for label, values in figures),
+    # The season holds every match of the other two splits.
+    missing = [
+        f"no xG for: {row.date} v {names.by_espn_id(row.league, opponent).name}"
+        for row in splits[0].without_xg
+        for opponent in (row.home, row.away)
+        if opponent != team.team_id
+    ]
+    return [
+        *table_lines(
+            ("per match", "season", "last six", f"{team.venue} only"),
+            (
+                ("matches", *(f"played {fmt(s.played)}" for s in splits)),
+                ("matches behind the xG rows", *(f"matches with xG {fmt(s.xg_played)}" for s in splits)),
+                *((label, *map(fmt, values)) for label, values in figures),
+            ),
         ),
-    )
+        *(["", *missing] if missing else []),
+    ]
 
 
 def _timing(own_boards: Sequence[BoardMatch], team_id: str, coverage: str) -> list[str]:
@@ -412,9 +422,13 @@ def _profile(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
 
 
 def _players(lines: Sequence[PlayerLine]) -> list[str]:
+    behind = [line.name for line in lines if line.roster_behind]
     return [
         "starts, minutes share and the per-90 figures: over the minutes window",
-        f"season columns, share of team goals and share of team on target: {PUBLISHED}",
+        f"season columns and squad shares: from the feed's roster, {PUBLISHED};"
+        " they can be a match behind or ahead of the window columns",
+        "squad shares: of the goals scored, and of the shots put on target, by the players on the"
+        " roster; own goals are not counted",
         "",
         *table_lines(
             (
@@ -431,8 +445,8 @@ def _players(lines: Sequence[PlayerLine]) -> list[str]:
                 "season assists",
                 "season shots",
                 "season on target",
-                "share of team goals",
-                "share of team on target",
+                "share of squad goals",
+                "share of squad on target",
             ),
             (
                 (
@@ -460,6 +474,7 @@ def _players(lines: Sequence[PlayerLine]) -> list[str]:
                 for line in lines
             ),
         ),
+        *(["", f"season figures behind the window for: {', '.join(behind)}"] if behind else []),
     ]
 
 
@@ -545,6 +560,20 @@ def _schedule(team: _Team, kickoff: datetime) -> list[str]:
 
 def _standing(table: Sequence[TableRow], team_id: str) -> list[str]:
     view = teamstats.table_view(table, team_id)
+    if view.gap_cl is None:
+        champions_league = f"Champions League places: {fmt(None)}"
+    elif view.in_cl:
+        champions_league = (
+            f"in the Champions League places; {_points(view.gap_cl)} ahead of the first team outside them"
+        )
+    else:
+        champions_league = f"{_points(-view.gap_cl)} behind the last Champions League place"
+    if view.gap_drop is None:
+        relegation = f"relegation zone: {fmt(None)}"
+    elif view.in_drop:
+        relegation = f"in the relegation zone; {_points(-view.gap_drop)} from safety"
+    else:
+        relegation = f"{_points(view.gap_drop)} above the relegation zone"
     return [
         PUBLISHED,
         "",
@@ -554,11 +583,14 @@ def _standing(table: Sequence[TableRow], team_id: str) -> list[str]:
         f"goal difference: {fmt(view.goal_difference)}",
         f"games left: {fmt(view.games_left)}",
         "",
-        "each gap is this team's points minus the points in that place",
-        f"gap to first place: {fmt(view.gap_first)}",
-        f"gap to the last Champions League place: {fmt(view.gap_cl)}",
-        f"gap to the first relegation place: {fmt(view.gap_drop)}",
+        f"gap to first place (this team's points minus the leader's): {fmt(view.gap_first)}",
+        champions_league,
+        relegation,
     ]
+
+
+def _points(count: int) -> str:
+    return f"{fmt(count)} point{'' if count == 1 else 's'}"
 
 
 def _corners(rows: Sequence[MatchRow], team_id: str) -> list[str]:

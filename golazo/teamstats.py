@@ -25,7 +25,7 @@ class Split:
 
     The xg and goals_minus_xg figures cover only the xg_played matches that have both sides' xG:
     a row topped up from a scoreboard has none. So goals_for less xg_for can disagree with
-    goals_minus_xg_for.
+    goals_minus_xg_for. without_xg holds the other matches, oldest first.
     """
 
     played: int
@@ -40,6 +40,7 @@ class Split:
     goals_minus_xg_for: float | None
     goals_minus_xg_against: float | None
     xg_played: int = 0
+    without_xg: tuple[MatchRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,11 @@ class Corners:
 
 @dataclass(frozen=True)
 class TableView:
-    """A gap is the team's points minus the other row's, so it is negative when behind."""
+    """A gap is the team's points minus the other row's, so it is negative when behind.
+
+    gap_cl and gap_drop are to the nearest team across the zone's line: the zone's edge for a team
+    outside it, and the first team outside for a team in it, which is what in_cl and in_drop say.
+    """
 
     rank: int
     played: int
@@ -108,6 +113,8 @@ class TableView:
     gap_first: int
     gap_cl: int | None
     gap_drop: int | None
+    in_cl: bool = False
+    in_drop: bool = False
 
 
 @dataclass(frozen=True)
@@ -123,6 +130,7 @@ class ScheduleView:
 class _Game:
     """A season row from one team's side: each pair is its own figure, then the opponent's."""
 
+    row: MatchRow
     goals: tuple[int, int]
     half_time: tuple[int | None, int | None]
     shots: tuple[int | None, int | None]
@@ -151,6 +159,7 @@ def scoring(
         goals_minus_xg_for=_goals_minus_xg((g.goals[0], g.xg[0]) for g in with_xg),
         goals_minus_xg_against=_goals_minus_xg((g.goals[1], g.xg[1]) for g in with_xg),
         xg_played=len(with_xg),
+        without_xg=tuple(g.row for g in games if None in g.xg),
     )
 
 
@@ -230,8 +239,10 @@ def table_view(table: Sequence[TableRow], team: str) -> TableView:
     own = next((row for row in ranked if row.team_id == team), None)
     if own is None:
         raise GolazoError(f"team {team} is not in the league table")
-    champions_league = [row for row in ranked if row.zone in CHAMPIONS_LEAGUE]
-    relegation = [row for row in ranked if row.zone in RELEGATION]
+    in_cl, in_drop = own.zone in CHAMPIONS_LEAGUE, own.zone in RELEGATION
+    # The teams on the other side of each line, from which the nearest one is taken.
+    across_cl = [row for row in ranked if (row.zone in CHAMPIONS_LEAGUE) != in_cl]
+    across_drop = [row for row in ranked if (row.zone in RELEGATION) != in_drop]
     return TableView(
         rank=own.rank,
         played=own.played,
@@ -239,8 +250,10 @@ def table_view(table: Sequence[TableRow], team: str) -> TableView:
         goal_difference=own.goals_for - own.goals_against,
         games_left=2 * (len(table) - 1) - own.played,
         gap_first=own.points - ranked[0].points,
-        gap_cl=own.points - champions_league[-1].points if champions_league else None,
-        gap_drop=own.points - relegation[0].points if relegation else None,
+        gap_cl=own.points - across_cl[0 if in_cl else -1].points if across_cl else None,
+        gap_drop=own.points - across_drop[-1 if in_drop else 0].points if across_drop else None,
+        in_cl=in_cl,
+        in_drop=in_drop,
     )
 
 
@@ -274,6 +287,7 @@ def _games(rows: Sequence[MatchRow], team: str, venue: str | None = None) -> lis
         at_home = row.home == team
         games.append(
             _Game(
+                row=row,
                 goals=_own_first(at_home, row.home_goals, row.away_goals),
                 half_time=_own_first(at_home, row.ht_home, row.ht_away),
                 shots=_own_first(at_home, row.home_shots, row.away_shots),

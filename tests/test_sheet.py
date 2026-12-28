@@ -267,9 +267,87 @@ def test_figures_that_are_not_cut_off_at_kickoff_say_so(run):
     text = (run / "sheet.md").read_text()
     published = "as published when this sheet was written; may include matches from kickoff day on"
     assert published in section(text, "Arsenal", "Table")
-    players = section(text, "Arsenal", "Players")
-    assert f"season columns, share of team goals and share of team on target: {published}" in players
+    players = section(text, "Arsenal", "Players").splitlines()
     assert "starts, minutes share and the per-90 figures: over the minutes window" in players
+    assert (
+        f"season columns and squad shares: from the feed's roster, {published};"
+        " they can be a match behind or ahead of the window columns"
+    ) in players
+
+
+def test_the_goal_share_is_of_the_squads_goals(run):
+    players = section((run / "sheet.md").read_text(), "Arsenal", "Players")
+    assert "| share of squad goals | share of squad on target |" in players
+    assert "share of team" not in players
+    assert (
+        "squad shares: of the goals scored, and of the shots put on target, by the players on the roster;"
+        " own goals are not counted"
+    ) in players.splitlines()
+
+
+def test_a_roster_behind_the_window_is_named(run, web):
+    lag = "season figures behind the window for: "
+    # The ten matches of the window are one saved match, so the saved roster is behind.
+    players = section((run / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
+    assert players[-3].startswith("| ") and players[-2] == ""
+    assert players[-1].startswith(lag) and "Kai Havertz" in players[-1]
+    # Nobody at Palace is on the saved roster, which is Arsenal's: nothing to compare.
+    assert lag not in section((run / "sheet.md").read_text(), "Crystal Palace", "Players")
+
+    def rebuilt(assists):
+        roster = json.loads((FIXTURES / "roster.json").read_text())
+        for player in roster["athletes"]:
+            splits = (player.get("statistics") or {}).get("splits") or {}
+            for group in splits.get("categories", []):
+                for stat in group["stats"]:
+                    if stat["name"] in ("totalGoals", "goalAssists", "totalShots", "shotsOnTarget"):
+                        late = stat["name"] == "goalAssists" and player["displayName"] == "Martin Ødegaard"
+                        stat["value"] = assists if late else 99.0
+        web.add("eng.1/teams/359/roster", json.dumps(roster).encode())
+        sheet.build_sheet(run, today=DAY)
+        return section((run / "sheet.md").read_text(), "Arsenal", "Players").splitlines()
+
+    assert not any(line.startswith(lag) for line in rebuilt(99.0))
+    assert rebuilt(0.0)[-1] == f"{lag}Martin Ødegaard"
+
+
+def test_the_table_says_which_side_of_each_line_a_team_is_on(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    assert section(text, "Fulham", "Table").splitlines()[-3:] == [
+        "gap to first place (this team's points minus the leader's): -25",
+        "17 points behind the last Champions League place",
+        "in the relegation zone; 1 point from safety",
+    ]
+    assert section(text, "Arsenal", "Table").splitlines()[-3:] == [
+        "gap to first place (this team's points minus the leader's): 0",
+        "in the Champions League places; 10 points ahead of the first team outside them",
+        "25 points above the relegation zone",
+    ]
+
+
+def test_a_zone_that_no_row_has_is_not_available(run, web):
+    standings = (FIXTURES / "standings.json").read_text()
+    web.add("soccer/eng.1/standings", standings.replace("Champions League", "New").replace("Relegation", "New").encode())
+    sheet.build_sheet(run, today=DAY)
+    table = section((run / "sheet.md").read_text(), "Arsenal", "Table").splitlines()
+    assert "Champions League places: N/A" in table and "relegation zone: N/A" in table
+
+
+def test_the_matches_without_xg_are_named(web, tmp_path):
+    fulham_before_its_first_match(web, tmp_path)
+    # The season file stops before this board, so Palace 1-1 Arsenal comes from it, with no xG.
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    sheet.build_sheet(tmp_path, today=date(2026, 12, 28))
+    text = (tmp_path / "sheet.md").read_text()
+    scoring = section(text, "Arsenal", "Scoring")
+    assert "| played 17 | played 6 | played 9 |" in scoring
+    assert "| matches with xG 16 | matches with xG 5 | matches with xG 8 |" in scoring
+    lines = scoring.splitlines()
+    named = lines.index("no xG for: 2026-12-27 v Crystal Palace")
+    assert lines[named - 2].startswith("| goals minus xG against") and lines[named - 1] == lines[named + 1] == ""
+    assert "no xG for" not in section(text, "Fulham", "Scoring")
 
 
 def test_missing_and_new_name_the_player_and_his_share(run, web):

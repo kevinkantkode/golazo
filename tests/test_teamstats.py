@@ -13,6 +13,7 @@ from tests.conftest import FIXTURES
 
 ROWS = history.parse_season("eng.1", (FIXTURES / "E0_2627.csv").read_text("utf-8-sig"), strict=True)
 ARSENAL, PALACE, CHELSEA, FOREST, UNITED = "359", "384", "363", "393", "360"
+FULHAM, SPURS, IPSWICH = "370", "367", "373"
 
 
 @pytest.fixture
@@ -108,10 +109,18 @@ def test_corners():
 def test_table(web):
     web.add("soccer/eng.1/standings", "standings.json")
     table = espn_team.standings("eng.1")
-    assert teamstats.table_view(table, ARSENAL) == TableView(1, 17, 38, 14, 21, 0, 8, 25)
-    assert teamstats.table_view(table, PALACE) == TableView(19, 17, 13, -16, 21, -25, -17, 0)
+    # First, over Aston Villa in 5th (28) and Fulham in 18th (13).
+    assert teamstats.table_view(table, ARSENAL) == TableView(1, 17, 38, 14, 21, 0, 10, 25, in_cl=True)
+    # In the zone, under Manchester United in 17th (14) and Liverpool in 4th (30).
+    assert teamstats.table_view(table, FULHAM) == TableView(18, 17, 13, -12, 21, -25, -17, -1, in_drop=True)
+    assert teamstats.table_view(table, PALACE) == TableView(19, 17, 13, -16, 21, -25, -17, -1, in_drop=True)
+    spurs = teamstats.table_view(table, SPURS)
+    assert (spurs.rank, spurs.points, spurs.gap_cl, spurs.gap_drop) == (11, 23, -7, 10)
+    assert (spurs.in_cl, spurs.in_drop) == (False, False)
     no_zones = [replace(row, zone=None) for row in table]
-    assert teamstats.table_view(no_zones, ARSENAL).gap_cl is None
+    for team in (ARSENAL, FULHAM):
+        view = teamstats.table_view(no_zones, team)
+        assert (view.gap_cl, view.gap_drop, view.in_cl, view.in_drop) == (None, None, False, False)
 
 
 def test_schedule(web):
@@ -156,6 +165,8 @@ def test_goals_minus_xg_leaves_out_goals_from_rows_without_xg():
     assert (s.played, s.xg_played) == (2, 1)
     assert (s.goals_for, s.xg_for, s.goals_minus_xg_for) == (2.5, 1.5, 0.5)
     assert (s.goals_against, s.xg_against, s.goals_minus_xg_against) == (2.5, 0.25, 0.75)
+    assert s.without_xg == (rows[1],)
+    assert teamstats.scoring(rows, ARSENAL, venue="home").without_xg == ()
 
 
 @pytest.mark.parametrize("status", ["STATUS_ABANDONED", "STATUS_SECOND_HALF"])
@@ -199,11 +210,14 @@ def test_a_team_missing_from_the_table_is_an_error():
         teamstats.table_view([], ARSENAL)
 
 
-def test_the_relegation_gap_is_to_the_first_relegation_place(web):
+def test_each_gap_is_to_the_nearest_team_across_the_line(web):
     web.add("soccer/eng.1/standings", "standings.json")
-    # The three relegation places are level in the fixture, which would hide the wrong choice.
-    table = [replace(row, points=15) if row.rank == 18 else row for row in espn_team.standings("eng.1")]
-    assert teamstats.table_view(table, PALACE).gap_drop == -2
+    # The relegation places are level in the fixture, which would hide the wrong choice.
+    points = {FULHAM: 12, PALACE: 11, IPSWICH: 9}
+    table = [replace(row, points=points.get(row.team_id, row.points)) for row in espn_team.standings("eng.1")]
+    # From above the zone the gap is to 18th, and from any place inside it to 17th, on 14.
+    assert teamstats.table_view(table, UNITED).gap_drop == 2
+    assert [teamstats.table_view(table, team).gap_drop for team in points] == [-2, -3, -5]
 
 
 def zoned(*places):
@@ -225,12 +239,12 @@ FRANCE = zoned((1, 35, "Champions League"), (3, 24, "Champions League"), (4, 23,
 
 @pytest.mark.parametrize(
     "table, gap_cl, gap_drop",
-    [(SPAIN, 22, 38), (GERMANY, 2, 18), (ITALY, 9, 30), (FRANCE, 11, 22)],
+    [(SPAIN, 24, 38), (GERMANY, 6, 18), (ITALY, 15, 30), (FRANCE, 12, 22)],
     ids=["esp.1", "ger.1", "ita.1", "fra.1"],
 )
 def test_the_leaders_gaps_with_each_leagues_labels(table, gap_cl, gap_drop):
     view = teamstats.table_view(table, "1")
-    assert (view.gap_cl, view.gap_drop) == (gap_cl, gap_drop)
+    assert (view.gap_cl, view.gap_drop, view.in_cl, view.in_drop) == (gap_cl, gap_drop, True, False)
 
 
 def test_an_unknown_zone_label_gives_none():

@@ -50,6 +50,31 @@ def test_a_starter_line(lines):
     assert havertz.figure == pytest.approx((0.5 * 90 / 86 + 0.5 * GPS * 270 / 86) * 86 / (86 + 540))
 
 
+def test_a_roster_behind_the_window_is_seen_in_any_count():
+    # The audited run, with the roster a match behind: only Havertz's goals hide it, 5 against 6.
+    counts = {
+        "Kai Havertz": ((5, 1, 11, 7), (6, 1, 22, 11)),
+        "Martin Ødegaard": ((3, 2, 15, 6), (5, 1, 24, 10)),
+        "Declan Rice": ((0, 2, 10, 4), (0, 6, 14, 3)),
+        "Ben White": ((0, 3, 1, 1), (0, 5, 1, 0)),
+        "Max Dowman": ((0, 0, 2, 1), (0, 0, 0, 0)),
+        "Scorer": ((2, 0, 2, 2), (1, 0, 2, 2)),
+        "Shooter": ((0, 0, 3, 0), (0, 0, 2, 0)),
+        "Level": ((1, 1, 1, 1), (1, 1, 1, 1)),
+    }
+    names = ("goals", "assists", "shots", "shots_on_target")
+    players = [make_player(name, **dict(zip(names, window, strict=True))) for name, (window, _) in counts.items()]
+    roster = [
+        espn_team.SquadPlayer(player.athlete_id, player.name, "F", 1, 0, *counts[player.name][1])
+        for player in players
+    ]
+    unlisted = make_player("Unlisted", goals=3)
+    found = squad.player_lines([home_match(*players, unlisted)], "10", roster, GPS)
+    assert [line.name for line in found if line.roster_behind] == [
+        "Martin Ødegaard", "Declan Rice", "Ben White", "Max Dowman", "Scorer", "Shooter",
+    ]
+
+
 def test_positions_and_shares(lines):
     white = lines["Ben White"]
     assert (white.listed_position, white.usual_position) == ("D", "RB")

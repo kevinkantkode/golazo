@@ -27,8 +27,9 @@ SHRINK_MINUTES = 540
 
 @dataclass(frozen=True)
 class PlayerLine:
-    """The listed position, the season counts and the two shares of the team's total come from the
+    """The listed position, the season counts and the two shares of the squad's total come from the
     roster, and are None for a player who is not on it. The rest covers the minutes window.
+    roster_behind is True when a window count is over the season's, which holds the window.
 
     figure is a scoring weight, not a rate: it is shrunk by minutes, which limits what one goal in
     a short appearance is worth but does not cancel it (see SHRINK_MINUTES). The per-90 figures
@@ -52,6 +53,7 @@ class PlayerLine:
     goal_share: float | None
     sot_share: float | None
     figure: float
+    roster_behind: bool
 
 
 @dataclass(frozen=True)
@@ -89,17 +91,28 @@ def player_lines(
         for player in players:
             appearances.setdefault(player.athlete_id, []).append(player)
     listed = {entry.athlete_id: entry for entry in roster}
-    team_goals = sum(entry.goals for entry in roster)
-    team_sot = sum(entry.shots_on_target for entry in roster)
+    squad_goals = sum(entry.goals for entry in roster)
+    squad_sot = sum(entry.shots_on_target for entry in roster)
 
     lines = []
     for athlete_id, games in appearances.items():
         minutes = sum(game.minutes for game in games)
         if minutes == 0:
             continue
-        goals90 = 90 * sum(game.goals for game in games) / minutes
-        sot90 = 90 * sum(game.shots_on_target for game in games) / minutes
+        goals = sum(game.goals for game in games)
+        assists = sum(game.assists for game in games)
+        shots = sum(game.shots for game in games)
+        sot = sum(game.shots_on_target for game in games)
+        goals90, sot90 = 90 * goals / minutes, 90 * sot / minutes
         entry = listed.get(athlete_id)
+        # Every count that the match feed and the roster both carry. Both cover this season's league
+        # matches only, so the window can have more only when the roster is behind.
+        behind = entry is not None and (
+            goals > entry.goals
+            or assists > entry.assists
+            or shots > entry.shots
+            or sot > entry.shots_on_target
+        )
         lines.append(
             PlayerLine(
                 athlete_id=athlete_id,
@@ -109,18 +122,19 @@ def player_lines(
                 starts=sum(game.starter for game in games),
                 minutes_share=minutes / (90 * len(line_ups)),
                 goals90=goals90,
-                assists90=90 * sum(game.assists for game in games) / minutes,
-                shots90=90 * sum(game.shots for game in games) / minutes,
+                assists90=90 * assists / minutes,
+                shots90=90 * shots / minutes,
                 sot90=sot90,
                 season_goals=entry.goals if entry else None,
                 season_assists=entry.assists if entry else None,
                 season_shots=entry.shots if entry else None,
                 season_sot=entry.shots_on_target if entry else None,
-                goal_share=entry.goals / team_goals if entry and team_goals else None,
-                sot_share=entry.shots_on_target / team_sot if entry and team_sot else None,
+                goal_share=entry.goals / squad_goals if entry and squad_goals else None,
+                sot_share=entry.shots_on_target / squad_sot if entry and squad_sot else None,
                 figure=scorer_figure(goals90, sot90, goals_per_sot)
                 * minutes
                 / (minutes + SHRINK_MINUTES),
+                roster_behind=behind,
             )
         )
     return lines
