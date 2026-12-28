@@ -37,7 +37,7 @@ SOFAR <event_id> <minute> <home_goals>-<away_goals>
 CHANGE <minute> <team> | <player on> (<position>) for <player off> (<position>) | <label> | <one sentence>
 ```
 
-The first line repeats the event id, minute and score from the first line of `live.md`. There is one `CHANGE` line for each substitution in `live.md`, in order. The minute on the first line and on a `CHANGE` line is a whole number such as `63`, never `63'` or `45+2`. `live.md` prints `63' <team>`. You write `CHANGE 63 <team>`. Drop added time: `45+2` is `45`. Copy the team's name exactly as `live.md` has it. Do not shorten it.
+The first line repeats the event id, minute and score from the first line of `live.md`. There is one `CHANGE` line for each substitution in `live.md`, in order. The minute on the first line and on a `CHANGE` line is a whole number such as `63`, never `63'` or `45+2`. `live.md` prints `63' <team>`. You write `CHANGE 63 <team>`. Drop added time: `live.md` prints `45'+2'` under Events, and that is `45`. Copy the team's name exactly as `live.md` has it. Do not shorten it.
 
 The vertical bar is reserved for `CHANGE` lines, where it separates the four fields with a space on each side. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence. A line with a bar that is not a valid `CHANGE` line is rejected, and so is a `CHANGE` line with an empty field.
 

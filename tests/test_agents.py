@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from golazo import live
 from golazo.formats import (
     CASE_FILES,
     CHANGE_LABELS,
@@ -116,6 +117,33 @@ def test_the_judge_names_the_sheet_lines_as_the_sheet_prints_them():
         "on the roster with no minutes in the window",
     ):
         assert f"`{label}`" in judge and f'"{label}' in sheet, label
+
+
+def test_the_workers_name_the_live_labels_as_the_code_prints_them():
+    reader, wildcard, judge = (frontmatter(name)[1] for name in ("match-reader", "wildcard", "judge"))
+    live_source, price_source = ((ROOT / "golazo" / f"{name}.py").read_text() for name in ("live", "price"))
+    for worker, heading in ((reader, "Last 15 minutes"), (wildcard, "Baseline from here")):
+        assert f"`{heading}`" in worker and f'"{heading}": ' in live_source, heading
+    for printed in (live.NO_COMMENTARY, live.UNKNOWN, live._clock(45, 2)):
+        assert f"`{printed}`" in reader, printed
+    assert f"`{live.GOALS_LEFT}`" in judge
+    # One quantity, one name: the workers read it in live.md and the judge in priced.md.
+    assert 'f"{GOALS_LEFT}: home ' in live_source and "_rates(match, GOALS_LEFT, " in price_source
+    for heading in ("Rates", "Next goal", "Corners", "Branches"):
+        assert f"{heading} section" in judge and f'"{heading}": ' in price_source, heading
+    for start in ("PRICED_AT", "CHANGED"):
+        assert f"`{start}` line" in judge and f'f"{start} {{' in price_source, start
+    for change in ("no longer sent off", "substitution no longer listed"):
+        assert f"`CHANGED {change}: <team> " in judge and f'f"{change}: {{' in live_source, change
+    assert "`CHANGED score <home>-<away> to <home>-<away>`" in judge and 'f"score {old[0]}-{old[1]} to {new[0]}-{new[1]}"' in live_source
+
+
+def test_the_judge_checks_which_result_the_wild_cards_figure_is_for():
+    [item] = re.findall(r"^\d\. \*\*The wild card\.\*\* (.+)$", frontmatter("judge")[1], re.MULTILINE)
+    price_source = (ROOT / "golazo" / "price.py").read_text()
+    for row in ("Home win", "Draw", "Away win", "Most likely result fails"):
+        assert f"`{row}`" in item and f'("{row}", ' in price_source, row
+    assert "`CHANGED score`" in item and "first line of `wildcard.md`" in item
 
 
 def test_settings_allow_the_command_and_the_web_tools():
