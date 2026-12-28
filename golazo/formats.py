@@ -5,6 +5,7 @@ not exactly in its format is an error that names the file and the line, never a 
 """
 
 import re
+import unicodedata
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -43,6 +44,8 @@ NOTE_TOPICS = ("availability", "selection", "manager", "player-xg")
 NOTE_CATEGORIES = (*NOTE_TOPICS, "other")
 CHANGE_LABELS = ("attack", "defend", "control", "like-for-like", "forced")
 FRAGILE_SECTIONS = ("Baseline", *SECTIONS)
+# How the second field of a FRAGILE line ends: the way the wild card thinks the number will move.
+DIRECTIONS = ("likely to rise", "likely to fall", "could go either way")
 # What a proposal may cite. By name and state only: a live run's notes are in an earlier run's folder.
 SOURCES = (
     *(f"sheet: {section}" for section in ("Match", *FRAGILE_SECTIONS)),
@@ -109,20 +112,31 @@ class Notes:
 
 @dataclass(frozen=True)
 class Change:
-    minute: int
-    team: str
-    who: str
+    """substitution is the line of live.md that the CHANGE line quotes."""
+
+    line: int
+    substitution: str
     label: str
     note: str
 
 
 @dataclass(frozen=True)
 class SoFar:
+    """What the comparison with live.md needs, which counts refused lines too.
+
+    changes holds every CHANGE line whose three fields were read. One with an unknown label is
+    among them, with that label among the errors, so that it is still held to what it quotes.
+    refused holds what each CHANGE line quotes whose fields could not be read. loose holds each
+    refused line that has no CHANGE keyword, whole: it may be a CHANGE line that lost it.
+    """
+
     event_id: str
     minute: int
     home_goals: int
     away_goals: int
     changes: tuple[Change, ...]
+    refused: tuple[str, ...]
+    loose: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -358,7 +372,7 @@ def is_date(text: str) -> bool:
         return False
 
 
-def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
+def _read_notes(path: Path, errors: list[GolazoError], opponent: str | None = None) -> Notes:
     first, header, lines = _open(
         path, errors, r"NOTES (\S(?:.*\S)?) ([0-9]+)", "NOTES <team> <event_id>", ("NOTES", "FACT", "QUIET")
     )
@@ -366,9 +380,16 @@ def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
     facts = []
     quiet = []
     covered = set()
+    theirs = set()
+    # The gatherer begins a statement about the opponent with the opponent's name. As loose about
+    # the rest of the line as the pattern below, so that a refused line is the opponent's too.
+    theirs_start = rf"(?i:[\W\d_]*FACT)\s+([\w-]+)[^|]*\|\s*{re.escape(opponent or '')}(?!\w)"
+    of_opponent = re.compile(theirs_start) if opponent else None
     for number, line in lines:
+        if of_opponent and (found := of_opponent.match(line)):
+            theirs.add(found[1])
         # A malformed line still covers its topic: it is one error, not two.
-        if found := re.match(r"[\W\d_]*(?:FACT|QUIET)\s+([\w-]+)", line, re.IGNORECASE):
+        elif found := re.match(r"[\W\d_]*(?:FACT|QUIET)\s+([\w-]+)", line, re.IGNORECASE):
             covered.add(found[1])
         with _collect(errors):
             if line.startswith("FACT "):
@@ -389,13 +410,21 @@ def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
                 quiet.append((category, text))
             else:
                 raise _error(path, number, f"expected a FACT or a QUIET line, got {line!r}")
-    # A topic left out would read as "no news", as if somebody had looked.
-    # ponytail: a fact about the opponent covers its topic too, though nobody may have looked for this
-    # team's own news. Upgrade: a field in FACT for the team it is about.
+    # A topic left out would read as "no news", as if somebody had looked. So would a topic that has
+    # only the opponent's news.
+    # ponytail: only the opponent's name as match.json has it, at the start of the statement, marks a
+    # fact as the opponent's. One that shortens the name, or gives it later, still covers its topic.
+    # Upgrade: a field in FACT for the team it is about.
     errors += [
         _error(
             path, first,
-            f"no FACT and no QUIET line for {topic}: add a FACT line, or a QUIET line when nothing was found",
+            f"no FACT and no QUIET line for {topic}"
+            + (
+                f" about this team (a statement that begins with {opponent!r} is about the opponent)"
+                if topic in theirs
+                else ""
+            )
+            + ": add a FACT line, or a QUIET line when nothing was found",
         )
         for topic in NOTE_TOPICS
         if topic not in covered
@@ -403,38 +432,40 @@ def _read_notes(path: Path, errors: list[GolazoError]) -> Notes:
     return Notes(team, event_id, tuple(facts), tuple(quiet))
 
 
-def _read_sofar(
-    path: Path, errors: list[GolazoError], teams: tuple[str, ...] | None = None
-) -> SoFar:
+def _read_sofar(path: Path, errors: list[GolazoError]) -> SoFar:
     _, header, lines = _open(
         path, errors, r"SOFAR ([0-9]+) ([0-9]{1,3}) ([0-9]{1,2})-([0-9]{1,2})",
         "SOFAR <event_id> <minute, a whole number> <home>-<away>", SOFAR_KEYWORDS,
     )
     event_id, minute, home_goals, away_goals = header or ("", "0", "0", "0")
     changes = []
+    refused = []
+    loose = []
     for number, line in lines:
         with _collect(errors):
             keyword = _marked(line, SOFAR_KEYWORDS)
             if keyword == "SOFAR":
                 raise _error(path, number, "only the first line may be a SOFAR line")
             if keyword is None:
+                if "|" in line:
+                    loose.append(line)
                 _prose(path, number, line, SOFAR_KEYWORDS)
                 continue
-            _exact(path, number, line, "CHANGE")
-            change_minute, team, who, label, note = _fields(
-                path, number, line, r"CHANGE (\S+) (\S.*)",
-                "CHANGE <minute> <team> | <who> | <label> | <note>",
-            )
-            if not re.fullmatch(r"[0-9]{1,3}", change_minute):
-                raise _error(
-                    path, number,
-                    f"the minute must be a whole number, like 56, got {change_minute!r}",
+            try:
+                _exact(path, number, line, "CHANGE")
+                substitution, label, note = _fields(
+                    path, number, line, r"CHANGE (\S.*)",
+                    "CHANGE <the substitution's line in live.md> | <label> | <note>",
                 )
-            if teams:
-                _known(path, number, "team", team, teams)
+            except GolazoError:
+                refused.append(re.sub(r"^[\W\d_]*CHANGE", "", line).partition("|")[0])
+                raise
+            changes.append(Change(number, substitution, label, note))
             _known(path, number, "label", label, CHANGE_LABELS)
-            changes.append(Change(int(change_minute), team, who, label, note))
-    return SoFar(event_id, int(minute), int(home_goals), int(away_goals), tuple(changes))
+    return SoFar(
+        event_id, int(minute), int(home_goals), int(away_goals),
+        tuple(changes), tuple(refused), tuple(loose),
+    )
 
 
 def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
@@ -468,9 +499,17 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
                     raise _error(path, number, "more than three FRAGILE lines, at most three are allowed")
                 _exact(path, number, line, "FRAGILE")
                 section, figure, why = _fields(
-                    path, number, line, r"FRAGILE (\S.*)", "FRAGILE <section> | <number> | <why>"
+                    path, number, line, r"FRAGILE (\S.*)",
+                    "FRAGILE <section> | <number>, <direction> | <why>",
                 )
                 _known(path, number, "section", section, FRAGILE_SECTIONS)
+                # Without it the judge cannot tell a flag that agrees with a proposal from one against it.
+                if not re.search(rf"(?<!\w)(?:{'|'.join(DIRECTIONS)})$", figure):
+                    rise, fall, either = DIRECTIONS
+                    raise _error(
+                        path, number,
+                        f"the second field must end with '{rise}', '{fall}' or '{either}', got {figure!r}",
+                    )
                 fragile.append((section, figure, why))
             # With no ROUTE line this prose is the route, and the missing line is the one error.
             elif keyword or has_route:
@@ -516,16 +555,78 @@ def target_fault(run_dir: Path, match: Mapping[str, Any], against: str) -> str |
     return f"wildcard.md:1: against {against}, expected against {likeliest}, {where}"
 
 
-def _sofar_fault(run_dir: Path, match: Mapping[str, Any], sofar: SoFar) -> str | None:
-    """As target_fault, for the state that match-so-far.md repeats."""
+# The apostrophes and the prime that a language model may write for the mark after a minute.
+_PLAIN_MARKS = str.maketrans(dict.fromkeys("\u2018\u2019\u2032\u02bc", "'"))
+
+
+def _same(text: str) -> str:
+    """A line as it is compared: what can hardly be seen makes no difference.
+
+    That is how an accented letter is put together, how many spaces stand between two words, and
+    a typographic mark where live.md has the plain one, as after a minute.
+    """
+    plain = unicodedata.normalize("NFC", text).translate(_PLAIN_MARKS)
+    return " ".join(plain.split())
+
+
+def _sofar_faults(run_dir: Path, match: Mapping[str, Any], sofar: SoFar) -> list[str]:
+    """As target_fault, for the state and the substitutions that match-so-far.md repeats."""
     now = live_run.read_state(run_dir, match)
+    faults = []
     said = f"{sofar.minute} {sofar.home_goals}-{sofar.away_goals}"
     expected = f"{now['minute']} {now['home_goals']}-{now['away_goals']}"
-    if said == expected:
-        return None
-    return (
-        f"match-so-far.md:1: minute and score {said}, expected {expected}, as on the first line of live.md"
-    )
+    # A first line that was refused has no minute and score to compare. The substitutions do not
+    # depend on it.
+    if sofar.event_id and said != expected:
+        faults.append(
+            f"match-so-far.md:1: minute and score {said}, expected {expected},"
+            " as on the first line of live.md"
+        )
+    # Each line under Substitutions in live.md is quoted by one CHANGE line, word for word. The
+    # advocates argue in-play proposals from these lines, and nobody else compares them.
+    printed = [_same(line) for line in live_run.substitution_lines(run_dir)]
+    left = list(printed)
+    astray = []
+    for change in sofar.changes:
+        quoted = _same(change.substitution)
+        if quoted in left:
+            left.remove(quoted)
+        else:
+            astray.append((change.line, quoted))
+    # A line refused for something else still stands for the substitution it quotes, and a line
+    # without the keyword for one it contains: its own problem is already listed. One that holds
+    # no line of live.md, such as an event copied with a bar, stands for nothing.
+    unread = 0
+    for quoted in map(_same, sofar.refused):
+        if quoted in left:
+            left.remove(quoted)
+        # A line of live.md quoted a second time is not a slip in copying one that is left.
+        elif quoted not in printed:
+            unread += 1
+    for line in map(_same, sofar.loose):
+        if found := next((quoted for quoted in left if quoted in line), None):
+            left.remove(found)
+    # A CHANGE line that matches nothing may be a slip in copying a line that is left. That is one
+    # mistake, and its own line says what is left. Any more left than such lines were left out.
+    slips = len(astray) + unread
+    left_out = len(left) > slips
+    without = f"; without a CHANGE line: {'; '.join(left)}" if left and not left_out else ""
+    for number, quoted in astray:
+        if not printed:
+            # live.md then has `none` under the heading, which a worker may take for a line to quote.
+            what = "live.md has no substitutions, so there must be no CHANGE line"
+        elif quoted in printed:
+            what = f"a second CHANGE line for {quoted!r}"
+        else:
+            what = (
+                "the first field must be a line under Substitutions in live.md, word for word,"
+                f" got {quoted!r}"
+            )
+        faults.append(f"match-so-far.md:{number}: {what}{without}")
+    if left_out:
+        among = f" ({slips} CHANGE line{'s' if slips > 1 else ''} refused above may be among them)"
+        faults.append(f"match-so-far.md:1: no CHANGE line for {'; '.join(left)}{among if slips else ''}")
+    return faults
 
 
 def first_line_faults(
@@ -553,8 +654,9 @@ def check_run(run_dir: Path) -> list[str]:
     note_sides = {"notes-home.md": ("home", home), "notes-away.md": ("away", away)}
     briefs = {file: brief for brief, file in CASE_FILES.items()}
     readers: dict[str, Callable[[Path, list[GolazoError]], Notes | SoFar | Case | Wildcard]] = {
-        **dict.fromkeys(note_sides, _read_notes),
-        "match-so-far.md": partial(_read_sofar, teams=(home, away)),
+        "notes-home.md": partial(_read_notes, opponent=away),
+        "notes-away.md": partial(_read_notes, opponent=home),
+        "match-so-far.md": _read_sofar,
         **dict.fromkeys(briefs, partial(_read_case, live=live)),
         "wildcard.md": _read_wildcard,
     }
@@ -572,19 +674,19 @@ def check_run(run_dir: Path) -> list[str]:
             side, name = note_sides[file]
             if parsed.team and parsed.team != name:
                 problems.append(f"{file}:1: team {parsed.team!r} is not the {side} team ({name})")
-        # A file with a bad first line has no event id here, and nothing to compare.
+        # A wild card with a bad first line has no event id here, and nothing to compare.
+        faults: list[str] = []
         try:
-            fault = None
-            if isinstance(parsed, SoFar) and parsed.event_id:
-                fault = _sofar_fault(run_dir, match, parsed)
+            if isinstance(parsed, SoFar):
+                faults = _sofar_faults(run_dir, match, parsed)
             if isinstance(parsed, Wildcard) and parsed.event_id:
                 fault = target_fault(run_dir, match, parsed.against)
+                faults = [fault] if fault else []
         except GolazoError as exc:
             # A file of the run that cannot be used. Each problem begins with the name of its file.
-            fault = str(exc).removeprefix(f"{run_dir}: ")
+            faults = [str(exc).removeprefix(f"{run_dir}: ")]
         # Both comparisons need live.json, and it is one problem.
-        if fault and fault not in problems:
-            problems.append(fault)
+        problems += [fault for fault in faults if fault not in problems]
         if isinstance(parsed, Case):
             # Held to the file's brief: a wrong first line must not hide a wrong direction.
             for proposal in parsed.proposals:

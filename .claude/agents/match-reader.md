@@ -36,12 +36,14 @@ Write the file in exactly this form. The code fence shows what goes in the file.
 
 ```text
 SOFAR <event_id> <minute> <home_goals>-<away_goals>
-CHANGE <minute> <team> | <player on> (<position>) for <player off> (<position>) | <label> | <one sentence>
+CHANGE <the substitution's line in live.md, word for word> | <label> | <one sentence>
 ```
 
-The first line repeats the event id, minute and score from the first line of `live.md`. `golazo check` refuses any other. There is one `CHANGE` line for each substitution in `live.md`, in order. The minute on the first line and on a `CHANGE` line is a whole number such as `63`, never `63'` or `45+2`. `live.md` prints `63' <team>`. You write `CHANGE 63 <team>`. Drop added time: `live.md` prints `45'+2'` under Events, and that is `45`. Copy the team's name exactly as `live.md` has it. Do not shorten it.
+The first line repeats the event id, minute and score from the first line of `live.md`. `golazo check` refuses any other. The minute on the first line is a whole number such as `63`, as the first line of `live.md` has it.
 
-The vertical bar is reserved for `CHANGE` lines, where it separates the four fields with a space on each side. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence. A line with a bar that is not a valid `CHANGE` line is rejected, and so is a `CHANGE` line with an empty field.
+There is one `CHANGE` line for each line under `Substitutions` in `live.md`, in the same order. When it says `none`, write no `CHANGE` line. A `CHANGE` line begins with its line from `live.md`, copied word for word: the minute with its mark, the team, both players and both positions, `unknown` included. Take the line from under `Substitutions`, not from under `Events`, which words the same change differently. `golazo check` holds the copy to `live.md` letter by letter: it refuses a line that differs, a substitution with no line, a second line for one substitution, and two substitutions on one line. An invented example: `live.md` prints `63' Side A: Player One (F) for Player Two (M)`, and you write `CHANGE 63' Side A: Player One (F) for Player Two (M) | attack | A forward came on for a midfielder.`
+
+The vertical bar is reserved for `CHANGE` lines, where it separates the three fields with a space on each side. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence. A line with a bar that is not a valid `CHANGE` line is rejected, and so is a `CHANGE` line with an empty field.
 
 Then four short sections in prose, each under its own heading:
 

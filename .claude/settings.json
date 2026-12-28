@@ -1,1 +1,17 @@
-{"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]}}
+{
+  "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]},
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/write_guard.py",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

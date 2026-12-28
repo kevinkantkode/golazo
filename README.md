@@ -24,7 +24,13 @@ Add `--date YYYY-MM-DD`, in that form only, to pick a later meeting of the two t
 
 A live run does no web search. It uses the notes from the latest earlier run of the same match. With no earlier run, its workers have the sheet and the live files only, so a run before kickoff is worth having. Right after a sending-off or a substitution the feed can contradict itself: `golazo live` and `golazo price` then read it again, for up to 40 seconds, before they end the run.
 
-A run stops to ask you for permission only at its end. `.claude/settings.json` allows the `golazo` command, the web tools and writing files under `runs/` without asking, and nothing else. In Claude Code's default permission mode you are asked before the commit and the push. The rule for `runs/` is `Edit(/runs/**)`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, and it has not been through a real run yet. In the Claude desktop app a session in a worktree reads its settings from the main checkout, so the rule holds there only once the main checkout has it.
+A run stops to ask you for permission only at its end. `.claude/settings.json` allows the `golazo` command, the web tools and writing files under `runs/` without asking, and nothing else. In Claude Code's default permission mode you are asked before the commit and the push. The rule for `runs/` is `Edit(/runs/**)`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, and it has not been through a real run yet.
+
+A hook in `.claude/settings.json` holds each worker's file writes to its own files. Before every Write or Edit it runs `.claude/hooks/write_guard.py`, which refuses a worker's write to anything but the file names that worker writes, in a folder under `runs/` of the folder the session works in. It does not see what a shell command writes: the judge is the one worker with a shell, and there only `golazo` runs without asking.
+
+Sessions that work on the code are not held, but the hook runs for them too. It needs `python3`. When the script or `python3` is missing, every session in this repository is refused its file writes, not only a worker, until that is put right. With `python3` missing that takes Claude Code 2.1.295 or later; an older one lets the write through.
+
+In the Claude desktop app, a session in a git worktree takes its settings, its hooks and its workers' definitions from the main checkout, not from the worktree. A change to any of them holds in such a session only once the main checkout has it. The hook follows the Claude Code documentation and the script has its own tests, but it has not yet been seen to refuse a write in a real session: the one session it was tried in was in a worktree, and no hook ran there.
 
 A finished run is committed on the current branch, its own folder only, and pushed. On `main`, or with no branch checked out, it is left uncommitted.
 
@@ -37,7 +43,7 @@ The skill runs these, except `price`, which the judge runs, and `score` and `bac
 | `golazo open HOME AWAY [--date YYYY-MM-DD]` | Finds the fixture, creates the run folder, writes `match.json` and prints the folder's path. A `note:` line says so when you typed the away side first |
 | `golazo sheet RUN_DIR` | Writes the fact sheet and the baseline. Refused once the folder has a file that rests on them: a worker's file, `live.md`, `rulings.md` or `priced.md` |
 | `golazo live RUN_DIR` | Writes the state of a match at half-time or in play, once per run |
-| `golazo check RUN_DIR` | Checks the workers' files against their formats, and the score, the minute and the most likely result they repeat against the run's own files. Prints `OK checked` and the files it read, or `OK no worker file in the folder yet, so nothing was checked`, or every bad line |
+| `golazo check RUN_DIR` | Checks the workers' files against their formats, and the score, the minute, the substitutions and the most likely result they repeat against the run's own files. Prints `OK checked` and the files it read, or `OK no worker file in the folder yet, so nothing was checked`, or every bad line |
 | `golazo price RUN_DIR` | Checks the rulings, applies them and prices every market, once per run. A run opened before kickoff and priced after it gets a `PRICED_LATE` line. In a live run it fetches the match again, prices the rest of it from that minute and score, and writes a `CHANGED` line for each difference from `live.md` in the score, the players sent off and the substitutions |
 | `golazo record RUN_DIR` | Writes `record.json` for a run that has been priced and read |
 | `golazo score` | Compares every recorded run with the results and prints a report |
@@ -72,7 +78,7 @@ The date is the kickoff date and the time is when the run was opened, both in UT
 
 A run before kickoff has no `live.md`, `live.json` or `match-so-far.md`.
 
-The first committed run, `runs/eng.1/2026-12-30-fulham-v-arsenal/060211-pre-expected`, was made before `check` tested the source of a proposal. Two lines of its `case-tight.md` cite `sheet: Arsenal`, so `golazo check` refuses it. It is kept as it was.
+The first committed run, `runs/eng.1/2026-12-30-fulham-v-arsenal/060211-pre-expected`, was made before `check` tested the source of a proposal, and before it asked a `FRAGILE` line for a direction. Two lines of its `case-tight.md` cite `sheet: Arsenal`, and the three flags in its `wildcard.md` have no direction, so `golazo check` refuses it. It is kept as it was.
 
 ## Scoring
 

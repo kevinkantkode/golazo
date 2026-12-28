@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from golazo import cli, record, rundir, sheet
+from golazo import cli, live, record, rundir, sheet
 from tests.conftest import FIXTURES
 from tests.factory import NO_CASES, NOTHING_FOUND
 
@@ -162,9 +162,13 @@ def test_a_live_run(feed, tmp_path):
     # The position of a substitute comes from the sheet's players.
     assert "Jurriën Timber (D) for Ben White (RB)" in shown
     [likeliest] = re.findall(r"^most likely final result: (\w+)$", shown, re.MULTILINE)
+    made = live.substitution_lines(run)
+    assert len(made) == 9 and made[0] == "56' Arsenal: Jurriën Timber (D) for Ben White (RB)"
+    assert made[-1] == "90' Crystal Palace: Evann Guessand (unknown) for Yéremy Pino (CF-L)"
+    changes = "".join(f"CHANGE {line} | forced | c\n" for line in made)
     write(run, {
         **NO_CASES,
-        "match-so-far.md": f"SOFAR {EVENT} 85 1-1\nCHANGE 56 Arsenal | A (D) for B (RB) | forced | c\n\nChances.\n",
+        "match-so-far.md": f"SOFAR {EVENT} 85 1-1\n{changes}\nChances.\n",
         "case-home.md": f"CASE home {EVENT}\nPROPOSE home_rate +10 in-play | nine shots | live.md\n\nx\n\nKILL | y\n",
         "wildcard.md": f"WILDCARD {EVENT} against {likeliest}\nROUTE\nA set piece.\n",
     })

@@ -1,5 +1,9 @@
+import ast
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -26,6 +30,16 @@ EXPECTED = {
     "advocate": ("Read, Write", "sonnet", "medium"),
     "wildcard": ("Read, Write", "sonnet", "medium"),
     "judge": ("Read, Write, Bash", "opus", "high"),
+}
+GUARD = ROOT / ".claude" / "hooks" / "write_guard.py"
+RUN = ROOT / "runs" / "eng.1" / "2026-12-30-fulham-v-arsenal" / "064142-pre-expected"
+# The files each worker writes. The skill gives a worker its output path, and the guard knows only the names.
+WRITES = {
+    "gatherer": ("notes-home.md", "notes-away.md"),
+    "match-reader": ("match-so-far.md",),
+    "advocate": tuple(CASE_FILES.values()),
+    "wildcard": ("wildcard.md",),
+    "judge": ("rulings.md", "read.md"),
 }
 
 
@@ -91,6 +105,39 @@ def test_the_gatherer_is_told_which_topics_check_requires():
     [sentence] = re.findall(r"[^.]*\brefuses\b[^.]*\.", frontmatter("gatherer")[1])
     assert tuple(re.findall(r"`([a-z-]+)`", sentence)) == formats.NOTE_TOPICS
     assert "`FACT` or `QUIET` line" in sentence
+
+
+def test_the_workers_are_told_what_check_holds_their_lines_to():
+    gatherer, reader, wildcard, judge = (
+        frontmatter(name)[1] for name in ("gatherer", "match-reader", "wildcard", "judge")
+    )
+    rise, fall, either = formats.DIRECTIONS
+    assert (
+        f"The field must end with one of these three: `{rise}`, `{fall}` or `{either}`."
+        " `golazo check` refuses any other ending."
+    ) in wildcard
+    # A flag with no direction does not reach the judge any more.
+    assert "gives no direction" not in judge
+    assert "A fact whose statement begins with the opponent's name does not count for this" in gatherer
+    assert "begin the statement with the opponent's name" in gatherer
+    # check knows the opponent only by the name in match.json, which the sheet's heading repeats.
+    assert "Give that name exactly as the sheet has it in the opponent's own `##` heading, and do not shorten it" in gatherer
+    assert "FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>" in wildcard
+    # The match-reader quotes the lines that live.py prints under this heading, and check compares the two.
+    assert f"one `CHANGE` line for each line under `{live.SUBSTITUTIONS}` in `live.md`" in reader
+    assert "`golazo check` holds the copy to `live.md` letter by letter" in reader
+    # With no substitution live.md prints this word under the heading, and it is no line to quote.
+    assert "When it says `none`, write no `CHANGE` line." in reader
+    assert "CHANGE <the substitution's line in live.md, word for word> | <label> | <one sentence>" in reader
+
+
+def test_a_doubt_is_settled_by_the_same_rule_before_and_after_the_team_sheet():
+    # One condition, said from both ends. Before the team sheet a player is back when no note of the same
+    # day or later says otherwise, so after it only a later fact clears a non-starter. Facts carry a date
+    # and no time: a doubt and an all-clear of one day stay a doubt, and a doubt who does not start is out.
+    judge = frontmatter("judge")[1]
+    assert "or doubtful for it, and no later `confirmed` fact says that he is available." in judge
+    assert "and no note of the same day or later says otherwise, he is back, and neither out nor a doubt." in judge
 
 
 def test_the_advocate_is_told_that_every_case_needs_a_kill_line(tmp_path):
@@ -171,7 +218,7 @@ def test_the_workers_name_the_live_labels_as_the_code_prints_them():
     live_source, price_source = ((ROOT / "golazo" / f"{name}.py").read_text() for name in ("live", "price"))
     for worker, heading in ((reader, "Last 15 minutes"), (wildcard, "Baseline from here")):
         assert f"`{heading}`" in worker and f'"{heading}": ' in live_source, heading
-    for printed in (live.NO_COMMENTARY, live.UNKNOWN, live._clock(45, 2)):
+    for printed in (live.NO_COMMENTARY, live.UNKNOWN):
         assert f"`{printed}`" in reader, printed
     assert f"`{live.LATE_COMMENTARY}`" in reader
     assert f"`{live.GOALS_LEFT}`" in judge
@@ -197,9 +244,141 @@ def test_the_judge_checks_which_result_the_wild_cards_figure_is_for():
     assert "`CHANGED score`" in item and "first line of `wildcard.md`" in item
 
 
-def test_settings_allow_the_command_the_web_tools_and_writing_under_runs():
+def test_settings_allow_the_command_the_web_tools_and_writing_under_runs_and_guard_every_write():
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
-    assert settings == {"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]}}
+    guard_hook = {
+        "type": "command",
+        "command": 'python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/write_guard.py',
+        # A guard that cannot run refuses the write. Left out, Claude Code lets the write through.
+        "onFailure": "block",
+    }
+    assert settings == {
+        "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]},
+        "hooks": {"PreToolUse": [{"matcher": "Write|Edit", "hooks": [guard_hook]}]},
+    }
+    # The hook's python3 can be the system's, which is older than the one the package needs.
+    ast.parse(GUARD.read_text(), feature_version=(3, 9))
+
+
+def run_guard(raw, **env):
+    """The hook as Claude Code runs it: the tool call on stdin, and exit 2 with a reason to refuse it."""
+    done = subprocess.run([sys.executable, str(GUARD)], input=raw, capture_output=True, env={**os.environ, **env})
+    return done.returncode, done.stderr.decode()
+
+
+def guard(agent_type, file_path, cwd=ROOT):
+    call = {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": file_path}}
+    if agent_type:
+        call["agent_type"] = agent_type
+    if cwd:
+        call["cwd"] = cwd
+    return run_guard(json.dumps(call, default=str).encode())
+
+
+def test_the_guard_lets_each_worker_write_its_own_files():
+    assert set(WRITES) == set(EXPECTED)
+    written = sorted(name for names in WRITES.values() for name in names)
+    assert written == sorted([*formats.WORKER_FILES, "rulings.md", "read.md"])
+    for worker, names in WRITES.items():
+        for name in names:
+            assert guard(worker, RUN / name) == (0, ""), (worker, name)
+
+
+@pytest.mark.parametrize(
+    "worker, path",
+    [
+        # Another worker's file, and the files Python writes.
+        ("gatherer", RUN / "case-home.md"),
+        ("advocate", RUN / "wildcard.md"),
+        ("wildcard", RUN / "sheet.md"),
+        ("match-reader", RUN / "live.json"),
+        ("judge", RUN / "priced.md"),
+        # Its own file name, outside the run folders.
+        ("wildcard", ROOT / "golazo" / "wildcard.md"),
+        ("gatherer", ROOT / "runs" / ".." / "notes-home.md"),
+        ("judge", ROOT / ".claude" / "agents" / "judge.md"),
+        ("gatherer", ROOT / ".claude" / "settings.json"),
+    ],
+)
+def test_the_guard_refuses_a_worker_any_other_file(worker, path):
+    code, said = guard(worker, path)
+    assert code == 2
+    assert said == (
+        f"golazo: a {worker} writes only {' or '.join(WRITES[worker])},"
+        f" in a run folder under {ROOT / 'runs'}. Refused: {path}\n"
+    )
+
+
+@pytest.mark.parametrize("file_path", [None, ["read.md"], 7])
+def test_the_guard_refuses_a_worker_a_call_it_cannot_read(file_path):
+    code, said = guard("judge", file_path)
+    assert code == 2 and said.startswith("golazo: a judge writes only rulings.md or read.md,")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"",
+        b"not json",
+        b"[1]",
+        b"\xff\xfe\xfa",
+        b'{"agent_type": "judge", "cwd": "/tmp", "tool_input": null}',
+        pytest.param(b"[" * 200_000 + b"]" * 200_000, id="nested too deep"),
+    ],
+)
+def test_the_guard_refuses_what_it_cannot_read_with_the_status_that_refuses(raw):
+    # Any other failing status lets the write through on a Claude Code that does not know onFailure.
+    code, said = run_guard(raw)
+    assert code == 2 and said.startswith("golazo: ") and "Traceback" not in said
+
+
+def test_the_guard_reads_the_call_whatever_the_locale():
+    call = {"cwd": str(ROOT), "tool_input": {"file_path": str(ROOT / "README.md"), "content": "João"}}
+    assert run_guard(json.dumps(call, ensure_ascii=False).encode(), PYTHONIOENCODING="ascii") == (0, "")
+
+
+def test_the_guard_follows_links(tmp_path):
+    real = tmp_path / "real"
+    (real / "elsewhere" / "eng.1").mkdir(parents=True)
+    # The owner may keep the run folders somewhere else.
+    (real / "runs").symlink_to(real / "elsewhere")
+    assert guard("gatherer", real / "runs" / "eng.1" / "notes-home.md", cwd=real) == (0, "")
+    # The session's folder may itself be reached through a link.
+    (tmp_path / "linked").symlink_to(real)
+    linked = tmp_path / "linked"
+    assert guard("gatherer", linked / "runs" / "eng.1" / "notes-home.md", cwd=linked) == (0, "")
+    # A link inside the run folders does not lead a worker out of them, as a file or as a folder.
+    (real / "outside.md").write_text("")
+    (real / "runs" / "eng.1" / "notes-away.md").symlink_to(real / "outside.md")
+    assert guard("gatherer", real / "runs" / "eng.1" / "notes-away.md", cwd=real)[0] == 2
+    (real / "runs" / "eng.1" / "out").symlink_to(tmp_path)
+    assert guard("gatherer", real / "runs" / "eng.1" / "out" / "notes-home.md", cwd=real)[0] == 2
+    # Nor does a link that leads back to itself, which Python 3.9 raises on.
+    (real / "runs" / "eng.1" / "a").symlink_to(real / "runs" / "eng.1" / "b")
+    (real / "runs" / "eng.1" / "b").symlink_to(real / "runs" / "eng.1" / "a")
+    code, said = guard("gatherer", real / "runs" / "eng.1" / "a" / "notes-home.md", cwd=real)
+    assert code == 2 and "Traceback" not in said
+
+
+def test_the_guard_finds_the_run_folders_where_the_session_works(tmp_path):
+    # In the desktop app a worktree session runs the hook from the main checkout, and `golazo open`
+    # makes the run folder in the worktree. Only the call's cwd says where that is.
+    there = tmp_path / "runs" / "eng.1" / "a-v-b" / "120000-pre-expected" / "notes-home.md"
+    # A worker writes into the folder that `golazo open` made, and into no other.
+    assert guard("gatherer", there, cwd=tmp_path)[0] == 2
+    there.parent.mkdir(parents=True)
+    assert guard("gatherer", there, cwd=tmp_path) == (0, "")
+    code, said = guard("gatherer", RUN / "notes-home.md", cwd=tmp_path)
+    assert code == 2 and f"in a run folder under {tmp_path.resolve() / 'runs'}. " in said
+    # Without it nobody knows where the run folders are, and a worker writes nothing.
+    assert guard("gatherer", RUN / "notes-home.md", cwd=None)[0] == 2
+    assert guard("gatherer", RUN / "notes-home.md", cwd=["x"])[0] == 2
+
+
+@pytest.mark.parametrize("agent_type", [None, "Explore", "general-purpose"])
+def test_the_guard_holds_only_the_workers(agent_type):
+    # The same settings serve the sessions that work on the code.
+    assert guard(agent_type, ROOT / "golazo" / "formats.py") == (0, "")
 
 
 def test_skill_frontmatter():

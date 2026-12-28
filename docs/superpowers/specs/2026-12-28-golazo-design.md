@@ -456,9 +456,11 @@ The command exits 1 and writes nothing when:
 
 Validates whichever worker files exist in the folder against their formats: the first line, every machine line, the limit of three proposals in a case, the one `KILL` line every case needs, the allowed direction for each brief, and the kinds and the sources a proposal may use in the run's state (section 13). It also refuses:
 
-- notes with no `FACT` and no `QUIET` line for `availability`, `selection`, `manager` or `player-xg`
+- notes with no `FACT` and no `QUIET` line for `availability`, `selection`, `manager` or `player-xg`. A fact whose statement begins with the opponent's name does not count
 - a first line for another match, team or brief
 - a `SOFAR` line whose minute or score is not that of `live.json`
+- a `CHANGE` line whose first field is not, word for word, a line under Substitutions in `live.md`, a second line for one substitution, and a substitution with no line
+- a `FRAGILE` line whose second field does not end with `likely to rise`, `likely to fall` or `could go either way`
 - a wild card against a result that is not the most likely one: the baseline's before kickoff, and the most likely final result of `live.md` in a live run
 
 | Case | Output | Exit |
@@ -466,7 +468,7 @@ Validates whichever worker files exist in the folder against their formats: the 
 | Nothing wrong | `OK checked` and the names of the files it read, on one line | 0 |
 | No worker file yet | `OK no worker file in the folder yet, so nothing was checked` | 0 |
 | A bad line | On stderr, one line for each: the file's name, the line's number and the rule it breaks | 1 |
-| `baseline.json` or `live.json` is missing or damaged, and a worker's file is compared with it | On stderr, a line that begins with that file's name | 1 |
+| `baseline.json`, `live.json` or `live.md` is missing or damaged, and a worker's file is compared with it | On stderr, a line that begins with that file's name | 1 |
 | `match.json` is missing or damaged | On stderr, a line that begins with the run folder | 1 |
 
 It reads only. The dispatcher runs it after each batch so a malformed file is caught while its worker can still be sent back. It does not read `rulings.md`, which `price` checks.
@@ -827,7 +829,7 @@ Collects what Python cannot see about one team, and passes on the team news abou
 | Given | The team, the sheet path, its output path. |
 | Must find | Who is unavailable and why (injury, suspension, illness, other), and for a ban the card and the match it was shown in. Who is back. The expected eleven when the team sheet is not out. A predicted line-up on a preview or a line-up site counts as one, and is `reported`. At least two sites that do not carry the same article are tried before `QUIET selection`. Each different eleven is its own fact. One that two sites share is one fact that names both, unless the two pages carry one article. The statement says what the page calls it, such as a writer's prediction or a fan vote. It says so when the page is older than the team's last match, and says `undated page` when the page has no date. A change of manager this season. A stated selection decision, such as a confirmed rest. |
 | May add | The season xG of the team's two or three players with the highest xG, and of its two leading scorers by the sheet, when an open page states it, labelled as that source's figure, with the competition when the page names it. Their goals may be quoted beside it when that page gives them, never copied from the sheet. |
-| Must | Give every fact a source it actually opened, a date, and `confirmed` or `reported`. The date is the source's, never the event's. Prefer the club or the league over a rewrite. When two sources disagree about a player, report both, each on its own line. Use the player's name as the sheet spells it. Report what a page opened for its own team says about the opponent's absences, returns, rests or expected eleven, as an `availability` or `selection` fact that names the opponent. Report a quote for what it was said about: when a player will train is not when he will play, and a quote about an earlier match names that match. Give a period, such as "three or four weeks", with the day it was said or is counted from, when the page gives it. Write the manager's quote and the page's own claim as two facts, `confirmed` and `reported`. Count two pages with one article as one source: the source is the page that was opened, and the statement says whose article it is. Look for a printed date at the top, under the headline and at the foot before calling a page undated. |
+| Must | Give every fact a source it actually opened, a date, and `confirmed` or `reported`. The date is the source's, never the event's. Prefer the club or the league over a rewrite. When two sources disagree about a player, report both, each on its own line. Use the player's name as the sheet spells it. Report what a page opened for its own team says about the opponent's absences, returns, rests or expected eleven, as an `availability` or `selection` fact whose statement begins with the opponent's name. Report a quote for what it was said about: when a player will train is not when he will play, and a quote about an earlier match names that match. Give a period, such as "three or four weeks", with the day it was said or is counted from, when the page gives it. Write the manager's quote and the page's own claim as two facts, `confirmed` and `reported`. Count two pages with one article as one source: the source is the page that was opened, and the statement says whose article it is. Look for a printed date at the top, under the headline and at the foot before calling a page undated. |
 | Must not | Add a detail the source does not state, or drop a doubt it does. Say of each player what a page says of a group. Write from a page that no longer holds, or that is about another match and says nothing that still holds for this one, an old or undated expected eleven excepted. Retype a sheet number. Predict a result. Suggest an adjustment or a size. Describe mood. Fill a quiet topic with an older story. Search for the opponent's news. Carry a price, odds or a pick from a betting preview into the notes. Run `golazo`. |
 
 A coach's press conference is a source for who is available and who is rested. It is not a source for how the team feels.
@@ -857,17 +859,19 @@ Describes the match so far. It decides nothing.
 |---|---|
 | Given | The sheet, `live.md`, earlier notes for this match when they exist, its output path. |
 | Must describe | What each substitution changed in personnel and shape. Which side has had the chances in each period and in the last 15 minutes. Cards, and who is at risk of a second. An injury or a knock the commentary shows. |
-| Must | Quote counts from `live.md`. Take positions from `live.md`. Say `unknown` when a position is unknown. Count the last 15 minutes from the lines under that heading, because `live.md` prints no totals for them. Write minutes as whole numbers: `live.md` prints `45'+2'`, and that is `45`. When `live.md` says `commentary not available`, say that, and not none or zero. Read counts by period that are below Totals as late commentary, and not as an event. |
+| Must | Quote counts from `live.md`. Take positions from `live.md`. Say `unknown` when a position is unknown. Count the last 15 minutes from the lines under that heading, because `live.md` prints no totals for them. Write one `CHANGE` line for each line under Substitutions in `live.md`, and begin it with that line, copied word for word. Write none when that section says `none`. When `live.md` says `commentary not available`, say that, and not none or zero. Read counts by period that are below Totals as late commentary, and not as an event. |
 | Must not | Predict. Suggest an adjustment or a size. Describe Baseline from here, which is a calculation. Write that the match or the half is over when `live.md` has an added-time line. Search the web. Run `golazo`. |
 
 Output:
 
 ```text
 SOFAR <event_id> <minute> <home_goals>-<away_goals>
-CHANGE <minute> <team> | <on> (<position>) for <off> (<position>) | <label> | <one sentence>
+CHANGE <the substitution's line in live.md, word for word> | <label> | <one sentence>
 ```
 
 followed by four short prose sections: Chances by period, Last 15 minutes, Cards and risk, Knocks.
+
+A `CHANGE` line quotes the line that Python printed, and does not restate it in a form of its own. The reading needs to say which substitution it is about, and a quote that `check` compares letter by letter cannot come to differ from `live.md`: the minute, the team, both players and both positions are Python's. A number for each substitution would be less to copy, but a reading under the wrong number could not be seen, and every later worker would have to look the number up.
 
 The label on a `CHANGE` line is one of:
 
@@ -920,7 +924,7 @@ The one voice that assumes the consensus is wrong. It writes how the most likely
 |---|---|
 | Given | The same files as an advocate, and its output path. |
 | Target | The result with the highest baseline probability, from the sheet's Baseline section, or from `live.md` in a live run. |
-| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. Give both sides' figure in every step. When a step runs against its figure, say so in the step and give the figure. In added time, take the route through what is still to be played. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
+| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. The second field ends with `likely to rise`, `likely to fall` or `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. Give both sides' figure in every step. When a step runs against its figure, say so in the step and give the figure. In added time, take the route through what is still to be played. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
 | Must not | Write a `FRAGILE` line with no sheet number behind it. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Write as settled an absence that the notes report, doubt, or take from a quote about an earlier match. Write that a side was a man short because of a `sent off` line. Call a side weak that has no `league rank` on the sheet. Propose an adjustment or a size. State a probability. Search the web. Run `golazo`. |
 
 What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents by their `league rank`, a key player just back.
@@ -950,7 +954,7 @@ Rules, prices, and writes the read.
 
 If `price` exits 1, the judge reads the reason, corrects `rulings.md`, and runs it once more. A second failure ends the run.
 
-A `FRAGILE` line is a reason to shrink or reject a proposal only when the proposal relies on the flagged number staying as it is. A flag that expects the number to move the way the proposal argues agrees with the proposal, and is not a reason to shrink it. A flag that gives no direction is read as `could go either way`, which is a reason to shrink. A flag is never a reason to add a proposal or to enlarge one.
+A `FRAGILE` line is a reason to shrink or reject a proposal only when the proposal relies on the flagged number staying as it is. A flag that expects the number to move the way the proposal argues agrees with the proposal, and is not a reason to shrink it. A flag that says `could go either way` is a reason to shrink. `check` refuses a flag with no direction. A flag is never a reason to add a proposal or to enlarge one.
 
 `read.md`, in this order:
 
@@ -1295,10 +1299,10 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | Corners are a flag, not a model | No probability | A count model, if the owner comes to rely on corners |
 | Teams level on corners all take the highest of their places | Four teams level at the bottom of 20 all rank 17th, and none is flagged | Rank from the bottom as well |
 | A proposal line with neither its keyword nor a vertical bar reads as prose | It is lost without a message, because a sentence about a rate can look the same | Refuse a line that starts with a target, a signed number and a kind |
-| In the notes, a fact about the opponent covers its topic for `check` | Nobody may have looked for the team's own news | A field in `FACT` for the team it is about |
+| In the notes, a fact about the opponent covers its topic for `check` unless its statement begins with the opponent's name | Nobody may have looked for the team's own news | A field in `FACT` for the team it is about |
 | The corners and the fit's settings in `baseline.json` are checked for type and not for range | One edited by hand to -1 is printed | A range for each figure |
 | A goal rate, and a player's figure, may be at most the ten goals a side that the grid counts (`grid.MAX_GOALS`) | A rate near ten is priced low, because many of its goals are outside the grid. The largest in any fit of the five leagues from 2024/25 to December 2026 is 5.1 | A higher `MAX_GOALS` |
-| The rules for the read are held by the judge's definition alone | A rule there bends the read and does not hold it. The third real read was written under the rule of two or three figures a paragraph, and 12 of the 20 paragraphs of The match have more. The second read, before the rule, had 111 figures in 997 words there, and the third 86 in 1,140. The definition has grown from 4,686 words to 5,966 since, and no run has used it | Count in `check` what can be counted, and have the read written by a worker that can be sent back |
+| The rules for the read are held by the judge's definition alone | A rule there bends the read and does not hold it. The third real read was written under the rule of two or three figures a paragraph, and of the 20 paragraphs of The match 10 have more when a record or a score counts as one figure and a minute band as none, and 12 when every number counts. The second read, before the rule, had 111 figures in 997 words there, and the third 86 in 1,172. The definition has grown from 4,686 words to 5,962 since, and no run has used it | Count in `check` what can be counted, and have the read written by a worker that can be sent back |
 | The wait for a feed to settle is 20 seconds, twice (`live.SETTLE_WAITS`) | A guess. No real feed has shown an unsettled card yet | Set it from the first one that is seen |
 | ESPN is undocumented | It can change without notice | The keyed fallback behind the same module |
 | The gatherer relies on web search | It can miss a late injury | A structured injury source |
@@ -1314,7 +1318,8 @@ golazo/names/           one mapping file per league
 scripts/                   build_names.py, and capture_live.py for the test fixtures
 .claude/agents/            gatherer.md, match-reader.md, advocate.md, wildcard.md, judge.md
 .claude/skills/match/      SKILL.md
-.claude/settings.json      pre-approved commands
+.claude/settings.json      pre-approved commands, and the hook that runs the write guard
+.claude/hooks/             write_guard.py
 CLAUDE.md                  how to run, and the rules below
 runs/                      committed
 tests/                     with saved responses as fixtures
@@ -1359,15 +1364,37 @@ The body reads the owner's input as `$ARGUMENTS`.
 
 ### Permissions
 
-`.claude/settings.json` pre-approves the tool's own command, the web tools and writing under `runs/`, so a run stops to ask only before the commit and the push at its end:
+`.claude/settings.json` pre-approves the tool's own command, the web tools and writing under `runs/`, so a run stops to ask only before the commit and the push at its end. It also runs one hook before every file write:
 
 ```json
-{ "permissions": { "allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"] } }
+{
+  "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]},
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/write_guard.py",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
 ```
 
 Workers inherit these rules. A piped command needs every part allowed, so the dispatcher and the judge run `golazo` on its own.
 
-An `Edit` rule covers every tool that writes a file. Its path is counted from the folder the session works in, so in a worktree it is that worktree's own `runs/`. In the Claude desktop app a session in a worktree reads its settings from the main checkout, so the rule holds there only once the main checkout has it. The rule lets the main session write there without asking as well, so only the skill now keeps the dispatcher from writing a worker's file. The commit and the push are still asked about: they come after the read is written, and a rule for them would have to match the run folder's absolute path.
+An `Edit` rule covers every tool that writes a file. Its path is counted from the folder the session works in, so in a worktree it is that worktree's own `runs/`. The rule lets the main session write there without asking as well, so only the skill now keeps the dispatcher from writing a worker's file. The commit and the push are still asked about: they come after the read is written, and a rule for them would have to match the run folder's absolute path.
+
+The hook, `.claude/hooks/write_guard.py`, holds each worker to the files it writes. Claude Code names the worker in the `agent_type` of the call. A worker's write is refused unless the file has one of that worker's names in the Writes column of the workers table, and is in a folder that exists under `runs/` in the folder the session works in, which the call gives as `cwd`. The script's own place is no guide to that folder: in the Claude desktop app a session in a git worktree reads settings, hooks and agents from the main checkout, while `golazo open` makes the run folder in the worktree. For the same reason a change to the hook, to the allow list or to a worker's definition holds in such a session only once the main checkout has it. The gatherer reads the open web and has the Write tool, so without the guard a page could send it to any file in the repository. A call from any other session or agent passes, because the same settings serve the sessions that work on the code. A permission rule cannot do this: it holds for the whole session, the dispatcher's included.
+
+The guard knows a worker's file names and not the one output path the dispatcher gave it, because no field of the call carries that path. One advocate can therefore still write another's case file, and `check` catches that by the brief on the first line. The hook matches Write and Edit only. The judge also has a shell, where only `golazo` is pre-approved, and the guard does not see what a shell command writes.
+
+The hook runs for every session of the repository, not only in a run. A call the script cannot read is refused with status 2. When the script is missing, `python3` itself ends with status 2, which refuses the write. When `python3` is missing, `"onFailure": "block"` refuses it, on Claude Code 2.1.295 or later. In each case every session loses Write and Edit until it is put right, not only a worker, so the settings entry and the script go into a checkout together. The script uses only the standard library and runs on the system's `python3`.
 
 ### `CLAUDE.md`
 
@@ -1427,7 +1454,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 **Check, record, score, backtest**
 
-- `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, a missing first line, a case with no `KILL` line, notes that leave out a topic, and a first line that differs from the run's own files.
+- `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, a missing first line, a case with no `KILL` line, notes that leave out a topic or have only the opponent's news for it, a `CHANGE` line that does not quote a substitution of `live.md` word for word, a substitution with no line, a `FRAGILE` line with no direction, and a first line that differs from the run's own files.
 - `price`, `live` and `check` refuse a `baseline.json` with a key missing or a value of the wrong type at any depth, and one with a rate, `rho`, timing share or red-card factor out of range. `price` and `check` refuse a `live.json` with a minute, a number of goals or a number of players sent off out of range, and read every state that `live` writes from the two captured matches.
 - `record` writes once and refuses to overwrite.
 - `score` writes nothing and lists an unfinished match as pending.
