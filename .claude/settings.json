@@ -1,1 +1,1 @@
-{"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch"]}}
+{"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]}}

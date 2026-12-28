@@ -197,9 +197,9 @@ def test_the_judge_checks_which_result_the_wild_cards_figure_is_for():
     assert "`CHANGED score`" in item and "first line of `wildcard.md`" in item
 
 
-def test_settings_allow_the_command_and_the_web_tools():
+def test_settings_allow_the_command_the_web_tools_and_writing_under_runs():
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
-    assert settings == {"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch"]}}
+    assert settings == {"permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]}}
 
 
 def test_skill_frontmatter():

@@ -22,12 +22,9 @@ In a Claude Code session opened in this repository:
 
 Add `--date YYYY-MM-DD`, in that form only, to pick a later meeting of the two teams. You do not say when in the match you are: the state is taken from the fixture. It is `pre-expected` before the team sheets are out, `pre-confirmed` once they are, then `half-time` or `live-<minute>`. A match that is finished, postponed, delayed or suspended is refused with its status. A delayed or suspended one can be opened after the restart.
 
-A live run does no web search. It uses the notes from the latest earlier run of the same match. With no earlier run, its workers have the sheet and the live files only, so a run before kickoff is worth having.
+A live run does no web search. It uses the notes from the latest earlier run of the same match. With no earlier run, its workers have the sheet and the live files only, so a run before kickoff is worth having. Right after a sending-off or a substitution the feed can contradict itself: `golazo live` and `golazo price` then read it again, for up to 40 seconds, before they end the run.
 
-A run stops to ask you for permission. `.claude/settings.json` allows the `golazo` command and the web tools without asking, and nothing else. In Claude Code's default permission mode:
-
-- The first time each worker writes a file, you are asked. You can approve file edits for the rest of the session at the first prompt. To remove these prompts for good, add the rule `Edit(/runs/**)` to the `allow` list in `.claude/settings.json`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, but it has not been tried here.
-- You are asked before the commit and the push at the end.
+A run stops to ask you for permission only at its end. `.claude/settings.json` allows the `golazo` command, the web tools and writing files under `runs/` without asking, and nothing else. In Claude Code's default permission mode you are asked before the commit and the push. The rule for `runs/` is `Edit(/runs/**)`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, and it has not been through a real run yet.
 
 A finished run is committed on the current branch, its own folder only, and pushed. On `main`, or with no branch checked out, it is left uncommitted.
 
@@ -110,6 +107,8 @@ The figures are log loss, so lower is better. `closing` is the bookmakers' avera
 | `fra.1` | over 2.5 | 0.6649 | 0.6898 | 0.6918 | +3.7% |
 
 Over 2.5 has no mark. There the baseline is worse than the base rates in `eng.1`, `ger.1` and `ita.1`: on that season it did no better than the league's average, which the base rates know in hindsight.
+
+The baseline is behind the closing odds because it knows less, not because it leans. Over 12,459 matches from 2019/20 to 2025/26, the favourites that the baseline itself puts at 60% or more won 70.9% of the time, against the 68.8% it gave them. Only the band from 60 to 70% is low, by 3.5 points, and no setting corrects it. Who starts explains about 7% of the gap, and only once a team sheet is out. The figures are in the design, section 11, under The gap to the market.
 
 ## Data sources
 
