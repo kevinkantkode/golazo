@@ -3,7 +3,7 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from golazo import __version__, backtest, formats, rundir, sheet
+from golazo import __version__, backtest, formats, price, rundir, sheet
 from golazo.errors import GolazoError
 
 
@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("run_dir", metavar="RUN_DIR", type=Path)
     check.set_defaults(func=_check)
 
+    price_ = commands.add_parser("price", help="apply the rulings and price every market, once")
+    price_.add_argument("run_dir", metavar="RUN_DIR", type=Path)
+    price_.set_defaults(func=_price)
+
     return parser
 
 
@@ -58,6 +62,12 @@ def _check(args: argparse.Namespace) -> int:
         print(*problems, sep="\n", file=sys.stderr)
         return 1
     print("OK")
+    return 0
+
+
+def _price(args: argparse.Namespace) -> int:
+    price.price_run(args.run_dir, now=datetime.now(UTC))
+    print(args.run_dir / "priced.md")
     return 0
 
 
