@@ -100,7 +100,8 @@ RULINGS = ("RULING accept away_rate -6 lineup | 82% of minutes | case-home.md#1\
            "RULING reject home_rate +5 context | no figure behind it | case-home.md#2\n"
            "RULING accept tempo -5 tactics | both sides run low | case-tight.md#1\n")
 WILDCARD = ("WILDCARD 401878735 against away\n"
-            "FRAGILE Scoring | goals minus xG -3.87 against | conceding far fewer than the chances allowed\n"
+            "FRAGILE Scoring | goals minus xG -3.87 against, Arsenal's goals against likely to rise"
+            " | conceding far fewer than the chances allowed\n"
             "ROUTE\nPalace sit deep, survive, and score from a set piece.\n")
 
 

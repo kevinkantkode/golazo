@@ -40,13 +40,13 @@ Write the file in exactly this form. The code fence shows what goes in the file.
 
 ```text
 WILDCARD <event_id> against <home|draw|away>
-FRAGILE <sheet section> | <the number> | <why it is thin>
+FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>
 ROUTE
 <the route, in prose, at most 250 words>
 ```
 
 - `<sheet section>` is one of: Baseline, Scoring, Timing, Game state, Scoreline profile, Style, Players, Eleven, Schedule, Table, Corners. Write the section name alone, and name the team in the second field.
-- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Side A's goals likely to rise` or `Side B's goals against likely to fall`, with the team's real name. When you cannot tell, write `could go either way`. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. An invented example: `FRAGILE Scoring | Side A 1.10 goals from 1.90 xG a match, Side A's goals likely to rise | they score far less than their chances are worth`.
+- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Side A's goals likely to rise` or `Side B's goals against likely to fall`, with the team's real name. When you cannot tell, write `could go either way`. The field must end with one of these three: `likely to rise`, `likely to fall` or `could go either way`. `golazo check` refuses any other ending. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. An invented example: `FRAGILE Scoring | Side A 1.10 goals from 1.90 xG a match, Side A's goals likely to rise | they score far less than their chances are worth`.
 - The separator is a space, a vertical bar and a space. The vertical bar is reserved for `FRAGILE` lines. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence, and only one of the three words at the end of the first line. A line with a bar that is not a valid `FRAGILE` line is rejected, and so is a `FRAGILE` line with an empty field.
 - Only `FRAGILE` lines may stand between the first line and `ROUTE`. With none, `ROUTE` is the second line.
 - The line `ROUTE` stands alone. The route follows it.
