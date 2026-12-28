@@ -101,13 +101,17 @@ def load_odds(league: str, season: int, *, current: bool) -> dict[tuple[date, st
     return _load(league, season, lambda text: parse_odds(league, text), current=current)
 
 
+def board_is_final(day: date, today: date) -> bool:
+    """Whether a day's scoreboard can be kept. Yesterday's can still change: a late match, a corrected total."""
+    return day < today - timedelta(days=1)
+
+
 def top_up(league: str, rows: list[MatchRow], today: date) -> list[MatchRow]:
     # The last row's own date is read again: a file can stop part-way through a match day.
     day = rows[-1].date if rows else date(current_season(today), 8, 1)
     added: list[MatchRow] = []
     while day <= today:
-        # Yesterday's board can still change: a late match, a corrected total.
-        for match in espn.scoreboard(league, day, cache=day < today - timedelta(days=1)):
+        for match in espn.scoreboard(league, day, cache=board_is_final(day, today)):
             if match.status == espn.FULL_TIME:
                 row = _board_row(league, match)
                 if not any(_same_match(row, known) for known in (*rows, *added)):
