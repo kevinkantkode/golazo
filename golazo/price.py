@@ -3,14 +3,24 @@
 import json
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from golazo import formats, rulings, rundir
+from golazo import formats, live, rulings, rundir
+from golazo.data import espn
 from golazo.errors import GolazoError
 from golazo.grid import Markets, markets, score_grid
-from golazo.remainder import Branch, pre_match_branches
+from golazo.live import GOALS_LEFT, LiveState, percent
+from golazo.remainder import (
+    Branch,
+    goals_left,
+    live_branches,
+    next_goal,
+    pre_match_branches,
+    remainder,
+)
 from golazo.sheet import fmt, table_lines
 
 # ponytail: one share of a side's goals for its starters, and the same minutes for each of them;
@@ -19,8 +29,12 @@ STARTERS_CARRY = 0.85
 # ponytail: one share for the players on the pitch, whatever the minute. Upgrade: a share that
 # grows as the substitutions run out.
 ON_PITCH_CARRY = 0.9
+FULL_MATCH = "full-match goal rate, sendings-off not counted"
 
 
+# ponytail: goals follow a Poisson count. In play the low-score correction bends that a little: a
+# player with two fifths of his side's goals can be out by just under a point. Upgrade: sum
+# 1 - (1 - his share) ** goals over the grid of the goals still to come.
 def scorers(
     players: Sequence[Mapping], on_pitch: Sequence[str], team_rate: float, carried: float
 ) -> list[tuple[str, float]]:
@@ -38,49 +52,121 @@ def scorers(
     ]
 
 
+@dataclass(frozen=True)
+class _Moment:
+    """What is priced: the match from kickoff, or the rest of it. The rates are the goals still expected."""
+
+    before: Markets
+    after: Markets
+    rates: tuple[float, float]
+    adjusted_rates: tuple[float, float]
+    branches: Sequence[Branch]
+    players: Mapping[str, Sequence[Mapping[str, Any]]]
+    on_pitch: Mapping[str, Sequence[str] | None]
+    live: LiveState | None = None
+    changed: Sequence[str] = ()
+    next_goal: tuple[float, float, float] | None = None
+
+
+def _at_kickoff(
+    state: str,
+    baseline: Mapping[str, Any],
+    rates: tuple[float, float],
+    adjusted_rates: tuple[float, float],
+) -> _Moment:
+    return _Moment(
+        before=markets(score_grid(*rates, baseline["rho"])),
+        after=markets(score_grid(*adjusted_rates, baseline["rho"])),
+        rates=rates,
+        adjusted_rates=adjusted_rates,
+        branches=pre_match_branches(
+            *adjusted_rates, rho=baseline["rho"], timing=baseline["timing"]
+        ),
+        players=baseline["players"],
+        # A team sheet that came out after the run was opened does not change what the run is.
+        on_pitch=baseline["eleven"] if state == "pre-confirmed" else {"home": None, "away": None},
+    )
+
+
+def _in_play(
+    match: Mapping[str, Any],
+    earlier: Mapping[str, Any],
+    baseline: Mapping[str, Any],
+    rates: tuple[float, float],
+    adjusted_rates: tuple[float, float],
+) -> _Moment:
+    fetched = espn.summary(match["league"], match["event_id"], cache=False)
+    state = live.live_state(fetched)
+    sides = {"home": fetched.home, "away": fetched.away}
+    here = live.here(baseline, state)
+    rho, score = baseline["rho"], (state.home_goals, state.away_goals)
+    before = remainder(*rates, rho=rho, score=score, **here)
+    after = remainder(*adjusted_rates, rho=rho, score=score, **here)
+    return _Moment(
+        before=markets(before),
+        after=markets(after),
+        rates=goals_left(before, score),
+        adjusted_rates=goals_left(after, score),
+        branches=live_branches(*adjusted_rates, rho=rho, score=score, **here),
+        # The match sheet names a player the baseline has never heard of. The baseline comes last,
+        # so its entry, with the figure, is the one that counts.
+        players={
+            venue: [
+                *({"id": p.athlete_id, "name": p.name, "figure": None} for p in side.players),
+                *baseline["players"][venue],
+            ]
+            for venue, side in sides.items()
+        },
+        on_pitch=state.on_pitch,
+        live=state,
+        changed=live.changes(earlier, state, {s.team_id: s.name for s in sides.values()}),
+        next_goal=next_goal(*adjusted_rates, rho=rho, score=score, **here),
+    )
+
+
 def price_run(run_dir: Path, *, now: datetime) -> None:
     match = rundir.read_match(run_dir)
     if rundir.has_file(run_dir, "priced.md"):
         raise GolazoError(f"{run_dir}: already priced")
     state = match["state"]
-    if rundir.is_live(state):
-        raise GolazoError(f"{run_dir}: this is a {state} run, and price works only before kickoff")
+    is_live = rundir.is_live(state)
     baseline = rundir.read_object(
         run_dir,
         "baseline.json",
-        ("rates", "rho", "timing", "players", "eleven", "corners", "fit"),
+        ("rates", "rho", "timing", "red", "players", "eleven", "corners", "fit"),
     )
-    applied = rulings.load(run_dir, live=False)
+    earlier = rundir.read_object(run_dir, "live.json", LiveState.__annotations__) if is_live else {}
+    applied = rulings.load(run_dir, live=is_live)
     fragile = _fragile(run_dir, match["event_id"])
 
     rates = (baseline["rates"]["home"], baseline["rates"]["away"])
     adjusted_rates = rulings.adjusted_rates(*rates, applied)
-    before = markets(score_grid(*rates, baseline["rho"]))
-    after = markets(score_grid(*adjusted_rates, baseline["rho"]))
-    branches = pre_match_branches(
-        *adjusted_rates, rho=baseline["rho"], timing=baseline["timing"]
+    moment = (
+        _in_play(match, earlier, baseline, rates, adjusted_rates)
+        if is_live
+        else _at_kickoff(state, baseline, rates, adjusted_rates)
     )
-    # A team sheet that came out after the run was opened does not change what the run is.
-    elevens = baseline["eleven"] if state == "pre-confirmed" else {"home": None, "away": None}
+    before, after, at = moment.before, moment.after, moment.live
     unrated = {
-        venue: _unrated(baseline["players"][venue], eleven or ()) for venue, eleven in elevens.items()
+        venue: _unrated(moment.players[venue], ids or ()) for venue, ids in moment.on_pitch.items()
     }
     corners = _corners(match, baseline["corners"])
 
     priced_at = now.isoformat(timespec="seconds")
-    result = " ".join(map(_percent, (after.home, after.draw, after.away)))
+    result = " ".join(map(percent, (after.home, after.draw, after.away)))
     sections = {
-        "Rates": table_lines(
-            ("goal rate", "baseline", "adjusted"),
-            [
-                (f"{venue}: {match[venue]['name']}", fmt(rate, 4), fmt(adjusted, 4))
-                for venue, rate, adjusted in zip(("home", "away"), rates, adjusted_rates, strict=True)
-            ],
-        ),
+        "Rates": [
+            *_rates(match, GOALS_LEFT, moment.rates, moment.adjusted_rates),
+            "",
+            *_rates(match, FULL_MATCH, rates, adjusted_rates),
+        ]
+        if at
+        else _rates(match, "goal rate", rates, adjusted_rates),
         "Markets": _markets(before, after),
-        "Scorers": _scorers(match, baseline["players"], elevens, adjusted_rates, unrated),
+        **({"Next goal": [live.next_goal_line(moment.next_goal)]} if moment.next_goal else {}),
+        "Scorers": _scorers(match, moment, unrated),
         **({"Corners": corners} if corners else {}),
-        "Branches": _branches(branches),
+        "Branches": _branches(moment.branches),
         "Rulings": _lines(run_dir / "rulings.md", "RULING ") or ["none"],
         "Fragile": fragile or ["none"],
         "Fit": [
@@ -89,7 +175,12 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
             f"version: {baseline['fit']['version']}",
         ],
     }
-    lines = [f"PRICED {match['event_id']} {state} {result}", f"PRICED_AT {priced_at}"]
+    where = f" minute {at.minute} score {at.home_goals}-{at.away_goals}" if at else ""
+    lines = [
+        f"PRICED {match['event_id']} {state} {result}",
+        f"PRICED_AT {priced_at}{where}",
+        *(f"CHANGED {change}" for change in moment.changed),
+    ]
     for heading, body in sections.items():
         lines += ["", f"## {heading}", "", *body]
 
@@ -97,12 +188,13 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
         "event_id": match["event_id"],
         "state": state,
         "priced_at_utc": priced_at,
-        "minute": None,
-        "home_goals": None,
-        "away_goals": None,
-        "changed": [],
-        "baseline": _column(before, rates),
-        "adjusted": _column(after, adjusted_rates),
+        "minute": at.minute if at else None,
+        "home_goals": at.home_goals if at else None,
+        "away_goals": at.away_goals if at else None,
+        "changed": moment.changed,
+        # In a live run these rates are the goals still expected, and the minute above says from when.
+        "baseline": _column(before, moment.rates),
+        "adjusted": _column(after, moment.adjusted_rates),
         "most_likely": before.most_likely,
         "unrated": unrated,
         "rulings": [
@@ -128,10 +220,6 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
     )
 
 
-def _percent(chance: float) -> str:
-    return fmt(100 * chance, 1)
-
-
 def _lines(path: Path, start: str) -> list[str]:
     """The machine lines of a file that has already been parsed, as they were written."""
     return [line for _, line in formats.read_lines(path) if line.startswith(start)]
@@ -150,6 +238,21 @@ def _fragile(run_dir: Path, event_id: str) -> list[str]:
     return _lines(path, "FRAGILE ")
 
 
+def _rates(
+    match: Mapping[str, Any],
+    heading: str,
+    baseline: tuple[float, float],
+    adjusted: tuple[float, float],
+) -> list[str]:
+    return table_lines(
+        (heading, "baseline", "adjusted"),
+        [
+            (f"{venue}: {match[venue]['name']}", fmt(before, 4), fmt(after, 4))
+            for venue, before, after in zip(("home", "away"), baseline, adjusted, strict=True)
+        ],
+    )
+
+
 def _markets(before: Markets, after: Markets) -> list[str]:
     chances = (
         ("Home win", before.home, after.home),
@@ -166,20 +269,20 @@ def _markets(before: Markets, after: Markets) -> list[str]:
         ("Most likely result fails", before.fails, after.fails),
     )
     scores = (
-        ", ".join(f"{score} {_percent(chance)}" for score, chance in column.top_scores)
+        ", ".join(f"{score} {percent(chance)}" for score, chance in column.top_scores)
         for column in (before, after)
     )
     return table_lines(
         ("market, %", "baseline", "adjusted"),
         [
-            *((name, _percent(baseline), _percent(adjusted)) for name, baseline, adjusted in chances),
+            *((name, percent(baseline), percent(adjusted)) for name, baseline, adjusted in chances),
             ("Likeliest scores", *scores),
         ],
     )
 
 
 def _unrated(players: Sequence[Mapping[str, Any]], eleven: Sequence[str]) -> list[str]:
-    """The starters `scorers` leaves out. One who is not among the players has no name here."""
+    """The players `scorers` leaves out. One who is not among the players has no name here."""
     known = {player["id"]: player for player in players}
     return [
         known[one]["name"] if one in known else f"{fmt(None)} (ESPN id {one})"
@@ -190,27 +293,30 @@ def _unrated(players: Sequence[Mapping[str, Any]], eleven: Sequence[str]) -> lis
 
 def _scorers(
     match: Mapping[str, Any],
-    players: Mapping[str, Sequence[Mapping[str, Any]]],
-    elevens: Mapping[str, Sequence[str] | None],
-    rates: tuple[float, float],
+    moment: _Moment,
     unrated: Mapping[str, Sequence[str]],
 ) -> list[str]:
     wait = "wait for the team sheets"
-    if not any(elevens.values()):
+    if not any(moment.on_pitch.values()):
         return [wait]
-    lines = ["chance to score in the match, %"]
-    for venue, rate in zip(("home", "away"), rates, strict=True):
-        eleven = elevens[venue]
+    heading, carried, rated = (
+        ("chance to score from here, %", ON_PITCH_CARRY, "players on the pitch")
+        if moment.live
+        else ("chance to score in the match, %", STARTERS_CARRY, "starters")
+    )
+    lines = [heading]
+    for venue, rate in zip(("home", "away"), moment.adjusted_rates, strict=True):
+        eleven = moment.on_pitch[venue]
         lines += [f"{venue}: {match[venue]['name']}"]
         if eleven is None:
             lines += [wait]
             continue
-        likeliest = scorers(players[venue], eleven, rate, STARTERS_CARRY)
-        lines += [f"{name} {_percent(chance)}" for name, chance in likeliest] or [fmt(None)]
+        likeliest = scorers(moment.players[venue], eleven, rate, carried)
+        lines += [f"{name} {percent(chance)}" for name, chance in likeliest] or [fmt(None)]
         if unrated[venue]:
             lines += [
                 f"not rated (no minutes in the window): {', '.join(unrated[venue])};"
-                " the chances above share the goals among the rated starters only"
+                f" the chances above share the goals among the rated {rated} only"
             ]
     return lines
 
@@ -233,7 +339,7 @@ def _corners(match: Mapping[str, Any], corners: Mapping[str, Any]) -> list[str]:
 def _branches(branches: Sequence[Branch]) -> list[str]:
     return table_lines(
         ("branch, %", "chance", "then home win", "then draw", "then away win"),
-        [(b.name, *map(_percent, (b.chance, b.home, b.draw, b.away))) for b in branches],
+        [(b.name, *map(percent, (b.chance, b.home, b.draw, b.away))) for b in branches],
     )
 
 
