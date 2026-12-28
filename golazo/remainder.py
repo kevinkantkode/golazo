@@ -79,6 +79,20 @@ def remainder(
     return corrected(final, home_rate, away_rate, rho)
 
 
+# Read from the grid, not from the rates left: in play the low-score correction moves the goals still
+# expected, though before kickoff it leaves them at the rates.
+# ponytail: score_grid stops at ten goals a side, so this falls short for a strong side early in the
+# match: by 0.0005 at 2.5 goals left, by 0.014 at 3.8. Upgrade: a higher MAX_GOALS.
+def goals_left(
+    final: Mapping[tuple[int, int], float], score: tuple[int, int]
+) -> tuple[float, float]:
+    """The goals each side is still expected to score, from the chances of the final scores."""
+    return (
+        sum(p * (home - score[0]) for (home, _), p in final.items()),
+        sum(p * (away - score[1]) for (_, away), p in final.items()),
+    )
+
+
 def next_goal(
     home_rate: float,
     away_rate: float,

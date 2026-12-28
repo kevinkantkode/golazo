@@ -332,3 +332,29 @@ def test_a_bad_summary_is_an_error_and_is_not_kept(web, body, reason):
         with pytest.raises(GolazoError, match=f"ESPN summary 401878735: .*{reason}"):
             espn.summary("eng.1", "401878735", cache=True)
     assert len(web.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "fixture, status, clock, half_time, last",
+    [
+        ("summary_live.json", "STATUS_SECOND_HALF", (48, 0), False, espn.Event(45, 0, "start-2nd-half", None, (), "")),
+        ("summary_halftime.json", "STATUS_HALFTIME", (45, 2), True, espn.Event(45, 3, "halftime", None, (), "")),
+    ],
+)
+def test_a_real_match_in_play(web, fixture, status, clock, half_time, last):
+    web.add("aus.w.1/summary?event=401913213", fixture)
+    s = espn.summary("aus.w.1", "401913213")
+    assert (s.state, s.status, s.clock, s.at_half_time) == ("in", status, clock, half_time)
+    assert (s.home.goals, s.away.goals) == (0, 1)
+    assert s.events[-1] == last
+    assert [sum(p.starter for p in side.players) for side in (s.home, s.away)] == [11, 11]
+    scorer, booked = named(s.away, "Hayley Taylor-Young"), named(s.away, "Bethany Gordon")
+    assert (scorer.goals, scorer.shots, scorer.shots_on_target, scorer.off_minute) == (1, 2, 1, None)
+    assert (booked.assists, booked.yellow, booked.red) == (1, True, False)
+    assert s.plays[-1].kind == last.kind and s.plays[-1].minute == 45
+
+
+@pytest.mark.parametrize("fixture", ["summary_live.json", "summary_halftime.json"])
+def test_the_saved_matches_in_play_hold_no_betting_keys(fixture):
+    raw = json.loads((FIXTURES / fixture).read_text())
+    assert set(espn.BETTING_KEYS).isdisjoint(keys_at_every_depth(raw))

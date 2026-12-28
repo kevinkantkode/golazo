@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from golazo import cli, rundir
-from golazo.data import names
+from golazo.data import espn, names
 from golazo.data.espn import Event
 from golazo.errors import GolazoError
 from tests.conftest import FIXTURES
@@ -37,6 +37,14 @@ def test_state_in_play():
     assert rundir.state_of(replace(live, events=(whistle,))) == "half-time"
     restart = Event(45, 0, "start-2nd-half", None, (), "")
     assert rundir.state_of(replace(live, clock=(52, 0), events=(whistle, restart))) == "live-52"
+
+
+@pytest.mark.parametrize(
+    "fixture, state", [("summary_live.json", "live-48"), ("summary_halftime.json", "half-time")]
+)
+def test_state_of_a_real_match_in_play(web, fixture, state):
+    web.add("aus.w.1/summary?event=401913213", fixture)
+    assert rundir.state_of(espn.summary("aus.w.1", "401913213")) == state
 
 
 def test_state_refuses_a_match_that_cannot_be_run():
