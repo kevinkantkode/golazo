@@ -342,7 +342,7 @@ In every machine line the field separator is space, vertical bar, space. A field
 
 ## 9. Commands
 
-The console script is `golazo`. It uses the standard-library argument parser and never calls a model. Success prints to stdout and exits 0. Failure prints the reason to stderr, writes no output file, and exits 1. A value that cannot be fetched or computed is printed as `N/A` with the reason. It is never printed as zero.
+The console script is `golazo`. It uses the standard-library argument parser and never calls a model. Success prints to stdout and exits 0. Failure prints the reason to stderr, writes no output file, and exits 1. A usage error, such as a missing argument, exits 2. A value that cannot be fetched or computed is printed as `N/A` with the reason. It is never printed as zero.
 
 Network access lives in one data package. All ESPN requests go through one client, so moving to a keyed provider is a change to one module. The client sends a generic client name and paces its requests.
 
@@ -429,7 +429,7 @@ Reads every `runs/**/record.json` and the season files, and prints a report. It 
 
 ### `golazo backtest LEAGUE SEASON`
 
-`golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]`. Walks one past season in date order. For each match day it fits the baseline on earlier matches only, prices that day's matches, and accumulates the log loss. It prints three lines for the result market and three for over 2.5: the closing odds, the baseline, and the league's base rates as a floor. Section 11 has the pass mark.
+`golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]`. Walks one past season in date order. For each match day it fits the baseline on earlier matches only, prices that day's matches, and accumulates the log loss. It prints one line for the result market and one for over 2.5. Each has three figures: the closing odds, the baseline, and the league's base rates as a floor. Section 11 has the pass mark.
 
 ## 10. The sheet
 
@@ -1089,7 +1089,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 ## 22. Tests
 
-`pytest`, with no network. Fixtures are saved responses. The finished-match summary has its odds and news keys removed. The pre-match summary and the scoreboards keep theirs, so the stripping can be tested. One test asserts that only the data package imports the HTTP client.
+`pytest`, with no network. Fixtures are saved responses. The finished-match summary has its odds and news keys removed. The pre-match summary and the two dated scoreboards keep theirs, so the stripping can be tested. The one-event own-goal scoreboard has them removed. One test asserts that only the data package imports the HTTP client.
 
 **Pricing**
 
