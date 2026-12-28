@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -142,3 +143,85 @@ def test_a_bad_line_in_a_fetched_file_names_the_line_and_the_url(web, load, cell
     web.add("mmz4281/2526/E0.csv", (HEAD + row).encode())
     with pytest.raises(GolazoError, match=r"eng.1: season file line 2: .*2526/E0.csv"):
         load("eng.1", 2025, current=False)
+
+
+def board_days(web, empty=("21", "22", "23", "24", "25", "26", "28")):
+    for day in empty:
+        web.add(f"eng.1/scoreboard?dates=202612{day}", b'{"events": []}')
+
+
+def test_top_up_adds_finished_matches_from_the_last_row_on(web):
+    board_days(web)
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    rows = history.parse_season("eng.1", TEXT, strict=True)
+    topped = history.top_up("eng.1", rows, date(2026, 12, 28))
+    assert len(topped) == 163
+    added = topped[-1]
+    assert (added.date, added.home, added.away) == (date(2026, 12, 27), "384", "359")
+    assert (added.home_goals, added.away_goals, added.ht_home, added.ht_away) == (1, 1, 0, 0)
+    assert (added.home_sot, added.away_sot, added.home_corners, added.away_corners) == (1, 7, 1, 9)
+    assert added.home_xg is None
+
+
+def test_top_up_does_not_add_a_match_twice(web):
+    board_days(web)
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    rows = history.parse_season("eng.1", TEXT, strict=True)
+    once = history.top_up("eng.1", rows, date(2026, 12, 28))
+    assert len(history.top_up("eng.1", once[:-1], date(2026, 12, 28))) == 163
+
+
+def test_top_up_skips_a_postponed_match(web):
+    board_days(web)
+    board = json.loads((FIXTURES / "scoreboard_post.json").read_text())
+    board["events"][0]["status"]["type"]["name"] = "STATUS_POSTPONED"
+    web.add("eng.1/scoreboard?dates=20261227", json.dumps(board).encode())
+    rows = history.parse_season("eng.1", TEXT, strict=True)
+    assert len(history.top_up("eng.1", rows, date(2026, 12, 28))) == 162
+
+
+def test_top_up_from_an_empty_file_starts_in_august(web):
+    web.add("eng.1/scoreboard?dates=", b'{"events": []}')
+    assert history.top_up("eng.1", [], date(2026, 8, 3)) == []
+    assert [url[-8:] for url in web.calls] == ["20260801", "20260802", "20260803"]
+
+
+def test_top_up_caches_only_days_before_yesterday(web):
+    board_days(web)
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    rows = history.parse_season("eng.1", TEXT, strict=True)
+    history.top_up("eng.1", rows, date(2026, 12, 28))
+    history.top_up("eng.1", rows, date(2026, 12, 28))
+    assert len(web.calls) == 8 + 2
+
+
+def test_top_up_knows_a_match_the_file_dates_a_day_off(web):
+    board_days(web, empty=("26", "28"))
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    rows = history.parse_season("eng.1", HEAD + "E0,26/12/2026,20:00,Crystal Palace,Arsenal,1,1,D\n", strict=True)
+    topped = history.top_up("eng.1", rows, date(2026, 12, 28))
+    assert [(row.home, row.away) for row in topped] == [("384", "359"), ("388", "363"), ("360", "393")]
+    assert len(rows) == 1
+
+
+def test_top_up_adds_a_match_listed_on_two_days_once(web):
+    board_days(web, empty=("21", "22", "23", "24", "25", "26"))
+    web.add("eng.1/scoreboard?dates=20261227", "scoreboard_post.json")
+    web.add("eng.1/scoreboard?dates=20261228", "scoreboard_post.json")
+    rows = history.parse_season("eng.1", TEXT, strict=True)
+    assert len(history.top_up("eng.1", rows, date(2026, 12, 28))) == 163
+
+
+def test_top_up_counts_half_time_goals_and_reds(web):
+    board_days(web)
+    board = json.loads((FIXTURES / "scoreboard_post.json").read_text())
+    chelsea_goal, card = board["events"][0]["competitions"][0]["details"][:2]
+    chelsea_goal["clock"]["displayValue"] = "45'+2'"
+    card["redCard"] = True
+    # A goal missing from the details leaves the half-time score unknown, not lower.
+    del board["events"][1]["competitions"][0]["details"][1]
+    web.add("eng.1/scoreboard?dates=20261227", json.dumps(board).encode())
+    rows = history.parse_season("eng.1", TEXT, strict=True)
+    chelsea, united = history.top_up("eng.1", rows, date(2026, 12, 28))[160:162]
+    assert (chelsea.ht_home, chelsea.ht_away, chelsea.home_reds, chelsea.away_reds) == (0, 1, 0, 1)
+    assert (united.home_goals, united.ht_home, united.ht_away) == (2, None, None)

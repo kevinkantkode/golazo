@@ -1,11 +1,12 @@
 import csv
 import io
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TypeVar
 
-from golazo.data import http, names
+from golazo.data import espn, http, names
 from golazo.errors import GolazoError
 
 T = TypeVar("T")
@@ -97,10 +98,60 @@ def load_odds(league: str, season: int, *, current: bool) -> dict[tuple[date, st
     return _load(league, season, lambda text: parse_odds(league, text), current=current)
 
 
+def top_up(league: str, rows: list[MatchRow], today: date) -> list[MatchRow]:
+    # The last row's own date is read again: a file can stop part-way through a match day.
+    day = rows[-1].date if rows else date(current_season(today), 8, 1)
+    added: list[MatchRow] = []
+    while day <= today:
+        # Yesterday's board can still change: a late match, a corrected total.
+        for match in espn.scoreboard(league, day, cache=day < today - timedelta(days=1)):
+            if match.status == espn.FULL_TIME:
+                row = _board_row(league, match)
+                if not any(_same_match(row, known) for known in (*rows, *added)):
+                    added.append(row)
+        day += timedelta(days=1)
+    return rows + sorted(added, key=lambda row: row.date)
+
+
 def devig(odds: Sequence[float]) -> tuple[float, ...]:
     inverses = [1 / price for price in odds]
     total = sum(inverses)
     return tuple(inverse / total for inverse in inverses)
+
+
+def _same_match(a: MatchRow, b: MatchRow) -> bool:
+    # The file and the feed can date a match a day apart.
+    return (a.home, a.away) == (b.home, b.away) and abs(a.date - b.date) <= timedelta(days=1)
+
+
+def _board_row(league: str, match: espn.BoardMatch) -> MatchRow:
+    if match.home_goals is None or match.away_goals is None:
+        raise GolazoError(f"{league}: finished match {match.event_id} has no score")
+    scored = Counter(goal.team_id for goal in match.goals)
+    by_half_time = Counter(goal.team_id for goal in match.goals if goal.minute <= 45)
+    reds = Counter(team_id for _, team_id, _ in match.reds)
+    # A goal missing from the list could belong to either half, so half-time is then unknown.
+    all_listed = (scored[match.home_id], scored[match.away_id]) == (match.home_goals, match.away_goals)
+    return MatchRow(
+        league=league,
+        date=match.kickoff.date(),
+        home=match.home_id,
+        away=match.away_id,
+        home_goals=match.home_goals,
+        away_goals=match.away_goals,
+        ht_home=by_half_time[match.home_id] if all_listed else None,
+        ht_away=by_half_time[match.away_id] if all_listed else None,
+        home_shots=match.home_shots,
+        away_shots=match.away_shots,
+        home_sot=match.home_sot,
+        away_sot=match.away_sot,
+        home_corners=match.home_corners,
+        away_corners=match.away_corners,
+        home_reds=reds[match.home_id],
+        away_reds=reds[match.away_id],
+        home_xg=None,
+        away_xg=None,
+    )
 
 
 def _load(league: str, season: int, parse: Callable[[str], T], *, current: bool) -> T:
