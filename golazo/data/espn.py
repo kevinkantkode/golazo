@@ -1,7 +1,8 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, TypeVar
 
 from golazo.data import http
 from golazo.errors import GolazoError
@@ -11,6 +12,8 @@ FULL_TIME = "STATUS_FULL_TIME"
 BETTING_KEYS = ("odds", "pickcenter", "news", "article", "videos")
 # What reading a body of the wrong shape raises.
 UNREADABLE = (AttributeError, KeyError, TypeError, ValueError)
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -146,27 +149,29 @@ def band(minute: int) -> int:
 
 def scoreboard(league: str, day: date, *, cache: bool = False) -> list[BoardMatch]:
     url = f"{BASE}/{league}/scoreboard?dates={day:%Y%m%d}"
-    board = http.get_json(url, cache=cache)
-    try:
-        return [_board_match(event) for event in board["events"]]
-    except UNREADABLE as exc:
-        raise _unreadable(f"ESPN scoreboard {league} {day}", url, cache, exc) from exc
+    return _read(
+        f"ESPN scoreboard {league} {day}",
+        url,
+        lambda board: [_board_match(event) for event in board["events"]],
+        cache=cache,
+    )
 
 
 def summary(league: str, event_id: str, *, cache: bool = False) -> Summary:
     url = f"{BASE}/{league}/summary?event={event_id}"
-    raw = http.get_json(url, cache=cache)
+    return _read(f"ESPN summary {event_id}", url, lambda raw: _summary(_clean(raw)), cache=cache)
+
+
+def _read(source: str, url: str, parse: Callable[[Any], T], *, cache: bool = False) -> T:
+    """Fetch and parse one body. One of the wrong shape is an error naming its source, and is not kept."""
+    body = http.get_json(url, cache=cache)
     try:
-        return _summary(_clean(raw))
+        return parse(body)
     except UNREADABLE as exc:
-        raise _unreadable(f"ESPN summary {event_id}", url, cache, exc) from exc
-
-
-def _unreadable(source: str, url: str, cache: bool, exc: Exception) -> GolazoError:
-    if cache:
-        http.forget(url)
-    reason = f"missing {exc}" if isinstance(exc, KeyError) else exc
-    return GolazoError(f"{source}: {reason}")
+        if cache:
+            http.forget(url)
+        reason = f"missing {exc}" if isinstance(exc, KeyError) else exc
+        raise GolazoError(f"{source}: {reason}") from exc
 
 
 def _board_match(event: dict[str, Any]) -> BoardMatch:
