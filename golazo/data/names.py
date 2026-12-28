@@ -2,6 +2,7 @@ import json
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from difflib import get_close_matches
 from functools import cache
 from importlib import resources
 
@@ -49,7 +50,13 @@ def match(query: str, pool: Sequence[Team]) -> Team:
     if not hits and wanted:
         hits = [t for t in pool if wanted in normalise(t.name)]
     if not hits:
-        raise GolazoError(f"no team matches '{query}'")
+        spellings = {normalise(s): t.name for t in pool for s in (t.name, t.csv_name, *t.aliases)}
+        near = dict.fromkeys(spellings[s] for s in get_close_matches(wanted, spellings))
+        nearest = f" nearest names: {', '.join(near)};" if near else ""
+        raise GolazoError(
+            f"no team matches '{query}';{nearest}"
+            f" golazo covers this season's clubs in {', '.join(LEAGUES)}"
+        )
     if len(hits) > 1:
         raise GolazoError(f"'{query}' matches several teams: {', '.join(t.name for t in hits)}")
     return hits[0]

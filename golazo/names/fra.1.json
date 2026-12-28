@@ -12,7 +12,7 @@
   {"espn_id": "176", "name": "Marseille", "csv_name": "Marseille", "aliases": []},
   {"espn_id": "2502", "name": "Nice", "csv_name": "Nice", "aliases": []},
   {"espn_id": "6851", "name": "Paris FC", "csv_name": "Paris FC", "aliases": []},
-  {"espn_id": "160", "name": "Paris Saint-Germain", "csv_name": "Paris SG", "aliases": ["psg", "paris saint germain"]},
+  {"espn_id": "160", "name": "Paris Saint-Germain", "csv_name": "Paris SG", "aliases": ["psg", "paris saint germain", "st germain"]},
   {"espn_id": "169", "name": "Stade Rennais", "csv_name": "Rennes", "aliases": []},
   {"espn_id": "180", "name": "Strasbourg", "csv_name": "Strasbourg", "aliases": []},
   {"espn_id": "179", "name": "Toulouse", "csv_name": "Toulouse", "aliases": []},

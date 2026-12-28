@@ -2,7 +2,7 @@
   {"espn_id": "96", "name": "Alavés", "csv_name": "Alaves", "aliases": []},
   {"espn_id": "93", "name": "Athletic Club", "csv_name": "Ath Bilbao", "aliases": ["athletic bilbao", "bilbao"]},
   {"espn_id": "1068", "name": "Atlético Madrid", "csv_name": "Ath Madrid", "aliases": ["atleti"]},
-  {"espn_id": "83", "name": "Barcelona", "csv_name": "Barcelona", "aliases": ["barca"]},
+  {"espn_id": "83", "name": "Barcelona", "csv_name": "Barcelona", "aliases": ["barca", "fc barcelona"]},
   {"espn_id": "85", "name": "Celta Vigo", "csv_name": "Celta", "aliases": []},
   {"espn_id": "90", "name": "Deportivo", "csv_name": "La Coruna", "aliases": ["depor", "deportivo la coruna"]},
   {"espn_id": "3751", "name": "Elche", "csv_name": "Elche", "aliases": []},

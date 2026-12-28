@@ -57,6 +57,45 @@ def test_no_match():
         names.find_team("zzz")
 
 
+COVERS = "golazo covers this season's clubs in eng.1, esp.1, ger.1, ita.1, fra.1"
+
+
+def test_no_match_gives_the_nearest_names():
+    with pytest.raises(GolazoError) as err:
+        names.find_team("Wolves")
+    assert str(err.value) == f"no team matches 'Wolves'; nearest names: Alavés, Lens; {COVERS}"
+    with pytest.raises(GolazoError, match="nearest names: Liverpool;"):
+        names.find_team("Livrepool")
+
+
+def test_no_match_with_no_name_near_it():
+    with pytest.raises(GolazoError) as err:
+        names.find_team("zzz")
+    assert str(err.value) == f"no team matches 'zzz'; {COVERS}"
+
+
+def test_the_nearest_names_are_from_the_pool_once_each():
+    pool = [Team("x", "1", "Real Madrid", "R Madrid", ("real madri",)), Team("x", "2", "Lens", "Lens", ())]
+    with pytest.raises(GolazoError, match="nearest names: Real Madrid;"):
+        names.match("Reel Madrid", pool)
+
+
+@pytest.mark.parametrize(
+    "query, name",
+    [
+        ("FC Barcelona", "Barcelona"),
+        ("Hamburger SV", "Hamburg SV"),
+        ("1. FC Köln", "FC Cologne"),
+        ("Brighton and Hove Albion", "Brighton & Hove Albion"),
+        ("notts forest", "Nottingham Forest"),
+        ("man u", "Manchester United"),
+        ("st germain", "Paris Saint-Germain"),
+    ],
+)
+def test_the_names_an_owner_types(query, name):
+    assert names.find_team(query).name == name
+
+
 def test_by_espn_id_and_csv_name():
     assert names.by_espn_id("eng.1", "384").csv_name == "Crystal Palace"
     assert names.by_csv_name("eng.1", "Nott'm Forest").espn_id == "393"
