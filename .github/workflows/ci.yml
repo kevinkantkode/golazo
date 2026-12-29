@@ -34,11 +34,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          # The write guard runs on the system's python3, which can be 3.9. The last one listed is the default.
+          # 3.9 is for the write guard. The last one listed is the default.
           python-version: |
             3.9
             ${{ matrix.python }}
       - run: pip install -e ".[dev]"
       - run: pytest --cov
+      # The write guard runs on whatever python3 the hook finds, which can be the system's 3.9.
+      - run: pytest tests/test_agents.py
         env:
           GUARD_PYTHON: python3.9

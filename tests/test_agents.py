@@ -32,7 +32,7 @@ EXPECTED = {
     "judge": ("Read, Write, Edit, Bash", "opus", "high"),
 }
 GUARD = ROOT / ".claude" / "hooks" / "write_guard.py"
-# CI sets this to a 3.9, the oldest python3 that the hook may find.
+# CI also runs these tests with a 3.9 here, the oldest python3 that the hook may find.
 GUARD_PYTHON = os.environ.get("GUARD_PYTHON", sys.executable)
 RUN = ROOT / "runs" / "eng.1" / "2026-12-30-fulham-v-arsenal" / "064142-pre-expected"
 # The files each worker writes. The skill gives a worker its output path, and the guard knows only the names.
