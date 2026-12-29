@@ -10,7 +10,7 @@ This page says how to refit it, how the present form was chosen, and what was tr
 
 ## How to refit
 
-In the winter break, or at the latest before the last months of a season. By then the season has some 700 matches. Work in the repository, after `pip install -e ".[dev]"`.
+In the winter break, or at the latest before the last months of a season. By then the season has some 700 matches. Work in the repository, in the virtual environment that Install in `README.md` describes.
 
 1. Fetch two seasons, by the year each starts in: the one before, which was fetched part-way through last time, and the present one. The file for 2026/27 stops at 2026-12-21, so in the winter of 2027/28 it is these two:
 

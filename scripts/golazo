@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs the golazo code of the checkout or worktree you are in. Setup: README.md, Install.
+root=$(git rev-parse --show-toplevel) || exit 1
+if [ ! -f "$root/golazo/cli.py" ]; then
+    echo "golazo: $root is not a golazo checkout; go to the golazo repository and try again" >&2
+    exit 1
+fi
+if ! command -v uv >/dev/null; then
+    echo "golazo: uv is not on PATH; see Install in $root/README.md" >&2
+    exit 1
+fi
+# uv asks PyPI again after some ten minutes. Do without it when the cache has all that is needed.
+uv run --offline --quiet --no-project --python ">=3.11" --with-editable "$root" true 2>/dev/null && export UV_OFFLINE=1
+exec uv run --quiet --no-project --python ">=3.11" --with-editable "$root" golazo "$@"

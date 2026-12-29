@@ -1343,7 +1343,7 @@ A suggested layout. The module split is the builder's.
 golazo/                 the package: cli, model, pricing, sheet, rulings, record, rundir
 golazo/data/            the only place that makes a network request
 golazo/names/           one mapping file per league
-scripts/                   build_names.py, capture_live.py for the test fixtures, and fit_shot_xg.py with the shots it reads
+scripts/                   golazo (the launcher), build_names.py, capture_live.py for the test fixtures, and fit_shot_xg.py with the shots it reads
 .claude/agents/            gatherer.md, match-reader.md, advocate.md, wildcard.md, judge.md
 .claude/skills/match/      SKILL.md
 .claude/settings.json      pre-approved commands, and the hook that runs the write guard
