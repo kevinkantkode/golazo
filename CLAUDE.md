@@ -17,6 +17,7 @@ The owner installs with `pip install -e ".[dev]"` and starts a run with `/match 
 
 ## Working on the code
 
-- Tests run with no network: `pytest`. Lint: `ruff check .`. Types: `mypy golazo`.
+- Tests run with no network: `pytest`. Lint: `ruff check .`. Format: `ruff format .`. Types: `mypy`.
+- CI runs all four on a pull request, the tests on the oldest and the newest Python. It fails when `pytest --cov` is under 95% for `golazo/`.
 - A naive constant carries a `# ponytail:` comment with its ceiling and its upgrade.
 - `shot xG` is refitted once a season: `docs/shot-xg.md`. Read it before you change `golazo/shotxg.py`.
