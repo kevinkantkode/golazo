@@ -241,7 +241,9 @@ def test_the_workers_are_told_what_shot_xg_is_and_what_it_is_not():
     for name, prompt in prompts.items():
         assert f"`{live.SHOT_XG}`" in prompt, name
         assert "It is not the xG on the sheet." in prompt, name
-        assert "the goals in this match against it" in prompt, name
+        short = "the goals in this match against it"
+        assert short in prompt, name
+        assert prompt.count(short) == prompt.count(f"{short} as a sign of what comes next"), name
     for name in ("advocate", "judge"):
         assert "are the same shots, measured three ways" in prompts[name], name
         assert "for periods that overlap" in prompts[name], name
@@ -251,7 +253,10 @@ def test_the_workers_are_told_what_shot_xg_is_and_what_it_is_not():
     assert "Do not work one out." in prompts["match-reader"]
     for name in ("match-reader", "judge"):
         assert "the feed gave no position for the shots" in prompts[name], name
+    for name in ("match-reader", "advocate", "judge"):
         assert f"`{live.SHOT_XG} leaves out`" in prompts[name], name
+    assert "argues few chances from a figure" in prompts["judge"]
+    assert "A penalty that is not scored is a shot, and a saved one is on target. An own goal is not a shot." in prompts["match-reader"]
     assert "Do not write a `FRAGILE` line on it" in prompts["wildcard"]
 
 

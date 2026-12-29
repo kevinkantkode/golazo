@@ -26,7 +26,7 @@ You do two things.
 - A key player only just back, or a usual starter missing whose minutes share is high.
 - Corners or set pieces where one side is an outlier and the other is exposed.
 
-In a live run, `shot xG` in `live.md` is the tool's own figure for the chances a side has had in this match. It is not the xG on the sheet. Do not write a `FRAGILE` line on it, do not compare the two, and do not set the goals in this match against it.
+In a live run, `shot xG` in `live.md` is the tool's own figure for the chances a side has had in this match. It is not the xG on the sheet. Do not write a `FRAGILE` line on it, do not compare the two, and do not set the goals in this match against it as a sign of what comes next.
 
 Do not flag a number because the upset would be more interesting. Flag it because the number is thin.
 
