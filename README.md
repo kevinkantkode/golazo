@@ -24,7 +24,7 @@ Add `--date YYYY-MM-DD`, in that form only, to pick a later meeting of the two t
 
 A live run does no web search. It uses the notes from the latest earlier run of the same match. With no earlier run, its workers have the sheet and the live files only, so a run before kickoff is worth having. Right after a sending-off or a substitution the feed can contradict itself: `golazo live` and `golazo price` then read it again, for up to 40 seconds, before they end the run.
 
-In a live run `live.md` gives each side a `shot xG` by 15-minute band and in total. It is golazo's own figure, from the shot positions in the feed, and not the season file's xG. `price` works out no price from it. It can move a price only through an `in-play` proposal that cites it and that the judge accepts.
+In a live run `live.md` gives each side a `shot xG` by 15-minute band and in total. It is golazo's own figure, from the shot positions in the feed, and not the season file's xG. `price` works out no price from it. It can move a price only through an `in-play` proposal that cites it and that the judge accepts. It has to be refitted once a season, which `docs/shot-xg.md` describes.
 
 A run stops to ask you for permission only at its end. `.claude/settings.json` allows the `golazo` command, the web tools and writing files under `runs/` without asking, and nothing else. In Claude Code's default permission mode you are asked before the commit and the push. The rule for `runs/` is `Edit(/runs/**)`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, and it has not been through a real run yet.
 

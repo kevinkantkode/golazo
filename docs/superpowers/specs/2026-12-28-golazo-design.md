@@ -201,7 +201,7 @@ Findings that shape the build:
 - **The commentary in play is uneven.** It is there from minute 1. A line can come a few minutes late, can come before its play type, and can be a minute ahead of the clock. The shots, the shots on target and the corners counted from it equalled the feed's own team totals in every capture.
 - **Not yet seen in play:** a substitution, a sending-off, whether a red card or a substitution can reach `keyEvents` before `rosters`, and the commentary's play types for a saved or a missed penalty. Those for a penalty that is not scored have been seen in finished matches: `penalty---saved`, `penalty---missed` and `penalty---hit-woodwork`.
 - **xG appears only for one leading shooter per team**, in `leaders`. It is not usable.
-- **Every shot play in `commentary` has `fieldPositionX` and `fieldPositionY`**, each from 0 to 100, towards the goal attacked. Seen in finished matches and in the one watched in play, which had 14 shots, all in the first half.
+- **Every shot play in `commentary` has `fieldPositionX` and `fieldPositionY`**, each from 0 to 100, towards the goal attacked. Until 2025/26 both ran from 0 to 1, with `x` as the share of half the pitch from the goal line, and `0, 0` stood for no position. Seen in finished matches and in the one watched in play, which had 14 shots, all in the first half.
 - **`lastFiveGames`** covers all competitions. One side's last five included a European match.
 - **The `injuries` field on the roster was empty for every player.** It is not relied on.
 - **The roster's `coach` field named a manager who left the club years ago.** It is not used. A manager is a `gatherer` fact.
@@ -1305,7 +1305,7 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | League runs are counted within this season | A run that began last season is cut at the first match | Pass both seasons' rows, and say so in the label |
 | The last two elevens are from league matches | The eleven of a cup match in between is not seen | Fetch the summaries of the other competitions too |
 | The fit ignores xG | Slower to see a real change in chance creation | Add it after a full season can be back-tested |
-| `shot xG` is a logistic fit on one league and half a season, with a penalty at 0.78 | Knows nothing of defenders, the goalkeeper or the kind of chance. A direct free kick is valued as open play. Every taker and league has the same penalty rate | Refit on all five leagues, back-test whether a half-time figure improves the price of the second half, and count the penalty rate from the feed |
+| `shot xG` is one logistic fit for the five leagues, on the shots from 2023/24 to 2026-12-21, with a penalty at 0.78 | What a shot is worth moves from season to season. The fit knows nothing of defenders, the goalkeeper or the kind of chance, and values a direct free kick as open play | Refit it once a season (`docs/shot-xg.md`), and back-test whether a half-time figure improves the price of the second half |
 | The baseline does not know who starts | The market does. Line-ups explain 13% of its disagreement with the baseline, and are worth about 0.001 of result log loss, which one season cannot tell from zero (section 11) | Print each side's share of its usual eleven on the sheet once a team sheet is out, or apply it in `price` |
 | A favourite that the baseline puts at 60 to 70% has won 3.5 points more often than it says | No setting corrects one band (section 11) | More information in the fit |
 | The search for the low-score correction `rho` stops at 0.20 either way (`model.RHO_BOUND`) | A league that needs more is held at the bound: 20 of the 98 fits of `ger.1` 2024/25 are at -0.20, and none in the other nine league seasons of 2024/25 and 2025/26. `golazo backtest` prints how many fits sat on the bound | None known. A search twice as wide was a little worse in every market that `rho` touches (section 11) |
@@ -1343,7 +1343,7 @@ A suggested layout. The module split is the builder's.
 golazo/                 the package: cli, model, pricing, sheet, rulings, record, rundir
 golazo/data/            the only place that makes a network request
 golazo/names/           one mapping file per league
-scripts/                   build_names.py, and capture_live.py for the test fixtures
+scripts/                   build_names.py, capture_live.py for the test fixtures, and fit_shot_xg.py with the shots it reads
 .claude/agents/            gatherer.md, match-reader.md, advocate.md, wildcard.md, judge.md
 .claude/skills/match/      SKILL.md
 .claude/settings.json      pre-approved commands, and the hook that runs the write guard
@@ -1473,7 +1473,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 - The `roster goals` line in each form: `short`, `over`, `own goals for N/A`, and absent when the goals add up.
 - The players with no minutes in the window, with `1 appearance` and `1 goal` in the singular.
 - A live fixture counts shots and corners into the right bands, and they equal the feed's totals.
-- `shot xG` gives the values of its design. A position that is not a number from 0 to 100 is no position. A penalty that is not scored is a shot. A band reads a value, `0.00` with no shot, and `N/A` with shots of no value.
+- `shot xG` gives the values of its design. A position that is not a number from 0 to 100 is no position, and nor is one on the scale of earlier seasons. A penalty that is not scored is a shot. A band reads a value, `0.00` with no shot, and `N/A` with shots of no value.
 - A state change between `live.md` and pricing prints a `CHANGED` line. So does a sending-off or a substitution that is taken back. A corrected minute prints none.
 - `live` and `price` refuse a red card that the line-ups do not show yet.
 - `sheet` refuses a folder with a file that rests on the sheet.
@@ -1627,4 +1627,4 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - The prices in the Headline and the branch table are looked up in `priced.md`. No read has broken that rule. It is the project's first, and the live path has never run. `priced.md` prints every price with a decimal, so a whole number is refused. The reviews found that a table of rounded prices had passed, with the `%` in its head, and after that one with its cells in bold.
 - The rules for the read hold for a correction too, and the judge is told so. A reviewer took the judge's place and corrected the third real read by the fourth step. One round of edits made it pass, with 58 figures for 70. It also brought in "hard to beat at Villa Park", which no file says, and split a paragraph so that the note on the matches without xG stood only with the second side's figures.
 - What the last `check` prints ends no run. `price` has read the cases, the rulings and the wild card again before it prices, so ending the run there would lose a priced run and guard very little.
-- `live.md` gives each side a `shot xG`, golazo's own figure from where each shot was taken, and `price` works out no price from it: it can move a price only through an `in-play` proposal that cites it and that the judge accepts. Over 160 Premier League matches, per side and match, it had a correlation of 0.90 with the season file's xG, against 0.68 for the number of shots. The design is `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md`.
+- `live.md` gives each side a `shot xG`, golazo's own figure from where each shot was taken, and `price` works out no price from it: it can move a price only through an `in-play` proposal that cites it and that the judge accepts. Over the matches of 2026/27 in the five leagues, per side and match, it had a correlation of 0.91 with the season file's xG. A fit for each league did no better on matches it had not seen, and past seasons count for less the older they are. It has to be refitted once a season: `docs/shot-xg.md` says how, and what was tried. The design is `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md`.

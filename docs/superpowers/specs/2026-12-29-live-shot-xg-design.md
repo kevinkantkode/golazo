@@ -1,6 +1,6 @@
 # Shot xG in a live run
 
-Short design, for the owner's approval. Date: 2026-12-29. Revised the same day after an independent review.
+Short design, for the owner's approval. Date: 2026-12-29. Revised the same day after an independent review, and again when the owner had the figure refitted on all five leagues and on past seasons.
 
 ## Why
 
@@ -9,6 +9,8 @@ At half-time or in play, the owner wants to tell a level score with chances from
 The feed does carry where each shot was taken. From that, Python can work out a figure of its own, with no web search.
 
 ## What was measured
+
+This section is the first measurement, with a fit on England alone. The fit that is shipped is in The refit, below.
 
 On the 160 Premier League matches of 2026/27 in the season file. The feed's commentary has 4,445 shots for them, of which 34 are penalties, and 18 own goals. Every one of those plays has a position.
 
@@ -34,6 +36,12 @@ Not known:
 - How the feed shows a goal that the video referee cancels.
 - A second-half shot, a Premier League shot or a penalty in a match still in play.
 
+## The refit
+
+The figure was refitted on the five leagues and four seasons, 143,389 shots with a position that were not penalties, with older matches counting for less. `docs/shot-xg.md` has how that form was chosen, what was refused, and how to refit it, which has to be done once a season. The script is `scripts/fit_shot_xg.py`. `golazo` does not use it.
+
+On 2026/27 the refit has a correlation of 0.91 with the season file's xG per side and match, and misses by 0.28 goals. The first fit missed by 0.32 over the same matches. The total runs from 1% below the season file's, in England, to 8% below it, in France.
+
 ## Goals
 
 - `live.md` shows, for each side, a `shot xG` figure for each 15-minute band so far, and its total.
@@ -46,7 +54,6 @@ Not known:
 - No test of whether it predicts the rest of a match. That is a later back-test over more matches.
 - No figure for the last 15 minutes, and no list of single chances.
 - No change to the sheet, `live.json`, `priced.md` or `record.json`.
-- No fitting script in the repo. The comment beside the constants says how they were got.
 
 ## What would make this a failure
 
@@ -67,41 +74,44 @@ In `live.md`, under By period. Each side gains one column, and two lines are add
 
 counted from the commentary, which can arrive late, so these counts can run below Totals
 shot xG so far: Fulham: 0.14, Arsenal: 1.29
-shot xG is golazo's own figure, from where each shot in the commentary was taken and whether it was a header, with a penalty at 0.78. A shot the commentary does not have yet is not in it. It is not the xG in the sheet's Scoring section, which is the season file's, and it has run 11 to 17% below that one, by league
+shot xG is golazo's own figure, from where each shot in the commentary was taken and whether it was a header, with a penalty at 0.78. A shot the commentary does not have yet is not in it. It is not the xG in the sheet's Scoring section, which is the season file's, and it has run 1 to 8% below that one, by league
 ```
 
 The existing line about the commentary stays word for word, because the match-reader's prompt quotes it.
 
 ## Rules
 
+The numbers in this section are those of 2026-12-29. `golazo/shotxg.py` is the authority, and a refit does not change them here.
+
 - **Which plays.** The plays the shot count uses, and every penalty, scored or not. An own goal has no value.
-- **A penalty** is worth 0.78, the usual published conversion rate, with or without a position.
-- **Any other shot** is worth `1 / (1 + exp(-z))`, with `z = -1.6909 - 0.0800 x metres + 1.5389 x angle - 1.3407 x header`.
+- **A penalty** is worth 0.78, with or without a position. Of 1,630 penalties in the five leagues from 2023/24 to 2025/26, 1,272 were scored, which is 0.780.
+- **Any other shot** is worth `1 / (1 + exp(-z))`, with `z = -8.5709 - 0.2191 x metres + 3.2812 x angle + 3.0552 x ln(metres + 1)`. A header adds `1.7360 - 0.2541 x metres - 1.1121 x angle` to `z`. A shot with the foot is worth at least 0.025, which is about the share scored from 30 metres or more.
   - `metres` is the distance from the shot to the centre of the goal, in the frame below.
   - `angle` is the angle, in radians, that the two posts make at the shot, in the same frame.
-  - `header` is 1 when the play's text has the word `header`, otherwise 0.
+  - A shot is a header when the play's text has the word `header`.
 - **The frame.** The feed gives a position as `x` and `y`, each from 0 to 100: `x` along the pitch towards the goal attacked, and `y` across it. They are read as if the pitch were 105 by 68 metres with a goal 7.32 metres wide. The feed's scale is not even: its penalty spot is at `x` 88.5, which is 12.1 metres in this frame and not 11. So `metres` is a fitted measure and not a true distance. The constants were fitted in this frame and hold only in it.
-- **A shot with no value.** A shot that is not a penalty and has no position has no value.
+- **A shot with no value.** A shot that is not a penalty and has no position has no value. A position on the scale of earlier seasons, with `x` and `y` both 1 or less, is no position: nobody shoots from there on today's scale, and a feed that went back to the old one would give every shot a value near zero.
   - A band shows the sum of the values of the side's shots in it.
   - When the side has shots in the band and none has a value, the band shows `N/A`. A band with no shot shows `0.00`.
   - The side's total follows the same rules over all its shots so far.
   - One more line names the side and the number: `shot xG leaves out 1 shot by Fulham that the feed gave no position for`.
 - **The total** is the sum before rounding, so it can differ by a few hundredths from the sum of the bands as printed.
-- **Where the constants come from.** A logistic fit on the 4,411 shots that were not penalties in those 160 matches, of which 406 were goals. They carry a `# ponytail:` comment with this, the ceiling and the upgrade.
+- **Where the constants come from.** A logistic fit, by `scripts/fit_shot_xg.py` on `scripts/shots/`. They carry a `# ponytail:` comment with this, the ceiling and the upgrade.
 - **Ceiling.** The figure knows nothing of defenders, the goalkeeper or the kind of chance. A direct free kick is valued as a shot in open play from the same spot. The commentary's words `direct free kick` are not used, because the feed writes them only on a miss, so a fit learns from them that a free kick never scores.
-- **Upgrade.** Refit on all five leagues, and back-test whether a half-time figure improves the price of the second half.
+- **Upgrade.** Refit once a season (`docs/shot-xg.md`), and back-test whether a half-time figure improves the price of the second half.
 
 Values for the tests, at the feed's own `x` and `y`:
 
 | `x` | `y` | Shot | Value |
 |---|---|---|---|
-| 88.5 | 50 | Foot. The feed's penalty spot, in open play | 0.148 |
-| 88.5 | 50 | Header | 0.043 |
-| 94.2 | 50 | Foot. The feed's six-yard line | 0.375 |
-| 83.0 | 50 | Foot. The feed's edge of the box | 0.076 |
-| 90.0 | 30 | Foot, to one side | 0.066 |
-| 90.0 | 70 | Foot, the same distance to the other side | 0.066 |
-| 97.0 | 36 | Foot, from a tight angle | 0.110 |
+| 88.5 | 50 | Foot. The feed's penalty spot, in open play | 0.193 |
+| 88.5 | 50 | Header | 0.032 |
+| 94.2 | 50 | Foot. The feed's six-yard line | 0.409 |
+| 94.2 | 50 | Header | 0.200 |
+| 83.0 | 50 | Foot. The feed's edge of the box | 0.101 |
+| 90.0 | 30 | Foot, to one side | 0.069 |
+| 90.0 | 70 | Foot, the same distance to the other side | 0.069 |
+| 97.0 | 36 | Foot, from a tight angle | 0.070 |
 
 ## One correction that comes with it
 

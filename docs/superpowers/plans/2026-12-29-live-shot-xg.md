@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md`. Read it before any task. The main design is `docs/superpowers/specs/2026-12-28-golazo-design.md`.
 
+**Status:** Built. After it was, the figure was refitted, so the constants, the values in the sample tests and the printed note here are the first ones. The design and the code are the authority.
+
 ## Global Constraints
 
 - The branch is `kevin-claude/recursing-chatelet-51379c`, at `ef7012a` when this plan was written.
