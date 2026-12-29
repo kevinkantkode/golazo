@@ -67,9 +67,7 @@ def fmt(value: float | int | None, places: int = 2) -> str:
 def build_sheet(run_dir: Path, *, today: date) -> None:
     match = rundir.read_match(run_dir)
     if rundir.has_file(run_dir, "priced.md"):
-        raise GolazoError(
-            f"{run_dir}: already priced, and the prices rest on its sheet; {rundir.NEW_RUN}"
-        )
+        raise GolazoError(f"{run_dir}: already priced, and the prices rest on its sheet; {rundir.NEW_RUN}")
     if name := rundir.after_sheet(run_dir):
         raise GolazoError(f"{run_dir}: already has {name}, which rests on its sheet; {rundir.NEW_RUN}")
     league = match["league"]
@@ -280,12 +278,7 @@ def _baseline(
         "",
         *table_lines(
             (f"{teams[0].name} win", "draw", f"{teams[1].name} win", "over 2.5", "both teams score"),
-            [
-                [
-                    fmt(p, 3)
-                    for p in (priced.home, priced.draw, priced.away, priced.over25, priced.btts)
-                ]
-            ],
+            [[fmt(p, 3) for p in (priced.home, priced.draw, priced.away, priced.over25, priced.btts)]],
         ),
     ]
 
@@ -460,9 +453,7 @@ def _profile(team: _Team, rows: Sequence[MatchRow]) -> list[str]:
     )
 
 
-def _roster_goals(
-    team: _Team, rows: Sequence[MatchRow], own_boards: Sequence[BoardMatch]
-) -> list[str]:
+def _roster_goals(team: _Team, rows: Sequence[MatchRow], own_boards: Sequence[BoardMatch]) -> list[str]:
     """One line when the roster's goals and the own goals do not add up to the team's."""
     on_roster = sum(player.goals for player in team.roster)
     team_goals = teamstats.season_goals(rows, team.team_id)
@@ -471,10 +462,7 @@ def _roster_goals(
     # An empty roster has no goals to compare: they are unknown, not zero.
     if not team.roster or short == 0:
         return []
-    line = (
-        f"roster goals {fmt(on_roster)}, own goals for {fmt(own_goals)},"
-        f" team league goals {fmt(team_goals)}"
-    )
+    line = f"roster goals {fmt(on_roster)}, own goals for {fmt(own_goals)}, team league goals {fmt(team_goals)}"
     # With the own goals unknown, the difference could be all theirs.
     if own_goals is None:
         return [line]
@@ -500,9 +488,7 @@ def _absent(team: _Team, coverage: str) -> list[str]:
     return [f"on the roster with no minutes in the window{coverage}: {', '.join(named)}"] if found else []
 
 
-def _players(
-    team: _Team, rows: Sequence[MatchRow], own_boards: Sequence[BoardMatch]
-) -> list[str]:
+def _players(team: _Team, rows: Sequence[MatchRow], own_boards: Sequence[BoardMatch]) -> list[str]:
     behind = [line.name for line in team.lines if line.roster_behind]
     below = _roster_goals(team, rows, own_boards)
     if behind:
@@ -593,9 +579,7 @@ def _eleven(team: _Team) -> list[str]:
 
     lines = [f"usual eleven: {listed(found.usual)}", f"usual formation: {found.usual_formation or 'N/A'}"]
     if not found.reliable:
-        lines.append(
-            "usual eleven unreliable: fewer than three matches with a line-up in the window"
-        )
+        lines.append("usual eleven unreliable: fewer than three matches with a line-up in the window")
     if found.confirmed is None:
         lines.append("confirmed eleven: team sheet not published")
     else:
@@ -636,9 +620,7 @@ def _runs(rows: Sequence[MatchRow], team_id: str, venue: str | None = None) -> s
     return ", ".join(f"{name} {fmt(length)}" for name, length in runs) or "none of three or more"
 
 
-def _schedule(
-    team: _Team, rows: Sequence[MatchRow], table: Sequence[TableRow], kickoff: datetime
-) -> list[str]:
+def _schedule(team: _Team, rows: Sequence[MatchRow], table: Sequence[TableRow], kickoff: datetime) -> list[str]:
     view = teamstats.schedule(team.recent, team.fixtures, kickoff)
     day = kickoff.astimezone(UTC).date()
     before = sorted((g for g in team.recent if g.date < day), key=lambda g: g.date, reverse=True)

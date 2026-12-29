@@ -37,7 +37,10 @@ def named(side, name):
 
 def test_header(post):
     assert (post.event_id, post.league, post.state, post.status) == (
-        "401878735", "eng.1", "post", "STATUS_FULL_TIME",
+        "401878735",
+        "eng.1",
+        "post",
+        "STATUS_FULL_TIME",
     )
     assert post.kickoff == datetime(2026, 12, 27, 19, 0, tzinfo=UTC)
     assert post.venue == "Selhurst Park"
@@ -113,8 +116,15 @@ def test_events(post):
 
 def test_an_own_goal_is_a_goal_for_the_side_credited(web):
     raw = json.loads((FIXTURES / "summary_post.json").read_text())
-    raw["keyEvents"] = [{"type": {"type": "own-goal"}, "clock": {"displayValue": "9'"}, "team": {"id": "361"},
-                         "participants": [{"athlete": {"displayName": "Dara O'Shea"}}], "text": "Own Goal by Dara O'Shea."}]
+    raw["keyEvents"] = [
+        {
+            "type": {"type": "own-goal"},
+            "clock": {"displayValue": "9'"},
+            "team": {"id": "361"},
+            "participants": [{"athlete": {"displayName": "Dara O'Shea"}}],
+            "text": "Own Goal by Dara O'Shea.",
+        }
+    ]
     web.add("eng.1/summary?event=401878735", json.dumps(raw).encode())
     (event,) = espn.summary("eng.1", "401878735").events
     assert (event.kind, event.minute, event.team_id, event.players) == ("goal", 9, "361", ("Dara O'Shea",))
@@ -155,8 +165,11 @@ def test_a_position_that_is_not_a_number_on_the_pitch_is_no_position(web, field,
 @pytest.mark.parametrize("x, y", [(0.23, 0.5), (0.0, 0.0), (1, 1)])
 def test_a_position_on_the_scale_of_earlier_seasons_is_no_position(web, x, y):
     # Until 2025/26 the feed's penalty spot was at 0.23, 0.5, and 0, 0 stood for a position it did not have.
-    blocked = next(p for p in altered(web, lambda raw: raw_block(raw).update(fieldPositionX=x, fieldPositionY=y)).plays
-                   if p.kind == "shot-blocked")
+    blocked = next(
+        p
+        for p in altered(web, lambda raw: raw_block(raw).update(fieldPositionX=x, fieldPositionY=y)).plays
+        if p.kind == "shot-blocked"
+    )
     assert (blocked.x, blocked.y) == (None, None)
 
 
@@ -249,8 +262,10 @@ def raw_player(raw, name):
 def send_off(player, minute):
     next(stat for stat in player["stats"] if stat["name"] == "redCards")["value"] = 1.0
     # Listed first, so that nothing passes by trusting the order of the list.
-    player["plays"] = [{"clock": {"displayValue": minute}, "substitution": False, "redCard": True},
-                       *(player["plays"] or [])]
+    player["plays"] = [
+        {"clock": {"displayValue": minute}, "substitution": False, "redCard": True},
+        *(player["plays"] or []),
+    ]
 
 
 def carded(web, name, minute):
@@ -299,25 +314,55 @@ def move(minute, **flags):
     [
         # Event 401882761: a second yellow is a red-card play, the slug is red-card too, and the
         # feed counts no yellow card for him.
-        ("Nacho Pérez", True, [move("43'", yellowCard=True), move("90'+2'", redCard=True)],
-         "Second yellow card to Nacho Pérez (Levante) for a bad foul.", True, (None, 90, 90)),
+        (
+            "Nacho Pérez",
+            True,
+            [move("43'", yellowCard=True), move("90'+2'", redCard=True)],
+            "Second yellow card to Nacho Pérez (Levante) for a bad foul.",
+            True,
+            (None, 90, 90),
+        ),
         # Event 401882776: a substitute sent off.
-        ("Hugo Duro", False, [move("65'", substitution=True), move("87'", redCard=True)],
-         "Hugo Duro (Valencia) is shown the red card.", False, (65, 87, 22)),
+        (
+            "Hugo Duro",
+            False,
+            [move("65'", substitution=True), move("87'", redCard=True)],
+            "Hugo Duro (Valencia) is shown the red card.",
+            False,
+            (65, 87, 22),
+        ),
     ],
 )
 def test_sendings_off_as_the_feed_writes_them(web, name, starter, plays, text, yellow, expected):
-    counts = {"totalShots": 0.0, "shotsOnTarget": 0.0, "totalGoals": 0.0, "goalAssists": 0.0,
-              "yellowCards": 0.0, "redCards": 1.0}
+    counts = {
+        "totalShots": 0.0,
+        "shotsOnTarget": 0.0,
+        "totalGoals": 0.0,
+        "goalAssists": 0.0,
+        "yellowCards": 0.0,
+        "redCards": 1.0,
+    }
     athlete = {"id": "1", "displayName": name}
 
     def change(raw):
-        raw["rosters"][0]["roster"].append({
-            "athlete": athlete, "starter": starter, "position": {"abbreviation": "F"}, "plays": plays,
-            "stats": [{"name": stat, "value": value} for stat, value in counts.items()],
-        })
-        raw["keyEvents"] = [{"type": {"type": "red-card"}, "clock": plays[-1]["clock"],
-                             "team": {"id": "384"}, "participants": [{"athlete": athlete}], "text": text}]
+        raw["rosters"][0]["roster"].append(
+            {
+                "athlete": athlete,
+                "starter": starter,
+                "position": {"abbreviation": "F"},
+                "plays": plays,
+                "stats": [{"name": stat, "value": value} for stat, value in counts.items()],
+            }
+        )
+        raw["keyEvents"] = [
+            {
+                "type": {"type": "red-card"},
+                "clock": plays[-1]["clock"],
+                "team": {"id": "384"},
+                "participants": [{"athlete": athlete}],
+                "text": text,
+            }
+        ]
 
     summary = altered(web, change)
     player = named(summary.home, name)
@@ -332,7 +377,10 @@ def test_a_red_card_with_no_minute_is_an_error(web):
         send_off(raya, "30'")
         raya["plays"] = None
 
-    with pytest.raises(NotSettled, match="ESPN summary 401878735: no minute for David Raya's red card; run the command again in a minute$"):
+    with pytest.raises(
+        NotSettled,
+        match="ESPN summary 401878735: no minute for David Raya's red card; run the command again in a minute$",
+    ):
         altered(web, change)
 
 
@@ -403,7 +451,11 @@ def test_a_player_without_a_stat_after_kick_off_is_an_error(web):
 
 @pytest.mark.parametrize(
     "body, reason",
-    [(b'{"code": 500}', "missing 'header'"), (b"null", "NoneType"), (b'{"header": {"competitions": [null]}}', "NoneType")],
+    [
+        (b'{"code": 500}', "missing 'header'"),
+        (b"null", "NoneType"),
+        (b'{"header": {"competitions": [null]}}', "NoneType"),
+    ],
 )
 def test_a_bad_summary_is_an_error_and_is_not_kept(web, body, reason):
     web.add("eng.1/summary?event=401878735", body)

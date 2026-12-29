@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest that pyproject.toml allows, and the newest.
+        python: ["3.11", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          # 3.9 is for the write guard. The last one listed is the default.
+          python-version: |
+            3.9
+            ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: pytest --cov
+      # The write guard runs on whatever python3 the hook finds, which can be the system's 3.9.
+      - run: pytest tests/test_agents.py
+        env:
+          GUARD_PYTHON: python3.9
+
+  # The one check that the ruleset on main requires. A new job has to be added to needs, or it can fail unseen.
+  all-green:
+    # Without always(), a failed job would make this one skip instead of fail.
+    if: always()
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

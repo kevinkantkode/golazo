@@ -61,11 +61,7 @@ def team_results(league: str, team_id: str) -> list[ResultRef]:
         f"ESPN results {league} {team_id}",
         url,
         # A postponed or abandoned match is not a result, as in history.top_up.
-        lambda d: [
-            _result(event)
-            for event in d["events"]
-            if _status(event) == FULL_TIME
-        ],
+        lambda d: [_result(event) for event in d["events"] if _status(event) == FULL_TIME],
     )
     return sorted(results, key=lambda result: result.date, reverse=True)
 
@@ -79,9 +75,7 @@ def team_fixtures(team_id: str) -> list[Fixture]:
 
 def roster(league: str, team_id: str) -> list[SquadPlayer]:
     url = f"{BASE}/{league}/teams/{team_id}/roster"
-    return read(
-        f"ESPN roster {league} {team_id}", url, lambda d: [_squad_player(a) for a in d["athletes"]]
-    )
+    return read(f"ESPN roster {league} {team_id}", url, lambda d: [_squad_player(a) for a in d["athletes"]])
 
 
 def standings(league: str) -> list[TableRow]:

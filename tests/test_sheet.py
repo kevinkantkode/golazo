@@ -15,12 +15,34 @@ from golazo.model import FitSettings
 from tests.conftest import FIXTURES
 from tests.factory import BETTING_KEYS, BOOKMAKER, with_betting
 
-KEYS = {"event_id", "league", "state", "as_of", "home", "away", "rates", "rho", "timing", "red",
-        "goals_per_sot", "players", "eleven", "corners", "probabilities", "most_likely", "fit"}
+KEYS = {
+    "event_id",
+    "league",
+    "state",
+    "as_of",
+    "home",
+    "away",
+    "rates",
+    "rho",
+    "timing",
+    "red",
+    "goals_per_sot",
+    "players",
+    "eleven",
+    "corners",
+    "probabilities",
+    "most_likely",
+    "fit",
+}
 MATCH = {
-    "event_id": "401878735", "league": "eng.1", "home": {"id": "384", "name": "Crystal Palace"},
-    "away": {"id": "359", "name": "Arsenal"}, "kickoff_utc": "2026-12-27T19:00:00+00:00",
-    "venue": "Selhurst Park", "state": "pre-confirmed", "opened_utc": "2026-12-27T17:55:00+00:00",
+    "event_id": "401878735",
+    "league": "eng.1",
+    "home": {"id": "384", "name": "Crystal Palace"},
+    "away": {"id": "359", "name": "Arsenal"},
+    "kickoff_utc": "2026-12-27T19:00:00+00:00",
+    "venue": "Selhurst Park",
+    "state": "pre-confirmed",
+    "opened_utc": "2026-12-27T17:55:00+00:00",
 }
 
 
@@ -61,9 +83,7 @@ def test_first_line_and_headings(run):
 def cells(text: str, team: str, heading: str) -> dict[str, dict[str, str]]:
     """A section's table, as each row's figures under the names of their columns."""
     head, _, *rows = (
-        line.strip("| ").split(" | ")
-        for line in section(text, team, heading).splitlines()
-        if line.startswith("| ")
+        line.strip("| ").split(" | ") for line in section(text, team, heading).splitlines() if line.startswith("| ")
     )
     return {name: dict(zip(head[1:], figures, strict=True)) for name, *figures in rows}
 
@@ -84,10 +104,18 @@ def test_each_label_has_its_own_figure(run, web):
 
     scoring = cells(text, "Arsenal", "Scoring")
     assert {label: row["season"] for label, row in scoring.items()} == {
-        "matches": "played 16", "matches behind the xG rows": "matches with xG 16",
-        "goals for": "1.75", "goals against": "0.88", "shots for": "13.44", "shots against": "12.31",
-        "shots on target for": "5.06", "shots on target against": "3.19", "xG for": "1.77", "xG against": "1.12",
-        "goals minus xG for, total": "-0.27", "goals minus xG against, total": "-3.87",
+        "matches": "played 16",
+        "matches behind the xG rows": "matches with xG 16",
+        "goals for": "1.75",
+        "goals against": "0.88",
+        "shots for": "13.44",
+        "shots against": "12.31",
+        "shots on target for": "5.06",
+        "shots on target against": "3.19",
+        "xG for": "1.77",
+        "xG against": "1.12",
+        "goals minus xG for, total": "-0.27",
+        "goals minus xG against, total": "-3.87",
     }
     assert scoring["shots for"] == {"season": "13.44", "last six": "12.83", "away only": "11.00"}
     assert scoring["shots against"] == {"season": "12.31", "last six": "14.50", "away only": "13.12"}
@@ -97,24 +125,33 @@ def test_each_label_has_its_own_figure(run, web):
 
     state = cells(text, "Arsenal", "Game state")
     assert {label: tuple(row.values()) for label, row in state.items()} == {
-        "scored first": ("0", "1", "0"), "conceded first": ("0", "0", "0"),
-        "leading at half-time": ("4", "2", "0"), "level at half-time": ("7", "1", "0"),
+        "scored first": ("0", "1", "0"),
+        "conceded first": ("0", "0", "0"),
+        "leading at half-time": ("4", "2", "0"),
+        "level at half-time": ("7", "1", "0"),
         "trailing at half-time": ("0", "1", "1"),
     }
     assert list(state["scored first"]) == ["won", "drawn", "lost"]
 
     profile = cells(text, "Arsenal", "Scoreline profile")
     assert {label: tuple(row.values()) for label, row in profile.items()} == {
-        "matches": ("played 16", "played 8"), "over 2.5": ("0.50", "0.25"), "both teams scored": ("0.50", "0.38"),
-        "clean sheet": ("0.44", "0.50"), "failed to score": ("0.06", "0.12"), "drawn": ("0.25", "0.38"),
-        "0-0": ("0.00", "0.00"), "average total goals": ("2.62", "2.00"),
+        "matches": ("played 16", "played 8"),
+        "over 2.5": ("0.50", "0.25"),
+        "both teams scored": ("0.50", "0.38"),
+        "clean sheet": ("0.44", "0.50"),
+        "failed to score": ("0.06", "0.12"),
+        "drawn": ("0.25", "0.38"),
+        "0-0": ("0.00", "0.00"),
+        "average total goals": ("2.62", "2.00"),
     }
 
     # The window is one saved match ten times over: Havertz scored from 3 shots in 86 minutes, Ødegaard
     # made the goal, and Dowman had 2 shots, 1 on target, in 57.
     players = cells(text, "Arsenal", "Players")
     window = ("starts", "minutes share", "goals/90", "assists/90", "shots/90", "on target/90")
-    assert {name: tuple(players[name][key] for key in window) for name in ("Kai Havertz", "Martin Ødegaard", "Max Dowman")} == {
+    assert {
+        name: tuple(players[name][key] for key in window) for name in ("Kai Havertz", "Martin Ødegaard", "Max Dowman")
+    } == {
         "Kai Havertz": ("10", "0.96", "1.05", "0.00", "3.14", "3.14"),
         "Martin Ødegaard": ("10", "1.00", "0.00", "1.00", "0.00", "0.00"),
         "Max Dowman": ("10", "0.63", "0.00", "0.00", "3.16", "1.58"),
@@ -125,7 +162,11 @@ def test_each_label_has_its_own_figure(run, web):
     assert players["Kai Havertz"]["share of squad on target"] == "0.14"
 
     assert section(text, "Arsenal", "Table").splitlines()[3:8] == [
-        "rank: 1", "played: 17", "points: 38", "goal difference: 14", "games left: 21",
+        "rank: 1",
+        "played: 17",
+        "points: 38",
+        "goal difference: 14",
+        "games left: 21",
     ]
     assert cells(text, "Arsenal", "Corners") == {
         "won": {"per match": "5.00", "league rank, 1 is the most": "10"},
@@ -145,7 +186,9 @@ def test_baseline_json(run):
     probs = baseline["probabilities"]
     assert probs["home"] + probs["draw"] + probs["away"] == pytest.approx(1.0)
     assert baseline["most_likely"] == max(("home", "draw", "away"), key=probs.get)
-    assert all(set(p) == {"id", "name", "listed_position", "usual_position", "figure"} for p in baseline["players"]["away"])
+    assert all(
+        set(p) == {"id", "name", "listed_position", "usual_position", "figure"} for p in baseline["players"]["away"]
+    )
 
 
 def test_a_roster_player_without_minutes_keeps_his_position(run):
@@ -192,9 +235,14 @@ def test_command_needs_a_run_folder(tmp_path, capsys):
 
 DAY = date(2026, 12, 27)
 UPCOMING = {
-    "event_id": "401879191", "league": "eng.1", "home": {"id": "370", "name": "Fulham"},
-    "away": {"id": "359", "name": "Arsenal"}, "kickoff_utc": "2026-12-30T19:30:00+00:00",
-    "venue": "Craven Cottage", "state": "pre-expected", "opened_utc": "2026-12-28T12:00:00+00:00",
+    "event_id": "401879191",
+    "league": "eng.1",
+    "home": {"id": "370", "name": "Fulham"},
+    "away": {"id": "359", "name": "Arsenal"},
+    "kickoff_utc": "2026-12-30T19:30:00+00:00",
+    "venue": "Craven Cottage",
+    "state": "pre-expected",
+    "opened_utc": "2026-12-28T12:00:00+00:00",
 }
 
 
@@ -232,12 +280,15 @@ def test_the_requests_of_one_run(run, web):
     topped_up = {f"202612{day}" for day in range(21, 28)}
     assert boards == {
         # A board is only asked for again when it was too recent to keep.
-        f"soccer/eng.1/scoreboard?dates={day}": 1 for day in topped_up | {day for day, _ in before}
+        f"soccer/eng.1/scoreboard?dates={day}": 1
+        for day in topped_up | {day for day, _ in before}
     }
     others = {url: n for url, n in parts.items() if "scoreboard" not in url}
     assert others == dict.fromkeys(
         [
-            "mmz4281/2627/E0.csv", "mmz4281/2526/E0.csv", "soccer/eng.1/standings",
+            "mmz4281/2627/E0.csv",
+            "mmz4281/2526/E0.csv",
+            "soccer/eng.1/standings",
             "soccer/eng.1/summary?event=401878735",
             *(f"soccer/eng.1/summary?event={event_id}" for _, event_id in before[-10:]),
             *(f"soccer/eng.1/teams/{team}/{page}" for team in (384, 359) for page in ("schedule", "roster")),
@@ -271,8 +322,7 @@ def test_the_fit_uses_both_seasons_the_promoted_teams_and_the_saved_settings(run
     assert baseline["fit"] == {"half_life_days": 100.0, "goal_weight": 0.5, "version": "0.1.0"}
     # Defence is on a goals scale, not around 1, so a figure means nothing without the league's mean.
     attack, defence = (
-        fmean(strengths[team.espn_id] for team in names.teams("eng.1"))
-        for strengths in (fit.attack, fit.defence)
+        fmean(strengths[team.espn_id] for team in names.teams("eng.1")) for strengths in (fit.attack, fit.defence)
     )
     lines = (run / "sheet.md").read_text().split("## Crystal Palace")[0].splitlines()
     assert f"| mean of the league's 20 clubs | {attack:.2f} | {defence:.2f} |" in lines
@@ -303,7 +353,11 @@ def test_a_team_with_no_matches_yet(web, tmp_path):
     assert "unreliable" not in section(text, "Arsenal", "Eleven")
     baseline = json.loads((tmp_path / "baseline.json").read_text())
     assert baseline["corners"]["home"] == {
-        "won": None, "conceded": None, "rank_won": None, "rank_conceded": None, "flag": False,
+        "won": None,
+        "conceded": None,
+        "rank_won": None,
+        "rank_conceded": None,
+        "flag": False,
     }
     assert {p["figure"] for p in baseline["players"]["home"]} == {None}
 
@@ -420,13 +474,16 @@ def roster_goals_lines(run_dir) -> list[str]:
         ([False, True], 0, ["roster goals 0, own goals for 1, team league goals 2: roster 1 short"]),
     ],
     ids=[
-        "equal", "equal after an own goal", "equal after one of two", "short", "over",
-        "over by the own goal", "an own goal and one short",
+        "equal",
+        "equal after an own goal",
+        "equal after one of two",
+        "short",
+        "over",
+        "over by the own goal",
+        "an own goal and one short",
     ],
 )
-def test_the_roster_goals_and_own_goals_are_set_against_the_teams(
-    web, tmp_path, own_goals, on_the_roster, expected
-):
+def test_the_roster_goals_and_own_goals_are_set_against_the_teams(web, tmp_path, own_goals, on_the_roster, expected):
     """Arsenal's season is one match, at Palace, with these goals for it: own goals or Havertz's."""
     fulham_before_its_first_match(web, tmp_path)
     rows = (FIXTURES / "E0_2627.csv").read_text("utf-8-sig").splitlines(keepends=True)
@@ -542,9 +599,7 @@ def test_the_schedule_has_the_current_league_runs(web, tmp_path):
     text = (tmp_path / "sheet.md").read_text()
     lines = section(text, "Arsenal", "Schedule").splitlines()
     at = lines.index("league runs, this season: unbeaten 11, scored in 11, conceded in 6")
-    assert lines[at + 1] == (
-        "league runs away, this season: draws 3, unbeaten 5, scored in 5, conceded in 3"
-    )
+    assert lines[at + 1] == ("league runs away, this season: draws 3, unbeaten 5, scored in 5, conceded in 3")
     assert lines[at - 2].startswith("| 2026-") and lines[at - 1] == lines[at + 2] == ""
     assert lines[at + 3].startswith("days since the last match")
     fulham = section(text, "Fulham", "Schedule").splitlines()
@@ -623,7 +678,9 @@ def test_the_table_says_which_side_of_each_line_a_team_is_on(web, tmp_path):
 
 def test_a_zone_that_no_row_has_is_not_available(run, web):
     standings = (FIXTURES / "standings.json").read_text()
-    web.add("soccer/eng.1/standings", standings.replace("Champions League", "New").replace("Relegation", "New").encode())
+    web.add(
+        "soccer/eng.1/standings", standings.replace("Champions League", "New").replace("Relegation", "New").encode()
+    )
     sheet.build_sheet(run, today=DAY)
     table = section((run / "sheet.md").read_text(), "Arsenal", "Table").splitlines()
     assert "Champions League places: N/A" in table and "relegation zone: N/A" in table
@@ -789,7 +846,9 @@ def test_a_priced_run_keeps_its_sheet(run, web, capsys):
     assert web.calls == []
 
 
-@pytest.mark.parametrize("name", ["live.md", "notes-away.md", "match-so-far.md", "case-open.md", "wildcard.md", "rulings.md"])
+@pytest.mark.parametrize(
+    "name", ["live.md", "notes-away.md", "match-so-far.md", "case-open.md", "wildcard.md", "rulings.md"]
+)
 def test_a_run_whose_workers_have_started_keeps_its_sheet(run, web, capsys, name):
     (run / name).write_text("")
     written = {path: path.read_bytes() for path in run.iterdir() if path.is_file()}
@@ -832,11 +891,22 @@ def test_opponents_have_the_lookups_name_or_else_the_feeds(run, web):
 
 def board(event_id: str, minutes: list[int], status: str = "STATUS_FULL_TIME") -> BoardMatch:
     return BoardMatch(
-        event_id=event_id, kickoff=datetime(2026, 9, 1, tzinfo=UTC), state="post", status=status,
-        home_id="1", away_id="2", home_goals=len(minutes), away_goals=0,
-        goals=tuple(Goal(minute, "1", "A", False, False) for minute in minutes), reds=(),
-        home_shots=None, away_shots=None, home_sot=None, away_sot=None,
-        home_corners=None, away_corners=None,
+        event_id=event_id,
+        kickoff=datetime(2026, 9, 1, tzinfo=UTC),
+        state="post",
+        status=status,
+        home_id="1",
+        away_id="2",
+        home_goals=len(minutes),
+        away_goals=0,
+        goals=tuple(Goal(minute, "1", "A", False, False) for minute in minutes),
+        reds=(),
+        home_shots=None,
+        away_shots=None,
+        home_sot=None,
+        away_sot=None,
+        home_corners=None,
+        away_corners=None,
     )
 
 
@@ -857,9 +927,7 @@ def test_timing_weights_need_a_hundred_goals_from_finished_matches(monkeypatch):
 
 def test_a_board_is_cached_from_the_day_before_yesterday_back(monkeypatch):
     cached = {}
-    monkeypatch.setattr(
-        espn, "scoreboard", lambda league, day, cache: cached.update({day.isoformat(): cache}) or []
-    )
+    monkeypatch.setattr(espn, "scoreboard", lambda league, day, cache: cached.update({day.isoformat(): cache}) or [])
     sheet._boards("eng.1", [date(2026, 12, 25), date(2026, 12, 26), DAY], DAY)
     assert cached == {"2026-12-25": True, "2026-12-26": False, "2026-12-27": False}
 

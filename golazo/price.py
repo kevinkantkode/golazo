@@ -44,11 +44,7 @@ def scorers(
     ]
     total = sum(figure for _, figure in figures)
     likeliest = sorted(figures, key=lambda item: item[1], reverse=True)[:3]
-    return [
-        (name, 1 - math.exp(-team_rate * carried * figure / total))
-        for name, figure in likeliest
-        if figure > 0
-    ]
+    return [(name, 1 - math.exp(-team_rate * carried * figure / total)) for name, figure in likeliest if figure > 0]
 
 
 @dataclass(frozen=True)
@@ -79,9 +75,7 @@ def _at_kickoff(
         after=markets(score_grid(*adjusted_rates, baseline["rho"])),
         rates=rates,
         adjusted_rates=adjusted_rates,
-        branches=pre_match_branches(
-            *adjusted_rates, rho=baseline["rho"], timing=baseline["timing"]
-        ),
+        branches=pre_match_branches(*adjusted_rates, rho=baseline["rho"], timing=baseline["timing"]),
         players=baseline["players"],
         # A team sheet that came out after the run was opened does not change what the run is.
         on_pitch=baseline["eleven"] if state == "pre-confirmed" else {"home": None, "away": None},
@@ -143,9 +137,7 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
         else _at_kickoff(state, baseline, rates, adjusted_rates)
     )
     before, after, at = moment.before, moment.after, moment.live
-    unrated = {
-        venue: _unrated(moment.players[venue], ids or ()) for venue, ids in moment.on_pitch.items()
-    }
+    unrated = {venue: _unrated(moment.players[venue], ids or ()) for venue, ids in moment.on_pitch.items()}
     corners = _corners(match, baseline["corners"])
 
     priced_at = now.isoformat(timespec="seconds")
@@ -276,8 +268,7 @@ def _markets(before: Markets, after: Markets) -> list[str]:
         ("Most likely result fails", before.fails, after.fails),
     )
     scores = (
-        ", ".join(f"{score} {percent(chance)}" for score, chance in column.top_scores)
-        for column in (before, after)
+        ", ".join(f"{score} {percent(chance)}" for score, chance in column.top_scores) for column in (before, after)
     )
     return table_lines(
         ("market, %", "baseline", "adjusted"),

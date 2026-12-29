@@ -113,9 +113,7 @@ def find_fixture(a: Team, b: Team, *, on: date | None, now: datetime) -> tuple[s
         ):
             return a.league, fixture.event_id
     advice = (
-        f" on {on}; leave out --date for the next one"
-        if on
-        else "; if you know its day, pass it as --date YYYY-MM-DD"
+        f" on {on}; leave out --date for the next one" if on else "; if you know its day, pass it as --date YYYY-MM-DD"
     )
     raise GolazoError(f"no upcoming fixture between {a.name} and {b.name}{advice}")
 
@@ -191,9 +189,7 @@ def read_object(run_dir: Path, name: str, keys: Iterable[str]) -> dict[str, Any]
     return found
 
 
-def require_keys(
-    run_dir: Path, name: str, found: Mapping[str, Any], part: str, keys: Iterable[str]
-) -> None:
+def require_keys(run_dir: Path, name: str, found: Mapping[str, Any], part: str, keys: Iterable[str]) -> None:
     """Refuse one of the run's files whose `part` is not an object with these keys."""
     for key in keys:
         if not isinstance(found[part], dict) or key not in found[part]:
@@ -368,9 +364,7 @@ def read_checked(
         if isinstance(exc.__cause__, OSError):
             raise GolazoError(f"{exc}; {_write_again(run_dir, command)}") from exc
         reason = f"missing {exc}" if isinstance(exc, KeyError) else exc.__cause__ or exc
-        raise GolazoError(
-            f"{run_dir}: {name} is not as golazo {command} writes it ({reason}); {NEW_RUN}"
-        ) from exc
+        raise GolazoError(f"{run_dir}: {name} is not as golazo {command} writes it ({reason}); {NEW_RUN}") from exc
 
 
 def read_baseline(run_dir: Path, event_id: str) -> dict[str, Any]:

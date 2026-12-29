@@ -80,25 +80,31 @@ def test_a_run_before_kickoff(feed, tmp_path):
     assert run.name == "174000-pre-confirmed"
     sheet.build_sheet(run, today=DAY)
     baseline = loaded(run, "baseline.json")
-    write(run, {
-        **NO_CASES,
-        "notes-home.md": f"NOTES Crystal Palace {EVENT}\n{NOTHING_FOUND}",
-        "notes-away.md": (
-            f"NOTES Arsenal {EVENT}\nFACT availability reported | A out, knee | b, c | 2026-12-26\n{NOTHING_FOUND}"
-        ),
-        "case-home.md": f"CASE home {EVENT}\nPROPOSE home_rate +4 context | a | sheet: Schedule\n\nx\n\nKILL | y\n",
-        "wildcard.md": f"WILDCARD {EVENT} against {baseline['most_likely']}\nROUTE\nA set piece.\n",
-    })
+    write(
+        run,
+        {
+            **NO_CASES,
+            "notes-home.md": f"NOTES Crystal Palace {EVENT}\n{NOTHING_FOUND}",
+            "notes-away.md": (
+                f"NOTES Arsenal {EVENT}\nFACT availability reported | A out, knee | b, c | 2026-12-26\n{NOTHING_FOUND}"
+            ),
+            "case-home.md": f"CASE home {EVENT}\nPROPOSE home_rate +4 context | a | sheet: Schedule\n\nx\n\nKILL | y\n",
+            "wildcard.md": f"WILDCARD {EVENT} against {baseline['most_likely']}\nROUTE\nA set piece.\n",
+        },
+    )
     command("check", run)
     write(run, {"rulings.md": "RULING accept home_rate +4 context | a | case-home.md#1\n"})
     command("price", run)
 
     priced, text = loaded(run, "priced.json"), (run / "priced.md").read_text()
     before, after = priced["baseline"], priced["adjusted"]
-    assert before == pytest.approx({
-        **{f"p_{name}": chance for name, chance in baseline["probabilities"].items()},
-        "rate_home": baseline["rates"]["home"], "rate_away": baseline["rates"]["away"],
-    })
+    assert before == pytest.approx(
+        {
+            **{f"p_{name}": chance for name, chance in baseline["probabilities"].items()},
+            "rate_home": baseline["rates"]["home"],
+            "rate_away": baseline["rates"]["away"],
+        }
+    )
     assert after["rate_home"] == pytest.approx(1.04 * before["rate_home"])
     assert after["rate_away"] == before["rate_away"] and after["p_home"] > before["p_home"]
     assert priced["most_likely"] == baseline["most_likely"] and priced["fit"] == baseline["fit"]
@@ -167,12 +173,15 @@ def test_a_live_run(feed, tmp_path):
     assert len(made) == 9 and made[0] == "56' Arsenal: Jurriën Timber (D) for Ben White (RB)"
     assert made[-1] == "90' Crystal Palace: Evann Guessand (unknown) for Yéremy Pino (CF-L)"
     changes = "".join(f"CHANGE {line} | forced | c\n" for line in made)
-    write(run, {
-        **NO_CASES,
-        "match-so-far.md": f"SOFAR {EVENT} 85 1-1\n{changes}\nChances.\n",
-        "case-home.md": f"CASE home {EVENT}\nPROPOSE home_rate +10 in-play | nine shots | live.md\n\nx\n\nKILL | y\n",
-        "wildcard.md": f"WILDCARD {EVENT} against {likeliest}\nROUTE\nA set piece.\n",
-    })
+    write(
+        run,
+        {
+            **NO_CASES,
+            "match-so-far.md": f"SOFAR {EVENT} 85 1-1\n{changes}\nChances.\n",
+            "case-home.md": f"CASE home {EVENT}\nPROPOSE home_rate +10 in-play | nine shots | live.md\n\nx\n\nKILL | y\n",
+            "wildcard.md": f"WILDCARD {EVENT} against {likeliest}\nROUTE\nA set piece.\n",
+        },
+    )
     command("check", run)
     write(run, {"rulings.md": "RULING accept home_rate +10 in-play | nine shots | case-home.md#1\n"})
     command("price", run)

@@ -122,10 +122,7 @@ def earlier_note(earlier: int, n: int) -> str:
 
 
 def report(league: str, season: int, settings: FitSettings, found: Backtest) -> str:
-    head = (
-        f"BACKTEST {league} {season}"
-        f" half_life={settings.half_life_days:g} goal_weight={settings.goal_weight:g}\n"
-    )
+    head = f"BACKTEST {league} {season} half_life={settings.half_life_days:g} goal_weight={settings.goal_weight:g}\n"
     lines = "".join(
         f"{line.market:<8} n={line.n} closing={line.closing:.4f}{earlier_note(line.earlier, line.n)}"
         f" baseline={line.baseline:.4f} base_rates={line.base_rates:.4f} gap={line.gap:+.1%}\n"

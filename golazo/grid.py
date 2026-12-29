@@ -31,9 +31,7 @@ class Markets:
 
 def score_grid(home_rate: float, away_rate: float, rho: float = 0.0) -> dict[tuple[int, int], float]:
     home_goals, away_goals = _poisson(home_rate), _poisson(away_rate)
-    independent = {
-        (h, a): p * q for h, p in enumerate(home_goals) for a, q in enumerate(away_goals)
-    }
+    independent = {(h, a): p * q for h, p in enumerate(home_goals) for a, q in enumerate(away_goals)}
     return corrected(independent, home_rate, away_rate, rho)
 
 
@@ -48,10 +46,7 @@ def corrected(
     # is valid, so a cell that would go negative is clamped to zero rather than modelled.
     # Upgrade: bound rho per match to the Dixon and Coles range,
     # max(-1/home_rate, -1/away_rate) <= rho <= min(1/(home_rate*away_rate), 1).
-    weighted = {
-        (h, a): p * max(0.0, model.tau(h, a, home_rate, away_rate, rho))
-        for (h, a), p in scores.items()
-    }
+    weighted = {(h, a): p * max(0.0, model.tau(h, a, home_rate, away_rate, rho)) for (h, a), p in scores.items()}
     # At full time a clamped score can be the only one left, and it has happened.
     if not any(weighted.values()):
         weighted = dict(scores)

@@ -64,9 +64,7 @@ def record_run(run_dir: Path) -> None:
     match = rundir.read_match(run_dir)
     # As write_pair says: priced.json without priced.md is what a price that was cut off leaves.
     if not rundir.has_file(run_dir, "priced.md"):
-        raise GolazoError(
-            f"{run_dir}: priced.md is missing, so the prices are not whole; run golazo price first"
-        )
+        raise GolazoError(f"{run_dir}: priced.md is missing, so the prices are not whole; run golazo price first")
     priced = rundir.read_object(run_dir, "priced.json", PRICED_KEYS)
     if not rundir.has_file(run_dir, "read.md"):
         raise GolazoError(f"{run_dir}: read.md is missing")

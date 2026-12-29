@@ -227,9 +227,7 @@ def _board_match(event: dict[str, Any]) -> BoardMatch:
         # A red card with no player is not a player sent off (probably staff): the season file
         # does not count the one in event 706463, fra.1 2024-09-22.
         reds=tuple(
-            (_minute(d), d["team"]["id"], _player(d))
-            for d in details
-            if d["redCard"] and d.get("athletesInvolved")
+            (_minute(d), d["team"]["id"], _player(d)) for d in details if d["redCard"] and d.get("athletesInvolved")
         ),
         home_shots=total(home, "totalShots"),
         away_shots=total(away, "totalShots"),
@@ -302,9 +300,7 @@ def _summary(d: dict[str, Any]) -> Summary:
         ),
         plays=plays,
         recent={
-            entry["team"]["id"]: tuple(
-                _recent_game(game, entry["team"]["id"]) for game in entry.get("events") or []
-            )
+            entry["team"]["id"]: tuple(_recent_game(game, entry["team"]["id"]) for game in entry.get("events") or [])
             for entry in d.get("lastFiveGames") or []
         },
     )
@@ -382,11 +378,7 @@ def _event(event: dict[str, Any], at: tuple[int, int]) -> Event:
         kind=kind,
         team_id=(event.get("team") or {}).get("id"),
         # A card for a member of staff may name nobody.
-        players=tuple(
-            display_name(who["athlete"])
-            for who in event.get("participants") or []
-            if who.get("athlete")
-        ),
+        players=tuple(display_name(who["athlete"]) for who in event.get("participants") or [] if who.get("athlete")),
         text=event.get("text") or "",
     )
 

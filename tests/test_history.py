@@ -111,7 +111,9 @@ def test_odds_fall_back_to_the_earlier_prices_as_a_set():
         "15/08/2025,Chelsea,Burnley,0,1,2.0,3.0,4.0,2.1,,4.1,,\n"
     )
     odds = history.parse_odds("eng.1", text)
-    assert odds == {(date(2025, 8, 15), "363", "csv:Burnley"): history.Odds((2.0, 3.0, 4.0), None, frozenset({"result"}))}
+    assert odds == {
+        (date(2025, 8, 15), "363", "csv:Burnley"): history.Odds((2.0, 3.0, 4.0), None, frozenset({"result"}))
+    }
 
 
 def test_load_odds_reads_the_file_and_rejects_a_bad_page(web):

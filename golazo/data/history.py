@@ -108,9 +108,7 @@ def parse_odds(league: str, text: str) -> dict[tuple[date, str, str], Odds]:
 
 
 def load_season(league: str, season: int, *, current: bool) -> list[MatchRow]:
-    return _load(
-        league, season, lambda text: parse_season(league, text, strict=current), current=current
-    )
+    return _load(league, season, lambda text: parse_season(league, text, strict=current), current=current)
 
 
 def load_odds(league: str, season: int, *, current: bool) -> dict[tuple[date, str, str], Odds]:
@@ -201,19 +199,24 @@ def _load(league: str, season: int, parse: Callable[[str], T], *, current: bool)
     try:
         return parse(text)
     except _BadLine as exc:
-        advice = "" if current else (
-            "; the copy kept in the cache is at fault: once the source is corrected,"
-            f" delete {http.cache_path(url)} and run again"
+        advice = (
+            ""
+            if current
+            else (
+                "; the copy kept in the cache is at fault: once the source is corrected,"
+                f" delete {http.cache_path(url)} and run again"
+            )
         )
         raise GolazoError(f"{exc} ({url}){advice}") from exc
 
 
-def _reader(text: str) -> csv.DictReader[str]:
+# In quotes, because Python 3.11 cannot subscript DictReader when it runs the line.
+def _reader(text: str) -> "csv.DictReader[str]":
     # newline=None turns every kind of line ending into \n; the csv module refuses a bare \r.
     return csv.DictReader(io.StringIO(text, newline=None))
 
 
-def _is_season_file(reader: csv.DictReader[str]) -> bool:
+def _is_season_file(reader: "csv.DictReader[str]") -> bool:
     try:
         return set(reader.fieldnames or ()) >= REQUIRED
     except csv.Error:

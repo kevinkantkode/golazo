@@ -132,6 +132,5 @@ def _fetch(url: str) -> bytes:
             raise Refused(url, reply.status_code)
         failure = f"HTTP {reply.status_code}"
     raise GolazoError(
-        f"{url}: {failure} (tried {ATTEMPTS} times);"
-        " the site or the connection is down, try again in a few minutes"
+        f"{url}: {failure} (tried {ATTEMPTS} times); the site or the connection is down, try again in a few minutes"
     )

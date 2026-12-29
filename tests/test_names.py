@@ -113,9 +113,7 @@ def test_england_covers_the_season_file_and_the_table():
     assert {t.espn_id for t in names.teams("eng.1")} == in_table
 
 
-@pytest.mark.parametrize(
-    "league, size", [("eng.1", 20), ("esp.1", 20), ("ger.1", 18), ("ita.1", 20), ("fra.1", 18)]
-)
+@pytest.mark.parametrize("league, size", [("eng.1", 20), ("esp.1", 20), ("ger.1", 18), ("ita.1", 20), ("fra.1", 18)])
 def test_every_league_file_is_complete(league, size):
     pool = names.teams(league)
     assert len(pool) == size

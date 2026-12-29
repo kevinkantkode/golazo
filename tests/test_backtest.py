@@ -20,8 +20,28 @@ def season(start: date) -> list[MatchRow]:
     for i, home in enumerate(TEAMS):
         for j, away in enumerate(TEAMS):
             if home != away:
-                rows.append(MatchRow("x", day, home, away, (i + 2 * j) % 4, (2 * i + j) % 3,
-                                     None, None, None, None, None, None, None, None, None, None, None, None))
+                rows.append(
+                    MatchRow(
+                        "x",
+                        day,
+                        home,
+                        away,
+                        (i + 2 * j) % 4,
+                        (2 * i + j) % 3,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                )
                 day += timedelta(days=7)
     return rows
 
@@ -80,8 +100,10 @@ def test_baseline_is_a_finite_log_loss():
 
 
 def test_report_format():
-    lines = (BacktestLine("result", 380, 0.9612, 0.9893, 1.0521),
-             BacktestLine("over2.5", 380, 0.6712, 0.6855, 0.6921, earlier=3))
+    lines = (
+        BacktestLine("result", 380, 0.9612, 0.9893, 1.0521),
+        BacktestLine("over2.5", 380, 0.6712, 0.6855, 0.6921, earlier=3),
+    )
     assert backtest.report("eng.1", 2025, FitSettings(365, 0.6), backtest.Backtest(lines, fits=98, at_bound=20)) == (
         "BACKTEST eng.1 2025 half_life=365 goal_weight=0.6\n"
         "result   n=380 closing=0.9612 baseline=0.9893 base_rates=1.0521 gap=+2.9%\n"
@@ -91,7 +113,9 @@ def test_report_format():
 
 
 def test_command(monkeypatch, capsys):
-    monkeypatch.setattr("golazo.backtest.load_season", lambda league, year, current: {2024: EARLIER, 2025: SEASON}[year])
+    monkeypatch.setattr(
+        "golazo.backtest.load_season", lambda league, year, current: {2024: EARLIER, 2025: SEASON}[year]
+    )
     monkeypatch.setattr("golazo.backtest.load_odds", lambda league, year, current: ODDS)
     assert cli.main(["backtest", "eng.1", "2025", "--half-life", "200", "--goal-weight", "0.8"]) == 0
     assert capsys.readouterr().out.startswith("BACKTEST eng.1 2025 half_life=200 goal_weight=0.8\nresult   n=12 ")
@@ -110,11 +134,14 @@ def test_each_market_leaves_out_its_own_missing_odds():
     assert (result.n, over.n) == (10, 11)
 
 
-@pytest.mark.parametrize(("odds", "market"), [
-    ({}, "result"),
-    ({key: Odds(None, (2.0, 2.0)) for key in ODDS}, "result"),
-    ({key: Odds((2.0, 4.0, 4.0), None) for key in ODDS}, "over2.5"),
-])
+@pytest.mark.parametrize(
+    ("odds", "market"),
+    [
+        ({}, "result"),
+        ({key: Odds(None, (2.0, 2.0)) for key in ODDS}, "result"),
+        ({key: Odds((2.0, 4.0, 4.0), None) for key in ODDS}, "over2.5"),
+    ],
+)
 def test_a_market_with_no_closing_odds_at_all_is_an_error(odds, market):
     with pytest.raises(GolazoError) as err:
         backtest.run("x", SEASON, EARLIER, odds, SETTINGS, model.DEFAULT_PRIOR)
@@ -159,10 +186,15 @@ def test_a_promoted_team_starts_from_the_prior(monkeypatch):
 
 
 def test_command_uses_the_saved_settings_unless_told_otherwise(monkeypatch, capsys):
-    monkeypatch.setattr("golazo.backtest.load_season", lambda league, year, current: {2024: EARLIER, 2025: SEASON}[year])
+    monkeypatch.setattr(
+        "golazo.backtest.load_season", lambda league, year, current: {2024: EARLIER, 2025: SEASON}[year]
+    )
     monkeypatch.setattr("golazo.backtest.load_odds", lambda league, year, current: ODDS)
     monkeypatch.setattr("golazo.backtest.load_settings", lambda: (FitSettings(300, 0.7), (0.8, 1.2)))
-    for options, printed in ([], "half_life=300 goal_weight=0.7"), (["--goal-weight", "0"], "half_life=300 goal_weight=0"):
+    for options, printed in (
+        ([], "half_life=300 goal_weight=0.7"),
+        (["--goal-weight", "0"], "half_life=300 goal_weight=0"),
+    ):
         assert cli.main(["backtest", "eng.1", "2025", *options]) == 0
         assert capsys.readouterr().out.startswith(f"BACKTEST eng.1 2025 {printed}\n")
 

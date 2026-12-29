@@ -92,9 +92,7 @@ def fit(
     promoted: frozenset[str] = frozenset(),
     prior: tuple[float, float] = DEFAULT_PRIOR,
 ) -> Fit:
-    kept = [
-        (r, weight((as_of - r.date).days, settings.half_life_days)) for r in rows if r.date < as_of
-    ]
+    kept = [(r, weight((as_of - r.date).days, settings.half_life_days)) for r in rows if r.date < as_of]
     goals_per_sot = _goals_per_sot(kept)
 
     # ponytail: the fit sees goals and shots on target, not xG, so it is slower to see a real change
@@ -119,9 +117,7 @@ def fit(
         played = sum(g.weight for g in games if team in (g.home, g.away))
         total = played + PRIOR_MATCHES
         attack[team] = (played * attack.get(team, 0.0) + PRIOR_MATCHES * prior[0]) / total
-        defence[team] = (
-            played * defence.get(team, 0.0) + PRIOR_MATCHES * prior[1] * settled_defence
-        ) / total
+        defence[team] = (played * defence.get(team, 0.0) + PRIOR_MATCHES * prior[1] * settled_defence) / total
 
     strengths = Fit(league, as_of, settings, attack, defence, home_advantage, 0.0, goals_per_sot)
     rho = fit_rho([(r.home_goals, r.away_goals, *strengths.rates(r.home, r.away), w) for r, w in kept])
@@ -196,9 +192,7 @@ def load_settings() -> tuple[FitSettings, tuple[float, float]]:
     attack, defence = setting(
         "promoted_prior",
         "a list of two numbers above 0",
-        lambda pair: isinstance(pair, list)
-        and len(pair) == 2
-        and all(_is_number(one) and one > 0 for one in pair),
+        lambda pair: isinstance(pair, list) and len(pair) == 2 and all(_is_number(one) and one > 0 for one in pair),
     )
     try:
         return FitSettings(half_life_days, goal_weight), (attack, defence)
@@ -235,9 +229,7 @@ def _settled_defence(league: str, defence: dict[str, float], promoted: frozenset
     return fmean(settled)
 
 
-def _strengths(
-    league: str, as_of: date, games: Sequence[_Game]
-) -> tuple[dict[str, float], dict[str, float], float]:
+def _strengths(league: str, as_of: date, games: Sequence[_Game]) -> tuple[dict[str, float], dict[str, float], float]:
     """Attack, defence and home advantage at which every team's fitted totals match its observed ones."""
     teams = list(dict.fromkeys(team for g in games for team in (g.home, g.away)))
     scored, conceded = dict.fromkeys(teams, 0.0), dict.fromkeys(teams, 0.0)
@@ -276,6 +268,4 @@ def _strengths(
         current = [*attack.values(), *defence.values(), home_advantage]
         if max(abs(a - b) for a, b in zip(current, previous, strict=True)) <= TOLERANCE:
             return attack, defence, home_advantage
-    raise GolazoError(
-        f"{league}: the fit did not settle in {MAX_ROUNDS} rounds before {as_of}: too few matches"
-    )
+    raise GolazoError(f"{league}: the fit did not settle in {MAX_ROUNDS} rounds before {as_of}: too few matches")

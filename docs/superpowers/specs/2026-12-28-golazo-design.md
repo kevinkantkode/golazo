@@ -1348,6 +1348,7 @@ scripts/                   build_names.py, capture_live.py for the test fixtures
 .claude/skills/match/      SKILL.md
 .claude/settings.json      pre-approved commands, and the hook that runs the write guard
 .claude/hooks/             write_guard.py
+.github/workflows/         ci.yml, the checks on each pull request
 CLAUDE.md                  how to run, and the rules below
 runs/                      committed
 tests/                     with saved responses as fixtures
@@ -1430,7 +1431,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 ## 22. Tests
 
-`pytest`, with no network. `ruff check .` and `mypy golazo` are clean. Fixtures are saved responses. The finished-match summary has its odds and news keys removed. The pre-match summary and the two dated scoreboards keep theirs, so the tests can show that a summary is stripped and that nothing is read from a scoreboard's. The one-event own-goal scoreboard and the two summaries of a match in play, one at the interval, have them removed. One test asserts that only the data package imports the HTTP client.
+`pytest`, with no network. `ruff check .`, `ruff format --check .` and `mypy` are clean. CI holds each pull request to these, with the tests on the oldest and the newest Python, and coverage of `golazo/` to 98%. Fixtures are saved responses. The finished-match summary has its odds and news keys removed. The pre-match summary and the two dated scoreboards keep theirs, so the tests can show that a summary is stripped and that nothing is read from a scoreboard's. The one-event own-goal scoreboard and the two summaries of a match in play, one at the interval, have them removed. One test asserts that only the data package imports the HTTP client.
 
 **Whole runs**
 

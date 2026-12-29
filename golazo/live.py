@@ -19,8 +19,14 @@ from golazo.shotxg import PENALTY, play_value
 
 ON_TARGET = ("shot-on-target", "goal", "penalty---scored", "penalty---saved")
 # As in the feed's own totals: a shot against the woodwork is not on target, and an own goal is no shot.
-SHOTS = (*ON_TARGET, "shot-off-target", "shot-blocked", "shot-hit-woodwork",
-         "penalty---missed", "penalty---hit-woodwork")
+SHOTS = (
+    *ON_TARGET,
+    "shot-off-target",
+    "shot-blocked",
+    "shot-hit-woodwork",
+    "penalty---missed",
+    "penalty---hit-woodwork",
+)
 SHOWN = ("goal", "yellow-card", "red-card", "substitution")
 NO_COMMENTARY = "commentary not available"
 UNKNOWN = "unknown"
@@ -117,10 +123,7 @@ def live_state(s: Summary) -> LiveState:
         substitutions=tuple(
             _substitution(e, (s.home.team_id, s.away.team_id)) for e in s.events if e.kind == "substitution"
         ),
-        on_pitch={
-            venue: tuple(p.athlete_id for p in side.players if _is_on_pitch(p))
-            for venue, side in sides.items()
-        },
+        on_pitch={venue: tuple(p.athlete_id for p in side.players if _is_on_pitch(p)) for venue, side in sides.items()},
     )
 
 
@@ -162,10 +165,7 @@ def _side_plays(s: Summary) -> Iterator[tuple[str, str, espn.Play]]:
 
 
 def band_counts(s: Summary) -> dict[str, list[dict[str, int]]]:
-    counts = {
-        side.name: [{"shots": 0, "on_target": 0, "corners": 0} for _ in BANDS]
-        for side in (s.home, s.away)
-    }
+    counts = {side.name: [{"shots": 0, "on_target": 0, "corners": 0} for _ in BANDS] for side in (s.home, s.away)}
     for team, kind, play in _side_plays(s):
         row = counts[team][espn.band(play.minute)]
         row["shots"] += kind.startswith(SHOTS)
@@ -262,13 +262,10 @@ def _state(found: Mapping[str, Any], team_ids: tuple[str, str]) -> dict[str, Any
         # live_state never goes past 90, where remainder has no goals left to share out.
         "minute": count(found["minute"], "minute", 90),
         **{key: count(found[key], key) for key in ("home_goals", "away_goals")},
-        "reds": [
-            count(reds, f"reds[{n}]", MOST_REDS) for n, reds in enumerate(row(found["reds"], int, int))
-        ],
+        "reds": [count(reds, f"reds[{n}]", MOST_REDS) for n, reds in enumerate(row(found["reds"], int, int))],
         "sent_off": [row(one, int, str, str) for one in rundir.typed(found["sent_off"], list)],
         "substitutions": [
-            substitution(one, f"substitutions[{n}]")
-            for n, one in enumerate(rundir.typed(found["substitutions"], list))
+            substitution(one, f"substitutions[{n}]") for n, one in enumerate(rundir.typed(found["substitutions"], list))
         ],
         "on_pitch": {
             side: [rundir.typed(one, str) for one in rundir.typed(found["on_pitch"][side], list)]
@@ -292,8 +289,7 @@ def substitution_lines(run_dir: Path) -> list[str]:
     _, heading, rest = f"\n{text}".partition(f"\n## {SUBSTITUTIONS}\n")
     if not heading:
         raise GolazoError(
-            f"{run_dir}: live.md is not as golazo live writes it (no {SUBSTITUTIONS} section);"
-            f" {rundir.NEW_RUN}"
+            f"{run_dir}: live.md is not as golazo live writes it (no {SUBSTITUTIONS} section); {rundir.NEW_RUN}"
         )
     section = rest.partition("\n## ")[0]
     return [line for line in section.splitlines() if line and line != "none"]
@@ -336,8 +332,7 @@ def build_live(run_dir: Path) -> None:
     match = rundir.read_match(run_dir)
     if not rundir.is_live(match["state"]):
         raise GolazoError(
-            f"{run_dir}: not a live run, it was opened before kickoff;"
-            f" {rundir.NEW_RUN} once the match is in play"
+            f"{run_dir}: not a live run, it was opened before kickoff; {rundir.NEW_RUN} once the match is in play"
         )
     # price compares with live.json. A second one would hide what happened after the workers read
     # the first live.md.
@@ -347,9 +342,7 @@ def build_live(run_dir: Path) -> None:
     s, state = read_live(match)
     score = f"{state.home_goals}-{state.away_goals}"
     sides = {"home": s.home, "away": s.away}
-    positions = {
-        side.team_id: _positions(side, baseline["players"][venue]) for venue, side in sides.items()
-    }
+    positions = {side.team_id: _positions(side, baseline["players"][venue]) for venue, side in sides.items()}
     names = {side.team_id: side.name for side in sides.values()}
     # Commentary without play types cannot be counted, and a count of nothing would read as no shots.
     counted = any(play.kind for play in s.plays)
@@ -376,8 +369,7 @@ def build_live(run_dir: Path) -> None:
             )
             for venue, side in sides.items()
         ],
-        "Sent off": [f"{minute}' {team}: {player}" for minute, team, player in state.sent_off]
-        or ["none"],
+        "Sent off": [f"{minute}' {team}: {player}" for minute, team, player in state.sent_off] or ["none"],
         "By period": _by_period(s, state.minute) if counted else [NO_COMMENTARY],
         "Totals": _totals(s),
         "Last 15 minutes": _last_15(s, state.minute),
@@ -397,10 +389,7 @@ def build_live(run_dir: Path) -> None:
 def _positions(side: Side, players: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     """Where each starter started, and where each substitute usually plays."""
     usual = {one["id"]: one["usual_position"] or one["listed_position"] for one in players}
-    return {
-        p.name: (p.position if p.starter else usual.get(p.athlete_id)) or UNKNOWN
-        for p in side.players
-    }
+    return {p.name: (p.position if p.starter else usual.get(p.athlete_id)) or UNKNOWN for p in side.players}
 
 
 def _period(s: Summary) -> str:
@@ -468,10 +457,7 @@ def _totals(s: Summary) -> list[str]:
     )
     return table_lines(
         ("total", s.home.name, s.away.name),
-        [
-            (label, *(fmt(side.totals.get(key), places) for side in (s.home, s.away)))
-            for label, key, places in wanted
-        ],
+        [(label, *(fmt(side.totals.get(key), places) for side in (s.home, s.away))) for label, key, places in wanted],
     )
 
 
@@ -491,8 +477,7 @@ def _from_here(baseline: Mapping[str, Any], state: LiveState) -> list[str]:
     left, final = goals_left(grid, score), markets(grid)
     return [
         f"{GOALS_LEFT}: home {fmt(left[0], 4)} away {fmt(left[1], 4)}",
-        "final result, %: "
-        f"home {percent(final.home)} draw {percent(final.draw)} away {percent(final.away)}",
+        f"final result, %: home {percent(final.home)} draw {percent(final.draw)} away {percent(final.away)}",
         f"most likely final result: {final.most_likely}",
         next_goal_line(next_goal(*rates, rho=rho, score=score, **now)),
     ]

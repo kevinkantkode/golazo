@@ -67,13 +67,17 @@ def test_a_roster_behind_the_window_is_seen_in_any_count():
     names = ("goals", "assists", "shots", "shots_on_target")
     players = [make_player(name, **dict(zip(names, window, strict=True))) for name, (window, _) in counts.items()]
     roster = [
-        espn_team.SquadPlayer(player.athlete_id, player.name, "F", 1, *counts[player.name][1])
-        for player in players
+        espn_team.SquadPlayer(player.athlete_id, player.name, "F", 1, *counts[player.name][1]) for player in players
     ]
     unlisted = make_player("Unlisted", goals=3)
     found = squad.player_lines([home_match(*players, unlisted)], "10", roster, GPS)
     assert [line.name for line in found if line.roster_behind] == [
-        "Martin Ødegaard", "Declan Rice", "Ben White", "Max Dowman", "Scorer", "Shooter",
+        "Martin Ødegaard",
+        "Declan Rice",
+        "Ben White",
+        "Max Dowman",
+        "Scorer",
+        "Shooter",
     ]
 
 
@@ -145,8 +149,13 @@ def test_before_the_team_sheet():
 
 def test_style(post):
     assert squad.style([post], ARSENAL) == {
-        "possession": 66.5, "passes": 567.0, "crosses": 26.0, "long_balls": 41.0,
-        "tackles_interceptions": 17.0, "clearances": 24.0, "fouls": 13.0,
+        "possession": 66.5,
+        "passes": 567.0,
+        "crosses": 26.0,
+        "long_balls": 41.0,
+        "tackles_interceptions": 17.0,
+        "clearances": 24.0,
+        "fouls": 13.0,
     }
     assert set(squad.style([], ARSENAL).values()) == {None}
 
@@ -165,7 +174,8 @@ def test_players_are_matched_by_id_not_name():
     older = home_match(make_player("B. Silva", athlete_id="1"))
     found = squad.player_lines([newest, older], "10", [], GPS)
     assert [(p.athlete_id, p.name, p.minutes_share, p.goals90) for p in found] == [
-        ("1", "Silva", 1.0, 0.5), ("2", "Silva", 0.5, 0.0),
+        ("1", "Silva", 1.0, 0.5),
+        ("2", "Silva", 0.5, 0.0),
     ]
 
 
@@ -273,13 +283,26 @@ def test_the_last_two_elevens_are_the_newest_with_a_line_up():
     kickoff = datetime(2026, 12, 20, 16, 30, tzinfo=UTC)
     bench = make_player("Sub", starter=False)
     away = make_summary(
-        state="post", status="STATUS_FULL_TIME", kickoff=kickoff, home=make_side("20", "Other", starters("A")),
+        state="post",
+        status="STATUS_FULL_TIME",
+        kickoff=kickoff,
+        home=make_side("20", "Other", starters("A")),
         away=make_side("10", "Home", (*starters("H"), bench), formation=None),
     )
-    window = [home_match(), home_match(*starters("N"), bench), home_match(make_player("H1")), away, home_match(*starters("X"))]
+    window = [
+        home_match(),
+        home_match(*starters("N"), bench),
+        home_match(make_player("H1")),
+        away,
+        home_match(*starters("X")),
+    ]
     last, before = squad.last_elevens(window, "10")
     assert (last.date, last.league, last.opponent_id, last.home, last.formation) == (
-        date(2026, 12, 30), "eng.1", "20", True, "4-3-3",
+        date(2026, 12, 30),
+        "eng.1",
+        "20",
+        True,
+        "4-3-3",
     )
     assert last.starters == starters("N")
     assert (before.date, before.opponent_id, before.home, before.formation) == (date(2026, 12, 20), "20", False, None)

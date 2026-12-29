@@ -41,8 +41,7 @@ def trimmed(raw: dict[str, Any]) -> dict[str, Any]:
             player.pop("media", None)
             player["athlete"] = {key: player["athlete"][key] for key in ("id", "displayName")}
             player["stats"] = [
-                {key: stat[key] for key in ("name", "value", "displayValue")}
-                for stat in player.get("stats", [])
+                {key: stat[key] for key in ("name", "value", "displayValue")} for stat in player.get("stats", [])
             ]
     return kept
 

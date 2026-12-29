@@ -150,9 +150,7 @@ def load(folder: Path) -> list[Match]:
         for line, shots in read:
             # Nearly every shot with no position is a miss. The placed ones of its kind stand in for it, or the
             # season would seem to have scored from more of its shots than it did.
-            weighed = tuple(
-                Shot(*shot, 0.0 if shot[2] is None else every[shot[1]] / placed[shot[1]]) for shot in shots
-            )
+            weighed = tuple(Shot(*shot, 0.0 if shot[2] is None else every[shot[1]] / placed[shot[1]]) for shot in shots)
             xg = tuple(line["xg"]) if line["xg"] else None
             matches.append(Match(date.fromisoformat(line["day"]).toordinal(), line["league"], weighed, xg))
     return sorted(matches, key=lambda match: match.day)

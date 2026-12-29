@@ -38,8 +38,7 @@ def teams(league: str) -> tuple[Team, ...]:
         raise GolazoError(f"unknown league '{league}'; use one of {', '.join(LEAGUES)}")
     text = (resources.files("golazo") / "names" / f"{league}.json").read_text("utf-8")
     return tuple(
-        Team(league, row["espn_id"], row["name"], row["csv_name"], tuple(row["aliases"]))
-        for row in json.loads(text)
+        Team(league, row["espn_id"], row["name"], row["csv_name"], tuple(row["aliases"])) for row in json.loads(text)
     )
 
 
@@ -54,8 +53,7 @@ def match(query: str, pool: Sequence[Team]) -> Team:
         near = dict.fromkeys(spellings[s] for s in get_close_matches(wanted, spellings))
         nearest = f" nearest names: {', '.join(near)};" if near else ""
         raise GolazoError(
-            f"no team matches '{query}';{nearest}"
-            f" golazo covers this season's clubs in {', '.join(LEAGUES)}"
+            f"no team matches '{query}';{nearest} golazo covers this season's clubs in {', '.join(LEAGUES)}"
         )
     if len(hits) > 1:
         raise GolazoError(f"'{query}' matches several teams: {', '.join(t.name for t in hits)}")

@@ -27,7 +27,12 @@ def test_state_before_kickoff():
     assert rundir.state_of(make_summary()) == "pre-confirmed"
     ten = make_side("20", "Away", eleven("A")[:10], goals=None)
     assert rundir.state_of(make_summary(away=ten)) == "pre-expected"
-    assert rundir.state_of(make_summary(home=make_side("10", "Home", goals=None), away=make_side("20", "Away", goals=None))) == "pre-expected"
+    assert (
+        rundir.state_of(
+            make_summary(home=make_side("10", "Home", goals=None), away=make_side("20", "Away", goals=None))
+        )
+        == "pre-expected"
+    )
 
 
 def test_state_in_play():
@@ -40,9 +45,7 @@ def test_state_in_play():
     assert rundir.state_of(replace(live, clock=(52, 0), events=(whistle, restart))) == "live-52"
 
 
-@pytest.mark.parametrize(
-    "fixture, state", [("summary_live.json", "live-48"), ("summary_halftime.json", "half-time")]
-)
+@pytest.mark.parametrize("fixture, state", [("summary_live.json", "live-48"), ("summary_halftime.json", "half-time")])
 def test_state_of_a_real_match_in_play(web, fixture, state):
     web.add("aus.w.1/summary?event=401913213", fixture)
     assert rundir.state_of(espn.summary("aus.w.1", "401913213")) == state
@@ -58,9 +61,7 @@ def test_state_refuses_a_match_that_cannot_be_run():
     for status in ("STATUS_DELAYED", "STATUS_SUSPENDED"):
         with pytest.raises(GolazoError) as err:
             rundir.state_of(make_summary(state="in", status=status, clock=(20, 0)))
-        assert str(err.value) == (
-            f"match cannot be run: {status}; it can be opened with golazo open after the restart"
-        )
+        assert str(err.value) == (f"match cannot be run: {status}; it can be opened with golazo open after the restart")
     with pytest.raises(GolazoError, match="clock"):
         rundir.state_of(make_summary(state="in", status="STATUS_IN_PROGRESS", clock=None))
 
@@ -312,8 +313,14 @@ def test_every_key_open_run_writes_is_required(web, tmp_path):
 
 @pytest.mark.parametrize(
     "part, key",
-    [("rates", "away"), ("red", "own"), ("players", "home"), ("eleven", "away"), ("corners", "home"),
-     ("fit", "half_life_days")],
+    [
+        ("rates", "away"),
+        ("red", "own"),
+        ("players", "home"),
+        ("eleven", "away"),
+        ("corners", "home"),
+        ("fit", "half_life_days"),
+    ],
 )
 def test_a_baseline_without_an_inner_key_is_refused(tmp_path, part, key):
     inner = {name: value for name, value in BASELINE[part].items() if name != key}
@@ -378,8 +385,11 @@ def test_a_baseline_that_is_not_an_object_is_refused(tmp_path, text):
 def test_what_the_sheet_does_not_know_is_no_fault_of_the_baseline(tmp_path):
     unknown = {**dict.fromkeys(CORNERS), "flag": False}
     nobody = {**PLAYER, "listed_position": None, "usual_position": None, "figure": None}
-    parts = {"corners": dict.fromkeys(SIDES, unknown), "players": dict.fromkeys(SIDES, [nobody]),
-             "eleven": dict.fromkeys(SIDES)}
+    parts = {
+        "corners": dict.fromkeys(SIDES, unknown),
+        "players": dict.fromkeys(SIDES, [nobody]),
+        "eleven": dict.fromkeys(SIDES),
+    }
     read = rundir.read_baseline(write_run(tmp_path, baseline=parts), "401878735")
     assert {name: read[name] for name in parts} == parts
 
@@ -424,10 +434,14 @@ def test_a_baseline_of_another_match_is_refused(tmp_path):
         ({"red": {"own": 1.01, "opp": 1.25}}, "'red.own' must be above 0 and at most 1, not 1.01"),
         ({"red": {"own": 0.67, "opp": -1.25}}, "'red.opp' must be above 0 and at most 1.4, not -1.25"),
         ({"red": {"own": 0.67, "opp": 1.41}}, "'red.opp' must be above 0 and at most 1.4, not 1.41"),
-        ({"players": dict.fromkeys(SIDES, [PLAYER, {**PLAYER, "figure": -1}])},
-         "'players.home[1].figure' must be from 0 to 10, not -1"),
-        ({"players": {"home": [PLAYER], "away": [{**PLAYER, "figure": 1e308}]}},
-         "'players.away[0].figure' must be from 0 to 10, not 1e+308"),
+        (
+            {"players": dict.fromkeys(SIDES, [PLAYER, {**PLAYER, "figure": -1}])},
+            "'players.home[1].figure' must be from 0 to 10, not -1",
+        ),
+        (
+            {"players": {"home": [PLAYER], "away": [{**PLAYER, "figure": 1e308}]}},
+            "'players.away[0].figure' must be from 0 to 10, not 1e+308",
+        ),
     ],
 )
 def test_a_figure_out_of_range_is_refused(tmp_path, damage, named):
@@ -438,16 +452,20 @@ def test_a_figure_out_of_range_is_refused(tmp_path, damage, named):
 
 
 def test_a_figure_at_the_edge_of_its_range_is_read(tmp_path):
-    # Shares of goals as the sheet writes them, which floating point can leave a little off 1.
-    counts = [28, 8, 27, 12, 20, 12]
+    # Shares of goals as the sheet writes them, which floating point can leave a little off 1. These are off
+    # on every Python: 3.12 made sum() more exact.
+    counts = [21, 17, 16, 20, 28, 5]
     shares = [count / sum(counts) for count in counts]
     assert sum(shares) != 1
     for timing in ([1, 0, 0, 0, 0, 0], shares):
         assert rundir.read_baseline(write_run(tmp_path, baseline={"timing": timing}), "401878735")["timing"] == timing
     for rho in (-0.2, 0.2):
         assert rundir.read_baseline(write_run(tmp_path, baseline={"rho": rho}), "401878735")["rho"] == rho
-    edges = {"rates": {"home": 10, "away": 10}, "red": {"own": 1, "opp": 1.4},
-             "players": dict.fromkeys(SIDES, [{**PLAYER, "figure": figure} for figure in (0, 10)])}
+    edges = {
+        "rates": {"home": 10, "away": 10},
+        "red": {"own": 1, "opp": 1.4},
+        "players": dict.fromkeys(SIDES, [{**PLAYER, "figure": figure} for figure in (0, 10)]),
+    }
     read = rundir.read_baseline(write_run(tmp_path, baseline=edges), "401878735")
     assert {name: read[name] for name in edges} == edges
 
@@ -456,9 +474,14 @@ def test_a_figure_at_the_edge_of_its_range_is_read(tmp_path):
     "damage, named",
     [
         ({"kickoff_utc": "soon"}, "'kickoff_utc' must be a time with its zone, not 'soon'"),
-        ({"kickoff_utc": "2026-12-27T19:00:00"}, "'kickoff_utc' must be a time with its zone, not '2026-12-27T19:00:00'"),
-        ({"kickoff_utc": "0001-01-01T00:00:00+14:00"},
-         "'kickoff_utc' must be a time with its zone, not '0001-01-01T00:00:00+14:00'"),
+        (
+            {"kickoff_utc": "2026-12-27T19:00:00"},
+            "'kickoff_utc' must be a time with its zone, not '2026-12-27T19:00:00'",
+        ),
+        (
+            {"kickoff_utc": "0001-01-01T00:00:00+14:00"},
+            "'kickoff_utc' must be a time with its zone, not '0001-01-01T00:00:00+14:00'",
+        ),
         ({"kickoff_utc": None}, "'kickoff_utc' must be text, not None"),
         ({"state": 7}, "'state' must be text, not 7"),
         ({"event_id": 401878735}, "'event_id' must be text, not 401878735"),

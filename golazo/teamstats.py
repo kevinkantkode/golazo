@@ -147,9 +147,7 @@ class _Game:
     xg: tuple[float | None, float | None]
 
 
-def scoring(
-    rows: Sequence[MatchRow], team: str, *, venue: str | None = None, last: int | None = None
-) -> Split:
+def scoring(rows: Sequence[MatchRow], team: str, *, venue: str | None = None, last: int | None = None) -> Split:
     games = _games(rows, team, venue)
     if last is not None:
         games = games[-last:]
@@ -181,9 +179,7 @@ def own_goals_for(boards: Sequence[BoardMatch], team: str, team_goals: int) -> i
     return sum(g.own_goal for g in ours) if len(ours) == team_goals else None
 
 
-def current_runs(
-    rows: Sequence[MatchRow], team: str, *, venue: str | None = None
-) -> tuple[tuple[str, int], ...]:
+def current_runs(rows: Sequence[MatchRow], team: str, *, venue: str | None = None) -> tuple[tuple[str, int], ...]:
     """Every run of MIN_RUN or more matches that the latest match is part of, with its length."""
     # ponytail: rows hold one season, so a run that began in the last one is cut at the first match.
     # Upgrade: pass both seasons' rows and say in the sheet's label that a run can cross them.
@@ -312,9 +308,7 @@ def table_view(table: Sequence[TableRow], team: str) -> TableView:
     )
 
 
-def schedule(
-    recent: Sequence[RecentGame], fixtures: Sequence[Fixture], kickoff: datetime
-) -> ScheduleView:
+def schedule(recent: Sequence[RecentGame], fixtures: Sequence[Fixture], kickoff: datetime) -> ScheduleView:
     day = kickoff.astimezone(UTC).date()
     played = [game.date for game in recent if game.date < day]
     in_order = sorted(fixtures, key=lambda f: f.kickoff)
@@ -359,11 +353,7 @@ def _games(rows: Sequence[MatchRow], team: str, venue: str | None = None) -> lis
 
 def _finished(boards: Sequence[BoardMatch], team: str) -> list[BoardMatch]:
     # A scoreboard also lists abandoned matches and matches in play, with their goals so far.
-    return [
-        match
-        for match in boards
-        if match.status == espn.FULL_TIME and team in (match.home_id, match.away_id)
-    ]
+    return [match for match in boards if match.status == espn.FULL_TIME and team in (match.home_id, match.away_id)]
 
 
 def mean(values: Iterable[float | None]) -> float | None:
