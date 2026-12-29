@@ -396,3 +396,11 @@ def test_runs_compared_with_earlier_prices_are_counted(web, tmp_path):
     # Its own market only, and no closing figure is given in play.
     assert over.startswith("pre-confirmed 2 over2.5 ") and "earlier" not in over
     assert live.startswith("live 1 result ") and live.endswith(" N/A")
+
+
+def test_every_committed_run_can_still_be_scored():
+    # golazo score stops at the first record it cannot read, so one change of form would lose the whole report.
+    paths = sorted((FIXTURES.parent.parent / "runs").rglob("record.json"))
+    assert paths
+    for path in paths:
+        record._read_record(path)

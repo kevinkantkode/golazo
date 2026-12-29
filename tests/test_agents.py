@@ -32,6 +32,8 @@ EXPECTED = {
     "judge": ("Read, Write, Edit, Bash", "opus", "high"),
 }
 GUARD = ROOT / ".claude" / "hooks" / "write_guard.py"
+# CI sets this to a 3.9, the oldest python3 that the hook may find.
+GUARD_PYTHON = os.environ.get("GUARD_PYTHON", sys.executable)
 RUN = ROOT / "runs" / "eng.1" / "2026-12-30-fulham-v-arsenal" / "064142-pre-expected"
 # The files each worker writes. The skill gives a worker its output path, and the guard knows only the names.
 WRITES = {
@@ -330,7 +332,7 @@ def test_settings_allow_the_command_the_web_tools_and_writing_under_runs_and_gua
 
 def run_guard(raw, **env):
     """The hook as Claude Code runs it: the tool call on stdin, and exit 2 with a reason to refuse it."""
-    done = subprocess.run([sys.executable, str(GUARD)], input=raw, capture_output=True, env={**os.environ, **env})
+    done = subprocess.run([GUARD_PYTHON, str(GUARD)], input=raw, capture_output=True, env={**os.environ, **env})
     return done.returncode, done.stderr.decode()
 
 
