@@ -111,6 +111,41 @@ NOTHING_FOUND = "".join(
 )
 
 
+# The least a read may have. under() puts a paragraph beneath one of its headings.
+READ = """# Crystal Palace v Arsenal
+
+## Headline
+
+## How it plays out
+
+## The match
+
+### Who is in and who is out
+
+### Where they stand and how they come in
+
+### How each side scores and concedes
+
+### What is around this match
+
+### Style
+
+## Scorers and corners
+
+## The wild card
+
+## What would change this read
+
+## What the numbers do with that
+"""
+LIVE_READ = READ.replace("## Headline\n", "## State now\n\n## Headline\n")
+
+
+def under(heading: str, text: str, read: str = READ) -> str:
+    assert f" {heading}\n" in read
+    return read.replace(f" {heading}\n", f" {heading}\n\n{text}\n")
+
+
 def write_run(root: Path, *, state="pre-confirmed", baseline=None, cases=None,
               rulings=RULINGS, wildcard=WILDCARD) -> Path:
     match = {"event_id": "401878735", "league": "eng.1", "home": BASELINE["home"], "away": BASELINE["away"],

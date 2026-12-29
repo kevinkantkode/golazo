@@ -25,7 +25,8 @@ PRIOR_MATCHES = 6
 
 # ponytail: the search for rho stops here either way, so a league that needs more is held at the bound:
 # 20 of the 98 fits of ger.1 2024/25 are, at -0.20, and none of the other nine league seasons of 2024/25
-# and 2025/26. `backtest` prints the count. Upgrade: a wider search, checked with `backtest`.
+# and 2025/26. `backtest` prints the count. Upgrade: none known. A search twice as wide, over 2019/20
+# to 2025/26, took rho to -0.24 at the lowest and was a little worse in every market rho touches.
 RHO_BOUND = 0.2
 
 SETTINGS_FILE = "fit_settings.json"

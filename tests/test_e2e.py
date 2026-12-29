@@ -12,7 +12,7 @@ import pytest
 
 from golazo import cli, live, record, rundir, sheet
 from tests.conftest import FIXTURES
-from tests.factory import NO_CASES, NOTHING_FOUND
+from tests.factory import LIVE_READ, NO_CASES, NOTHING_FOUND, READ
 
 EVENT = "401878735"
 DAY = date(2026, 12, 27)
@@ -108,7 +108,8 @@ def test_a_run_before_kickoff(feed, tmp_path):
     scorers = text.split("## Scorers\n")[1].split("\n## ")[0]
     assert re.search(r"^Axel Disasi \d+\.\d$", scorers, re.M) and re.search(r"^Kai Havertz \d+\.\d$", scorers, re.M)
 
-    write(run, {"read.md": "The read.\n"})
+    write(run, {"read.md": READ})
+    command("check", run)
     command("record", run)
     recorded = loaded(run, "record.json")
     assert (recorded["baseline"], recorded["adjusted"], recorded["changed"]) == (before, after, False)
@@ -188,7 +189,8 @@ def test_a_live_run(feed, tmp_path):
     result = " ".join(f"{name[2:]} {100 * before[name]:.1f}" for name in RESULTS)
     assert f"final result, %: {result}\n" in shown
 
-    write(run, {"read.md": "The read.\n"})
+    write(run, {"read.md": LIVE_READ})
+    command("check", run)
     command("record", run)
     recorded = loaded(run, "record.json")
     assert (recorded["minute"], recorded["baseline"], recorded["adjusted"]) == (85, before, after)

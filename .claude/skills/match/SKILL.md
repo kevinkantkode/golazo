@@ -78,8 +78,9 @@ Read `<run>/match.json`. Take these from it, not from what the owner typed or fr
 ## Finish
 
 1. If the judge replied with an error from `golazo price`, the run failed. Otherwise confirm that the first line of `<run>/priced.md` begins with `PRICED` and that `<run>/rulings.md` and `<run>/read.md` exist. If any of these fails, the run failed.
-2. Run `golazo record <run>`. Confirm that `<run>/record.json` exists.
-3. Run `git branch --show-current`. If it prints `main` or nothing, do not commit. Tell the owner the run is recorded and uncommitted, and why, and go to step 4. Otherwise commit and push the run folder alone, with the names and the state from `match.json`:
+2. Run `golazo check <run>`. The judge has already corrected its read once, so nothing this prints ends the run, and no worker is sent back for it. Keep its lines for step 5.
+3. Run `golazo record <run>`. Confirm that `<run>/record.json` exists.
+4. Run `git branch --show-current`. If it prints `main` or nothing, do not commit. Tell the owner the run is recorded and uncommitted, and why, and go to step 5. Otherwise commit and push the run folder alone, with the names and the state from `match.json`:
 
    ```bash
    git add <run>
@@ -88,9 +89,11 @@ Read `<run>/match.json`. Take these from it, not from what the owner typed or fr
    ```
 
    If one of these fails, the run still stands. Tell the owner what git printed, and do not try another way.
-4. Tell the owner the first line of `priced.md`, the `PRICED_LATE` line if there is one, any `CHANGED` lines, and the path to `read.md`. Do not recap the argument.
+5. Tell the owner the first line of `priced.md`, the `PRICED_LATE` line if there is one, any `CHANGED` lines, and the path to `read.md`. When `golazo check` printed problems in step 2, give him every line after that path, word for word. Do not recap the argument.
 
 ## When something fails
+
+The lines below on `golazo check` are about the checks before the judge. The one at Finish ends no run and sends no worker back.
 
 A worker can be sent back once in a run, whatever the reason. To send it back, start the same worker again with the message you gave it the first time, followed by the reason, and wait for it as before. The two gatherers count as two workers, and so do the four advocates. If several need it, send them back together.
 
@@ -98,7 +101,7 @@ A worker can be sent back once in a run, whatever the reason. To send it back, s
 - `golazo check <run>` prints problems: each line that begins with the name of a worker's file is about that file. Send back the worker that writes that file, saying that `golazo check` refused the file now at its output path, and that it must correct these lines and write the file again. Give it every line for its own file, word for word, and no line for another's. Then confirm the file exists and run `golazo check <run>` again.
 - The same worker's file is missing or refused a second time: the run ends.
 - `golazo check <run>` prints a line that does not begin with a worker's file name, such as one that begins with `baseline.json` or `live.json`, or one about `match.json`, which begins with the run folder: no worker can fix that. The run ends, even when there are lines about a worker's file beside it.
-- The judge is never sent back. It has already had its one correction, and a run is priced once. If it stops, the run ends.
+- The judge is never sent back. It has had its corrections, one for the rulings and one for the read, and a run is priced once. If it stops, the run ends.
 - A worker stops with an error instead of finishing: the run ends.
 - Any other `golazo` command exits with an error, a network error included: the run ends. The check of an earlier run's folder in Live step 2 is the exception: it never ends the run.
 

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from typing import Any, TypeVar
 
 from golazo.data import http
-from golazo.errors import GolazoError
+from golazo.errors import GolazoError, NotSettled
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 FULL_TIME = "STATUS_FULL_TIME"
@@ -183,11 +183,13 @@ def read(source: str, url: str, parse: Callable[[Any], T], *, cache: bool = Fals
         raise GolazoError(f"{source}: {exc}") from exc
     try:
         return parse(body)
-    except UNREADABLE as exc:
+    except (*UNREADABLE, NotSettled) as exc:
         if cache:
             http.forget(url)
         reason = f"missing {exc}" if isinstance(exc, KeyError) else exc
-        raise GolazoError(f"{source}: {reason}") from exc
+        # Kept apart from a body of the wrong shape, so that a live command can read it again.
+        kind = NotSettled if isinstance(exc, NotSettled) else GolazoError
+        raise kind(f"{source}: {reason}") from exc
 
 
 def _board_match(event: dict[str, Any]) -> BoardMatch:
@@ -336,7 +338,7 @@ def _squad_player(p: dict[str, Any], started: bool) -> Player:
 
     plays = p.get("plays") or []
     if count("redCards") and not any(play["redCard"] for play in plays):
-        raise ValueError(f"no minute for {display_name(p['athlete'])}'s red card; {TRY_AGAIN}")
+        raise NotSettled(f"no minute for {display_name(p['athlete'])}'s red card; {TRY_AGAIN}")
     moves = [play for play in plays if play["substitution"] or play["redCard"]]
     on_minute = off_minute = None
     on_pitch, red = p["starter"], False

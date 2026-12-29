@@ -473,6 +473,49 @@ def test_a_red_card_the_line_ups_do_not_show_yet_is_refused():
         live.live_state(replace(playing, home=came_on, events=(red_card("H12"),)))
 
 
+@pytest.mark.parametrize(
+    "unsettled",
+    [
+        dict(events=(red_card("H1"),)),
+        dict(home=make_side("10", "Home", (make_player("H1", red=True),))),
+        dict(events=(Event(20, 0, "substitution", "20", ("A12",), "A12 is on."),)),
+    ],
+)
+def test_a_feed_that_has_not_settled_is_read_again(tmp_path, monkeypatch, unsettled):
+    playing = make_summary(state="in", clock=(30, 0))
+    feed = [replace(playing, **unsettled), playing]
+    waits: list[float] = []
+    monkeypatch.setattr("golazo.live.time.sleep", waits.append)
+    monkeypatch.setattr("golazo.live.SETTLE_WAITS", (20.0, 20.0))
+    monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: feed.pop(0))
+    live.build_live(write_run(tmp_path, state="live-30"))
+    assert waits == [20.0] and not feed and (tmp_path / "live.md").exists()
+
+
+def test_a_feed_that_does_not_settle_ends_the_run_with_the_same_message(tmp_path, monkeypatch):
+    unsettled = replace(make_summary(state="in", clock=(30, 0)), events=(red_card("H1"),))
+    waits: list[float] = []
+    monkeypatch.setattr("golazo.live.time.sleep", waits.append)
+    monkeypatch.setattr("golazo.live.SETTLE_WAITS", (20.0, 20.0))
+    monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: unsettled)
+    with pytest.raises(GolazoError, match="run the command again in a minute$"):
+        live.build_live(write_run(tmp_path, state="live-30"))
+    assert waits == [20.0, 20.0] and not list(tmp_path.glob("live.*"))
+
+
+def test_any_other_fault_of_the_feed_is_not_read_again(tmp_path, monkeypatch):
+    reads = []
+
+    def summary(league, event_id, cache=False):
+        reads.append(event_id)
+        return make_summary(state="post")
+
+    monkeypatch.setattr("golazo.live.espn.summary", summary)
+    with pytest.raises(GolazoError, match="not in play"):
+        live.build_live(write_run(tmp_path, state="live-30"))
+    assert len(reads) == 1
+
+
 def test_a_red_card_that_takes_nobody_off_the_pitch_is_ignored():
     off, bench = make_player("H1", off_minute=20), make_player("H12", starter=False)
     home = make_side("10", "Home", (off, *eleven("H")[1:], bench))

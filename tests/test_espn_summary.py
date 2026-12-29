@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from golazo.data import espn
-from golazo.errors import GolazoError
+from golazo.errors import GolazoError, NotSettled
 from tests.conftest import FIXTURES
 from tests.factory import (
     BETTING_KEYS,
@@ -324,7 +324,7 @@ def test_a_red_card_with_no_minute_is_an_error(web):
         send_off(raya, "30'")
         raya["plays"] = None
 
-    with pytest.raises(GolazoError, match="ESPN summary 401878735: no minute for David Raya's red card; run the command again in a minute$"):
+    with pytest.raises(NotSettled, match="ESPN summary 401878735: no minute for David Raya's red card; run the command again in a minute$"):
         altered(web, change)
 
 
