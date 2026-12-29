@@ -36,7 +36,7 @@ SHOT_XG_NOTE = (
     f"{SHOT_XG} is golazo's own figure, from where each shot in the commentary was taken and whether it was"
     f" a header, with a penalty at {PENALTY}. A shot the commentary does not have yet is not in it. It is not"
     " the xG in the sheet's Scoring section, which is the season file's,"
-    " and it has run 11 to 17% below that one, by league"
+    " and it has run 1 to 8% below that one, by league"
 )
 # ponytail: two waits of 20 seconds are a guess, because no real feed has shown an unsettled card yet.
 # Upgrade: set them from the first one that is seen.

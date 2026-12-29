@@ -92,8 +92,8 @@ def test_a_penalty_that_is_not_scored_is_a_shot():
 
 def test_shot_xg_of_a_real_match(tmp_path, in_play, monkeypatch):
     by_side = live.band_xg(in_play)
-    palace = [0.0515, 0.0844, 0.0858, 0.0536, 0.0484, 0.0657]
-    arsenal = [0.0, 0.0670, 0.2843, 0.0, 0.2888, 0.0752]
+    palace = [0.0615, 0.1076, 0.1120, 0.0529, 0.0572, 0.0730]
+    arsenal = [0.0, 0.0674, 0.2830, 0.0, 0.3689, 0.0904]
     assert [b.shown for b in by_side["Crystal Palace"]] == pytest.approx(palace, abs=0.0005)
     assert [b.shown for b in by_side["Arsenal"]] == pytest.approx(arsenal, abs=0.0005)
     assert all(b.unknown == 0 for bands in by_side.values() for b in bands)
@@ -102,15 +102,15 @@ def test_shot_xg_of_a_real_match(tmp_path, in_play, monkeypatch):
     assert lines[0] == ("| minutes | Crystal Palace shots | Crystal Palace on target | Crystal Palace shot xG"
                         " | Crystal Palace corners | Arsenal shots | Arsenal on target | Arsenal shot xG"
                         " | Arsenal corners |")
-    assert lines[-3:] == [live.LATE_COMMENTARY, "shot xG so far: Crystal Palace: 0.39, Arsenal: 0.72", live.SHOT_XG_NOTE]
+    assert lines[-3:] == [live.LATE_COMMENTARY, "shot xG so far: Crystal Palace: 0.46, Arsenal: 0.81", live.SHOT_XG_NOTE]
 
 
 def test_a_side_whose_shots_have_no_position_reads_as_unknown(tmp_path, monkeypatch):
     plays = (Play(9, 0, "shot-blocked", "Home", ""), Play(10, 0, "shot-on-target", "Away", "", 88.5, 50.0))
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
-        "| 0-15 | 1 | 0 | N/A | 0 | 1 | 1 | 0.15 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home: N/A, Away: 0.15", live.SHOT_XG_NOTE,
+        "| 0-15 | 1 | 0 | N/A | 0 | 1 | 1 | 0.19 | 0 |", "", live.LATE_COMMENTARY,
+        "shot xG so far: Home: N/A, Away: 0.19", live.SHOT_XG_NOTE,
         "shot xG leaves out 1 shot by Home that the feed gave no position for"]
 
 
@@ -119,9 +119,9 @@ def test_a_band_with_some_positions_shows_the_sum_of_those(tmp_path, monkeypatch
              Play(11, 0, "shot-blocked", "Home", ""), Play(20, 0, "shot-blocked", "Away", ""))
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(25, 0), plays=plays))
     lines = section(text, "By period").splitlines()
-    assert lines[2:4] == ["| 0-15 | 3 | 0 | 0.15 | 0 | 0 | 0 | 0.00 | 0 |",
+    assert lines[2:4] == ["| 0-15 | 3 | 0 | 0.19 | 0 | 0 | 0 | 0.00 | 0 |",
                           "| 16-30 | 0 | 0 | 0.00 | 0 | 1 | 0 | N/A | 0 |"]
-    assert lines[-4:] == ["shot xG so far: Home: 0.15, Away: N/A", live.SHOT_XG_NOTE,
+    assert lines[-4:] == ["shot xG so far: Home: 0.19, Away: N/A", live.SHOT_XG_NOTE,
                           "shot xG leaves out 2 shots by Home that the feed gave no position for",
                           "shot xG leaves out 1 shot by Away that the feed gave no position for"]
 
@@ -143,12 +143,12 @@ def test_no_shots_is_zero_and_not_unknown(tmp_path, monkeypatch):
 
 
 def test_the_total_is_summed_before_it_is_rounded(tmp_path, monkeypatch):
-    # Three shots worth 0.0761 each: 0.08 in each band, and 0.23 together.
-    plays = tuple(Play(minute, 0, "shot-off-target", "Home", "", 83.0, 50.0) for minute in (9, 20, 40))
+    # Three shots worth 0.1446 each: 0.14 in each band, and 0.43 together.
+    plays = tuple(Play(minute, 0, "shot-off-target", "Home", "", 86.0, 50.0) for minute in (9, 20, 40))
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(44, 0), plays=plays))
     lines = section(text, "By period").splitlines()
-    assert [line.split(" | ")[3] for line in lines[2:5]] == ["0.08", "0.08", "0.08"]
-    assert "shot xG so far: Home: 0.23, Away: 0.00" in lines
+    assert [line.split(" | ")[3] for line in lines[2:5]] == ["0.14", "0.14", "0.14"]
+    assert "shot xG so far: Home: 0.43, Away: 0.00" in lines
 
 
 def test_a_number_in_a_club_s_name_is_kept_apart_from_its_figure(tmp_path, monkeypatch):
@@ -402,9 +402,9 @@ def test_a_real_match_in_play(web, fixture, minute):
         counted = [sum(row[key] for row in bands) for key in ("shots", "on_target", "corners")]
         assert counted == [side.totals[key] for key in ("totalShots", "shotsOnTarget", "wonCorners")]
     home, away = live.band_xg(s).values()
-    assert [b.shown for b in home[:3]] == pytest.approx([0.1223, 0.2163, 0.0528], abs=0.0005)
-    assert [b.shown for b in away[:3]] == pytest.approx([0.0162, 0.1011, 0.0674], abs=0.0005)
-    assert [sum(b.value for b in bands) for bands in (home, away)] == pytest.approx([0.3914, 0.1848], abs=0.0005)
+    assert [b.shown for b in home[:3]] == pytest.approx([0.1358, 0.1614, 0.0652], abs=0.0005)
+    assert [b.shown for b in away[:3]] == pytest.approx([0.0250, 0.1261, 0.0590], abs=0.0005)
+    assert [sum(b.value for b in bands) for bands in (home, away)] == pytest.approx([0.3624, 0.2101], abs=0.0005)
     assert all(b.unknown == 0 for b in (*home, *away))
 
 
