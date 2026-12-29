@@ -430,10 +430,10 @@ def _by_period(s: Summary, minute: int) -> list[str]:
         ),
         "",
         LATE_COMMENTARY,
-        f"{SHOT_XG} so far: " + ", ".join(f"{team} {fmt(total.shown)}" for team, total in totals.items()),
+        f"{SHOT_XG} so far: " + ", ".join(f"{team}: {fmt(total.shown)}" for team, total in totals.items()),
         SHOT_XG_NOTE,
         *(
-            f"{SHOT_XG} leaves out {total.unknown} {team} {'shot' if total.unknown == 1 else 'shots'}"
+            f"{SHOT_XG} leaves out {total.unknown} {'shot' if total.unknown == 1 else 'shots'} by {team}"
             " that the feed gave no position for"
             for team, total in totals.items()
             if total.unknown

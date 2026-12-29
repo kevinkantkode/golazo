@@ -102,7 +102,7 @@ def test_shot_xg_of_a_real_match(tmp_path, in_play, monkeypatch):
     assert lines[0] == ("| minutes | Crystal Palace shots | Crystal Palace on target | Crystal Palace shot xG"
                         " | Crystal Palace corners | Arsenal shots | Arsenal on target | Arsenal shot xG"
                         " | Arsenal corners |")
-    assert lines[-3:] == [live.LATE_COMMENTARY, "shot xG so far: Crystal Palace 0.39, Arsenal 0.72", live.SHOT_XG_NOTE]
+    assert lines[-3:] == [live.LATE_COMMENTARY, "shot xG so far: Crystal Palace: 0.39, Arsenal: 0.72", live.SHOT_XG_NOTE]
 
 
 def test_a_side_whose_shots_have_no_position_reads_as_unknown(tmp_path, monkeypatch):
@@ -110,8 +110,8 @@ def test_a_side_whose_shots_have_no_position_reads_as_unknown(tmp_path, monkeypa
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
         "| 0-15 | 1 | 0 | N/A | 0 | 1 | 1 | 0.15 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home N/A, Away 0.15", live.SHOT_XG_NOTE,
-        "shot xG leaves out 1 Home shot that the feed gave no position for"]
+        "shot xG so far: Home: N/A, Away: 0.15", live.SHOT_XG_NOTE,
+        "shot xG leaves out 1 shot by Home that the feed gave no position for"]
 
 
 def test_a_band_with_some_positions_shows_the_sum_of_those(tmp_path, monkeypatch):
@@ -121,9 +121,9 @@ def test_a_band_with_some_positions_shows_the_sum_of_those(tmp_path, monkeypatch
     lines = section(text, "By period").splitlines()
     assert lines[2:4] == ["| 0-15 | 3 | 0 | 0.15 | 0 | 0 | 0 | 0.00 | 0 |",
                           "| 16-30 | 0 | 0 | 0.00 | 0 | 1 | 0 | N/A | 0 |"]
-    assert lines[-4:] == ["shot xG so far: Home 0.15, Away N/A", live.SHOT_XG_NOTE,
-                          "shot xG leaves out 2 Home shots that the feed gave no position for",
-                          "shot xG leaves out 1 Away shot that the feed gave no position for"]
+    assert lines[-4:] == ["shot xG so far: Home: 0.15, Away: N/A", live.SHOT_XG_NOTE,
+                          "shot xG leaves out 2 shots by Home that the feed gave no position for",
+                          "shot xG leaves out 1 shot by Away that the feed gave no position for"]
 
 
 def test_a_penalty_has_its_value_without_a_position_and_an_own_goal_has_none(tmp_path, monkeypatch):
@@ -131,7 +131,7 @@ def test_a_penalty_has_its_value_without_a_position_and_an_own_goal_has_none(tmp
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(14, 0), plays=plays))
     lines = section(text, "By period").splitlines()
     assert lines[2] == "| 0-15 | 1 | 1 | 0.78 | 0 | 0 | 0 | 0.00 | 0 |"
-    assert lines[-2:] == ["shot xG so far: Home 0.78, Away 0.00", live.SHOT_XG_NOTE]
+    assert lines[-2:] == ["shot xG so far: Home: 0.78, Away: 0.00", live.SHOT_XG_NOTE]
 
 
 def test_no_shots_is_zero_and_not_unknown(tmp_path, monkeypatch):
@@ -139,7 +139,7 @@ def test_no_shots_is_zero_and_not_unknown(tmp_path, monkeypatch):
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
         "| 0-15 | 0 | 0 | 0.00 | 1 | 0 | 0 | 0.00 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home 0.00, Away 0.00", live.SHOT_XG_NOTE]
+        "shot xG so far: Home: 0.00, Away: 0.00", live.SHOT_XG_NOTE]
 
 
 def test_the_total_is_summed_before_it_is_rounded(tmp_path, monkeypatch):
@@ -148,7 +148,17 @@ def test_the_total_is_summed_before_it_is_rounded(tmp_path, monkeypatch):
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(44, 0), plays=plays))
     lines = section(text, "By period").splitlines()
     assert [line.split(" | ")[3] for line in lines[2:5]] == ["0.08", "0.08", "0.08"]
-    assert "shot xG so far: Home 0.23, Away 0.00" in lines
+    assert "shot xG so far: Home: 0.23, Away: 0.00" in lines
+
+
+def test_a_number_in_a_club_s_name_is_kept_apart_from_its_figure(tmp_path, monkeypatch):
+    home = make_side("10", "Schalke 04", eleven("H"), goals=0)
+    away = make_side("20", "1. FC Union Berlin", eleven("A"), goals=0)
+    plays = (Play(9, 0, "penalty---saved", "Schalke 04", ""), Play(10, 0, "shot-blocked", "1. FC Union Berlin", ""))
+    text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), home=home, away=away, plays=plays))
+    lines = section(text, "By period").splitlines()
+    assert "shot xG so far: Schalke 04: 0.78, 1. FC Union Berlin: N/A" in lines
+    assert "shot xG leaves out 1 shot by 1. FC Union Berlin that the feed gave no position for" in lines
 
 
 def test_changes():
@@ -328,8 +338,8 @@ def test_the_bands_reached_so_far(tmp_path, monkeypatch):
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
         "| 0-15 | 1 | 0 | N/A | 0 | 0 | 0 | 0.00 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home N/A, Away 0.00", live.SHOT_XG_NOTE,
-        "shot xG leaves out 1 Home shot that the feed gave no position for"]
+        "shot xG so far: Home: N/A, Away: 0.00", live.SHOT_XG_NOTE,
+        "shot xG leaves out 1 shot by Home that the feed gave no position for"]
     # A line with no clock is not a line from minute 0.
     assert section(text, "Last 15 minutes") == "9' Blocked."
 
