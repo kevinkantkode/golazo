@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "event_id": "401879190",
+  "league": "eng.1",
+  "home": {
+    "id": "306",
+    "name": "Hull City"
+  },
+  "away": {
+    "id": "357",
+    "name": "Leeds United"
+  },
+  "kickoff_utc": "2026-12-29T19:30:00+00:00",
+  "state": "live-45",
+  "priced_at_utc": "2026-12-29T20:24:26+00:00",
+  "minute": 45,
+  "home_goals": 0,
+  "away_goals": 3,
+  "changed": false,
+  "baseline": {
+    "p_home": 0.0020565143722101214,
+    "p_draw": 0.012073306320072513,
+    "p_away": 0.9858701793077175,
+    "p_over25": 1.0,
+    "p_btts": 0.45787912651114787,
+    "rate_home": 0.612266287977021,
+    "rate_away": 0.6376371045818415
+  },
+  "adjusted": {
+    "p_home": 0.0012817077000542145,
+    "p_draw": 0.008673281188886401,
+    "p_away": 0.9900450111110594,
+    "p_over25": 1.0,
+    "p_btts": 0.41633720711118594,
+    "rate_home": 0.5384318721954237,
+    "rate_away": 0.6462866517649479
+  },
+  "most_likely": "away",
+  "rulings": [
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": -2.0,
+      "kind": "tactics",
+      "reason": "The figures match the sheet, though the 0.56 failed-to-score share is from Scoreline profile, not Scoring. Away xG for of 1.14 against 1.54 over the season backs the direction. Halved because it rests on 0.78 away goals, which wildcard.md flags as likely to rise, because Hull City's home-only xG against is 1.80, and because the last three away matches were at sides ranked 5, 4 and 2.",
+      "case": "case-home.md#1"
+    },
+    {
+      "verdict": "reject",
+      "target": "away_rate",
+      "size": -3.0,
+      "kind": "context",
+      "reason": "The dates match Schedule, but both sides have a match soon, Leeds United in 3 days and Hull City in 4, and no figure shows Leeds United scoring less when ahead or before a short turnaround. Against it, 8 of their goals came in 76-90+.",
+      "case": "case-home.md#2"
+    },
+    {
+      "verdict": "accept",
+      "target": "home_rate",
+      "size": -7.0,
+      "kind": "lineup",
+      "reason": "The confirmed eleven leaves out McBurnie, and his 0.65 share passes the minutes rule. 7 goals and 0.33 of squad goals match Players. The return of Giles, with 0 goals, does little against it. The goals against Manchester City and Liverpool, played without McBurnie in the eleven, are the stronger figure against, and the size is already well under the cap.",
+      "case": "case-away.md#1"
+    },
+    {
+      "verdict": "accept",
+      "target": "away_rate",
+      "size": 5.0,
+      "kind": "lineup",
+      "reason": "The confirmed eleven settles all three absences, and 0.86, 0.56 and 0.63 pass the minutes rule. The figure against is that Leeds United also lack Gudmundsson at 0.68 and Wilson at 0.54, but neither has a season goal, and Okafor, with 4, comes in. The wildcard.md flag on Hull City's goals against points the same way.",
+      "case": "case-away.md#2"
+    },
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": -4.0,
+      "kind": "in-play",
+      "reason": "The figures match live.md, and no line there says that the shot xG is incomplete. Shrunk because it is one half, because 25.7% possession is not far from Hull City's usual 31.48 in Style, where they still average 10.35 shots a match in Scoring, and because the loss of McBurnie in case-away.md#1 may already account for part of it.",
+      "case": "case-away.md#3"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": -6.0,
+      "kind": "in-play",
+      "reason": "It rests on Hull City's lack of shots, the same fact as case-away.md#3, which is one side's fact and already has its move. That Leeds United will slow the match at three up is not shown by any figure, and their 6 shots in 31-45+ run against it.",
+      "case": "case-tight.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "tempo",
+      "size": -1.5,
+      "kind": "tactics",
+      "reason": "The figures match Scoreline profile, and both venue columns agree, with over 2.5 in 0.22 of each and average total goals of 2.22 and 1.89. Halved because Scoring runs against it at the same venues, with xG of 1.33 for and 1.80 against for Hull City at home and 1.14 for and 1.45 against for Leeds United away, and because the low goals are already in the fit.",
+      "case": "case-tight.md#2"
+    }
+  ],
+  "fragile": 3,
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}

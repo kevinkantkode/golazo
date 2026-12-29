@@ -1,0 +1,14 @@
+CASE away 401879190
+PROPOSE home_rate -7 lineup | Hull City striker Oliver McBurnie (0.65 minutes share, absence confirmed by the team sheet), who has 7 season goals and a 0.33 share of squad goals, is not in the eleven, though Ryan Giles (0.45) returns to it. | sheet: Eleven
+PROPOSE away_rate +5 lineup | Hull City start without defenders Nobel Mendy (0.86 minutes share) and Lewie Coyle (0.56) and midfielder Lucas Gourna-Douath (0.63), all confirmed missing by the team sheet, though Leeds United are also without Gabriel Gudmundsson (0.68) and Harry Wilson (0.54). | sheet: Eleven
+PROPOSE home_rate -6 in-play | Hull City have had 1 shot (0.08 shot xG, in the first 15 minutes) and no corners to Leeds United's 10 shots and 7 corners, with 25.7% possession and no shot from minute 16 to half-time, though 0.78 of Leeds United's 1.88 shot xG was the one penalty. | live.md
+
+The baseline from here has the two sides close to level for the rest of the match, with 0.6123 goals expected for Hull City and 0.6376 for Leeds United. Those rates come from a fit on earlier matches, and neither tonight's eleven nor the first half supports treating the sides as near equals.
+
+Hull's eleven has four regulars out. McBurnie is the clearest loss to their scoring, and Joe Gelhardt (0.05 share) and Ilyas Ansah (0.20) are in the forward positions with little playing time in the window. At the other end two regular defenders are missing, and the eleven on the pitch has Giles at left back and Paddy McNair (0.05) at right back. The notes carry the assistant manager saying before the match that the squad was short and without any full-backs. Leeds have their main scorer, Dominic Calvert-Lewin (0.98), on the pitch, and Noah Okafor (0.36, 0.83 goals per 90) returns to the start.
+
+The first half agrees with the team news. Hull did not register a shot after the opening quarter of an hour. Leeds had 6 of their 10 shots in the last period before the break, so their pressure was growing when the half ended.
+
+The strongest objection is the score. A side three goals up can sit back and rest players with its next match three days away, and the Leeds away figures are modest: 0.78 goals a match, and they failed to score in 0.56 of those matches. That is a fair reason to keep the rise in the Leeds rate small, and it is why the larger share of this case is on Hull's side of the ledger. It does not rescue the home rate. A side that sits back concedes possession, but Hull would still have to create chances without McBurnie against a defence with a season average of 0.82 goals against. Leeds have also scored late this season, with 8 of their goals from minute 76 on.
+
+KILL | Hull City creating repeated shots on target early in the second half while Leeds United stop producing shots would show that the first-half gap and the team news do not carry into the time left.

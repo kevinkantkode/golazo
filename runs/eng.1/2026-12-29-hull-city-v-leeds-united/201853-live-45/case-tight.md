@@ -1,0 +1,11 @@
+CASE tight 401879190
+PROPOSE tempo -6 in-play | Leeds United lead 3-0 at half-time with 74.3% possession while Hull City have had 1 shot and none after the 0-15 period, a state that gives Leeds no need to force the pace and in which Hull have shown little means to, though Leeds had 6 shots and scored twice in 31-45+ | live.md
+PROPOSE tempo -3 tactics | Over 2.5 goals came in 0.22 of Hull City's home matches and 0.22 of Leeds United's away matches, though both teams scored in 0.56 of Hull's home matches | sheet: Scoreline profile
+
+The case is about what the next 45 minutes are likely to be, not the three goals already scored. Leeds have the result in hand. Their next match, at home to Everton, is 3 days away, with Manchester City after it, and both sides come into this one on 3 days' rest (sheet, Schedule). A side in that position has good reason to keep the ball and its shape and to take players off. I count this as part of the same reason as the lead and do not ask for a separate adjustment for it. Hull, for their part, have not had a shot since the opening quarter of an hour and have no corner in the half.
+
+The second point is smaller. At their respective venues both sides have tended to play matches with few goals: the average total is 2.22 at Hull's ground and 1.89 in Leeds' away matches. That is the same reason as the over 2.5 share and is counted once. The baseline is fitted partly on goals, so some of this is already in it, which is why the size is small.
+
+The strongest objection is timing. Leeds have scored 8 of their goals in 76-90+, a share of 0.36 after minute 75, and more of both sides' goals have come after half-time than before it. A side chasing from 0-3 can also open up and leave space. It does not win because those counts are across all match states and do not show what Leeds do with a lead of this size, and Hull's first half gives no sign that a chase would produce much pressure. Leeds' 6 shots in the last period are a real point against, but they came while the match was still being won.
+
+KILL | Leeds United come out after half-time still attacking at the level of the 31-45+ period, with repeated shots and corners, or Hull City commit forward and both ends start seeing chances.
