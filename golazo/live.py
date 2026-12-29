@@ -2,6 +2,7 @@
 
 import json
 import math
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Any
 from golazo import rundir
 from golazo.data import espn
 from golazo.data.espn import TRY_AGAIN, Event, Player, Side, Summary
-from golazo.errors import GolazoError
+from golazo.errors import GolazoError, NotSettled
 from golazo.grid import markets
 from golazo.remainder import goals_left, next_goal, remainder
 from golazo.sheet import BANDS, fmt, table_lines
@@ -28,6 +29,9 @@ FIRST_HALF_ADDED_TIME = "minute 45: first-half added time is not modelled, so th
 # A side has eleven, and one with nobody left cannot play. remainder can price any number up to this one.
 MOST_REDS = 10
 LATE_COMMENTARY = "counted from the commentary, which can arrive late, so these counts can run below Totals"
+# ponytail: two waits of 20 seconds are a guess, because no real feed has shown an unsettled card yet.
+# Upgrade: set them from the first one that is seen.
+SETTLE_WAITS = (20.0, 20.0)
 # The heading in live.md over the lines that match-so-far.md quotes.
 SUBSTITUTIONS = "Substitutions"
 
@@ -77,7 +81,7 @@ def live_state(s: Summary) -> LiveState:
             if not player.red:
                 continue
             if player.off_minute is None:
-                raise GolazoError(f"no minute for {player.name}'s red card; {TRY_AGAIN}")
+                raise NotSettled(f"no minute for {player.name}'s red card; {TRY_AGAIN}")
             sent_off.append((player.off_minute, side.name, player.name))
             reds[venue] += 1
         _settled(side, s.events)
@@ -110,7 +114,7 @@ def _settled(side: Side, events: Sequence[Event]) -> None:
         if event.kind != "red-card" or event.team_id not in (None, side.team_id):
             continue
         for name in on_pitch.intersection(event.players):
-            raise GolazoError(
+            raise NotSettled(
                 f"the feed has not settled: it lists a red card for {name}"
                 f" and its line-up still has the player on the pitch; {TRY_AGAIN}"
             )
@@ -118,7 +122,7 @@ def _settled(side: Side, events: Sequence[Event]) -> None:
 
 def _substitution(event: Event, team_ids: tuple[str, str]) -> tuple[int, str, str, str]:
     if event.team_id not in team_ids or len(event.players) != 2:
-        raise GolazoError(f"unreadable substitution in minute {event.minute}: {event.text}; {TRY_AGAIN}")
+        raise NotSettled(f"unreadable substitution in minute {event.minute}: {event.text}; {TRY_AGAIN}")
     on, off = event.players
     return event.minute, event.team_id, on, off
 
@@ -268,6 +272,21 @@ def added_time_note(s: Summary, state: LiveState) -> list[str]:
     return []
 
 
+def read_live(match: Mapping[str, Any]) -> tuple[Summary, LiveState]:
+    """The match as the feed has it now. A feed that has not settled is read again after a wait."""
+
+    def read() -> tuple[Summary, LiveState]:
+        s = espn.summary(match["league"], match["event_id"], cache=False)
+        return s, live_state(s)
+
+    for wait in SETTLE_WAITS:
+        try:
+            return read()
+        except NotSettled:
+            time.sleep(wait)
+    return read()
+
+
 def build_live(run_dir: Path) -> None:
     match = rundir.read_match(run_dir)
     if not rundir.is_live(match["state"]):
@@ -280,8 +299,7 @@ def build_live(run_dir: Path) -> None:
     if rundir.has_file(run_dir, "live.md"):
         raise GolazoError(f"{run_dir}: already has a live file; {rundir.NEW_RUN}")
     baseline = rundir.read_baseline(run_dir, match["event_id"])
-    s = espn.summary(match["league"], match["event_id"], cache=False)
-    state = live_state(s)
+    s, state = read_live(match)
     score = f"{state.home_goals}-{state.away_goals}"
     sides = {"home": s.home, "away": s.away}
     positions = {

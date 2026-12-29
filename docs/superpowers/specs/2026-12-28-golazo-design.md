@@ -451,8 +451,8 @@ The command exits 1 and writes nothing when:
 - the run is not a live one, or the match is not in play
 - the folder already has `live.md`. A second live file would hide from `price` what happened after the workers read the first. A new run is opened with `golazo open`
 - `baseline.json` is missing, is not as `golazo sheet` writes it, at any depth, or is for another match
-- the feed has no clock during play, no score or no line-up for a side, or a substitution without a team and two players
-- the feed has not settled on a sending-off: a red card has no minute yet, or the events list a red card for a player whom the line-up still has on the pitch. The message says to run the command again in a minute. A card for a member of staff, for a player on the bench or for one already substituted takes nobody off the pitch and is not refused
+- the feed has no clock during play, or no score or no line-up for a side
+- the feed has not settled: a red card has no minute yet, the events list a red card for a player whom the line-up still has on the pitch, or a substitution has no team or not two players. The command reads the feed again after 20 seconds, and once more after another 20. If it has not settled by then, the message says to run the command again in a minute. A card for a member of staff, for a player on the bench or for one already substituted takes nobody off the pitch and is not refused
 
 ### `golazo check RUN_DIR`
 
@@ -508,7 +508,7 @@ PRICED_LATE the kickoff time, <YYYY-MM-DD HH:MM> UTC, has passed: these are pric
 - It refuses a `baseline.json` that is not as `golazo sheet` writes it, at any depth, or is of another match, and in a live run a `live.json` that is not as `golazo live` writes it. The rates must be above 0 and at most 10, the red-card factors above 0 and at most 1 (`own`) and 1.4 (`opp`), a player's figure from 0 to 10, `rho` within the fit's bound, and the six timing shares from 0 to 1 with a sum of 1. The state in `live.json` must have a minute from 0 to 90, no goals below zero, from 0 to 10 players sent off on each side, and no substitution of a team that is not playing.
 - It refuses a case or a wild card of another match, and a wild card against a result that is not the most likely one.
 - It validates the rulings (section 13). A failure prints the line and the rule, and exits 1. Nothing is clamped silently.
-- In a live run it fetches the match state again at that moment and prices from it. It refuses a feed that `live` would refuse. `priced.md` is stamped with that minute and score. If the score, the players sent off or the substitutions differ from `live.json`, `priced.md` has one `CHANGED` line for each difference, directly under the `PRICED_AT` line. The rulings are still applied. The run is not repeated automatically.
+- In a live run it fetches the match state again at that moment and prices from it. It refuses a feed that `live` would refuse, after the same two waits for one that has not settled. `priced.md` is stamped with that minute and score. If the score, the players sent off or the substitutions differ from `live.json`, `priced.md` has one `CHANGED` line for each difference, directly under the `PRICED_AT` line. The rulings are still applied. The run is not repeated automatically.
 
 The `CHANGED` lines go in both directions, because the feed can take something back:
 
@@ -625,6 +625,18 @@ away rate = attack[j] x defence[i]
 `backtest` prints the log loss of the result market for the closing odds, for the baseline, and for the league's base rates (the share of home wins, draws and away wins, applied to every match). A forecast that knows nothing scores 1.0986.
 
 The baseline and `backtest` are built first. The decay and the blend weight are chosen on 2024/25, one pair of values for all five leagues, and stored in the package for `sheet` to use. The prior for promoted teams is computed from seasons up to 2024/25 only. The mark is then judged on 2025/26 with those values untouched, so the gate is not tuned on the season it is judged on. A new tuning computes the prior first, because the choice of the pair depends on it. If the baseline's result log loss is more than 5% worse than the closing odds' in any of the five leagues, the build stops and the owner is told before any worker is written. The base-rate line shows how much of that gap a know-nothing forecast would cover.
+
+### The gap to the market
+
+Measured on 2026-12-29 over 12,459 matches: the five leagues, 2019/20 to 2025/26, at the stored settings. The baseline's result log loss is 0.9882 and the closing odds' 0.9705, so the baseline is 1.8% behind. The scripts were not kept.
+
+- **The baseline knows less. It does not lean.** Take the favourites that the market puts at 60% or more, 3,350 matches: the baseline says 65.6%, the market 69.9%, and 72.2% won. Take the favourites that the baseline itself puts at 60% or more, 2,876 matches: it says 68.8%, and 70.9% won. Choosing the matches by one forecaster's view makes the other look timid, so the first comparison overstates the fault.
+- **One band is low.** Where the baseline gives a favourite 60 to 70%, 1,808 matches, it says 64.3% and 67.8% won. Above 70% it is right: 74.1% against 73.8%, and 84.2% against 84.1%.
+- **No setting corrects that band.** Widening the gap between the two rates by 5% is worth 0.0003, with an error of 0.0002. It makes `ger.1` worse, and it takes the favourites above 70% too high, 75.7% against 73.8%. Fitting goals alone is worse, 0.9926, and too sure: where it says 74.4%, 71.6% won. The shots on target in the blend hold the strengths together. The low-score correction is worth 0.0005 on the result, and a wider search for `rho` is worth less than nothing: with the bound at 0.40, `rho` changes in 324 matches, to -0.24 at the lowest, and there the result is worse by 0.0005, both teams to score by 0.0004 and the exact score by 0.0023.
+- **Who starts explains a little.** Over 1,509 matches of 2025/26, each side's eleven was set against its last ten league line-ups, as the share of the usual eleven's minutes that today's eleven holds. The difference between the sides explains 13% of where the market and the baseline disagree. A weight of 0.6 on that difference was the best by goals and by the market's prices alike: one regular starter replaced by a fringe player takes about 2.5% off his side's rate and adds 2.5% to the opponent's. On leagues the weight was not chosen on, the result log loss moves by -0.0012, with an error of 0.0015, and the market's strong favourites move from 65.2% to 65.4% against 68.9%. It is not built. The gain cannot be told from zero on one season, and it exists only once a team sheet is out.
+- **The yardstick is low on favourites as well.** Normalising the inverse odds puts a side at 64.7% where 68.0% won, and a long shot at 13.7% where 12.5% won. Shin's method gives 65.8% and 13.0%. It moves the closing odds' log loss by 0.0003, and the sign changes from season to season, so `score` and `backtest` use the simpler one.
+
+A read that sits well under the market on a favourite is therefore missing information, not miscounting.
 
 ## 12. Pricing
 
@@ -1252,7 +1264,7 @@ The favourite scored first and still drew. Before kickoff the model gave that se
 | A goal, red card or substitution during the run | `CHANGED` lines. The read has them under State now, before any price |
 | A goal, red card or substitution that the feed takes back during the run | `CHANGED` lines too. It is priced as if it had not happened |
 | The feed corrects the minute of a red card or a substitution | No `CHANGED` line |
-| A red card in the events for a player whom the line-up still has on the pitch, or one with no minute yet | `live` and `price` exit 1 and say to run the command again in a minute |
+| A red card in the events for a player whom the line-up still has on the pitch, or one with no minute yet | `live` and `price` read the feed again after 20 seconds, twice. If it has not settled then, they exit 1 and say to run the command again in a minute |
 | `golazo live` in a folder that has a live file | Exit 1. A new run is opened |
 | `golazo sheet` in a folder where a worker has written, or that has `live.md`, `rulings.md` or `priced.md` | Exit 1. A new run is opened |
 | `match.json`, `baseline.json` or `live.json` damaged, or a baseline of another match | Exit 1 in every command that reads it, naming the file and what is wrong |
@@ -1289,7 +1301,9 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | League runs are counted within this season | A run that began last season is cut at the first match | Pass both seasons' rows, and say so in the label |
 | The last two elevens are from league matches | The eleven of a cup match in between is not seen | Fetch the summaries of the other competitions too |
 | The fit ignores xG | Slower to see a real change in chance creation | Add it after a full season can be back-tested |
-| The search for the low-score correction `rho` stops at 0.20 either way (`model.RHO_BOUND`) | A league that needs more is held at the bound: 20 of the 98 fits of `ger.1` 2024/25 are at -0.20, and none in the other nine league seasons of 2024/25 and 2025/26. `golazo backtest` prints how many fits sat on the bound | A wider search, checked with `backtest` |
+| The baseline does not know who starts | The market does. Line-ups explain 13% of its disagreement with the baseline, and are worth about 0.001 of result log loss, which one season cannot tell from zero (section 11) | Print each side's share of its usual eleven on the sheet once a team sheet is out, or apply it in `price` |
+| A favourite that the baseline puts at 60 to 70% has won 3.5 points more often than it says | No setting corrects one band (section 11) | More information in the fit |
+| The search for the low-score correction `rho` stops at 0.20 either way (`model.RHO_BOUND`) | A league that needs more is held at the bound: 20 of the 98 fits of `ger.1` 2024/25 are at -0.20, and none in the other nine league seasons of 2024/25 and 2025/26. `golazo backtest` prints how many fits sat on the bound | None known. A search twice as wide was a little worse in every market that `rho` touches (section 11) |
 | One match that a value of `rho` makes impossible rules that value out, whatever the match's weight | An old match with an extreme rate can limit `rho` for the league. Not seen on real seasons | Leave out a match whose weight is negligible |
 | A score whose chance the low-score correction would make negative is set to zero | Only at extreme rates, where the fitted `rho` is outside the range the correction is valid for | Bound `rho` for each match |
 | The prior for promoted teams counts as six matches | The same in every league and at every half-life, and untested | Choose it with `backtest` |
@@ -1312,6 +1326,7 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | A decimal in the read is compared with every decimal in `priced.md` | A figure of the sheet that a ruling's reason also quotes passes in the Headline | Compare with the sections above Rulings only |
 | Nothing tests that a paragraph of the read opens with its point | It can open with a figure | Refuse a figure in a first sentence, if a run shows the need |
 | The judgement rules for the read are held by the judge's definition alone | About 2,900 words of its Step 3, and everything that the audit of the third real run found wrong in the read | A writer of its own, Python writing the copied sections, or a second reader. Decide after a real run under the check |
+| The wait for a feed to settle is 20 seconds, twice (`live.SETTLE_WAITS`) | A guess. No real feed has shown an unsettled card yet | Set it from the first one that is seen |
 | ESPN is undocumented | It can change without notice | The keyed fallback behind the same module |
 | The gatherer relies on web search | It can miss a late injury | A structured injury source |
 
@@ -1372,11 +1387,11 @@ The body reads the owner's input as `$ARGUMENTS`.
 
 ### Permissions
 
-`.claude/settings.json` pre-approves the tool's own command and the web tools, so a run does not stop to ask. It also runs one hook before every file write:
+`.claude/settings.json` pre-approves the tool's own command, the web tools and writing under `runs/`, so a run stops to ask only before the commit and the push at its end. It also runs one hook before every file write:
 
 ```json
 {
-  "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch"]},
+  "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]},
   "hooks": {
     "PreToolUse": [
       {
@@ -1396,7 +1411,9 @@ The body reads the owner's input as `$ARGUMENTS`.
 
 Workers inherit these rules. A piped command needs every part allowed, so the dispatcher and the judge run `golazo` on its own.
 
-The hook, `.claude/hooks/write_guard.py`, holds each worker to the files it writes. Claude Code names the worker in the `agent_type` of the call. A worker's write is refused unless the file has one of that worker's names in the Writes column of the workers table, and is in a folder that exists under `runs/` in the folder the session works in, which the call gives as `cwd`. The script's own place is no guide to that folder: in the Claude desktop app a session in a git worktree reads settings, hooks and agents from the main checkout, while `golazo open` makes the run folder in the worktree. For the same reason a change to the hook, or to a worker's definition, holds in such a session only once the main checkout has it. The gatherer reads the open web and has the Write tool, so without the guard a page could send it to any file in the repository. A call from any other session or agent passes, because the same settings serve the sessions that work on the code. A permission rule cannot do this: it holds for the whole session, the dispatcher's included.
+An `Edit` rule covers every tool that writes a file. Its path is counted from the folder the session works in, so in a worktree it is that worktree's own `runs/`. The rule lets the main session write there without asking as well, so only the skill now keeps the dispatcher from writing a worker's file. The commit and the push are still asked about: they come after the read is written, and a rule for them would have to match the run folder's absolute path.
+
+The hook, `.claude/hooks/write_guard.py`, holds each worker to the files it writes. Claude Code names the worker in the `agent_type` of the call. A worker's write is refused unless the file has one of that worker's names in the Writes column of the workers table, and is in a folder that exists under `runs/` in the folder the session works in, which the call gives as `cwd`. The script's own place is no guide to that folder: in the Claude desktop app a session in a git worktree reads settings, hooks and agents from the main checkout, while `golazo open` makes the run folder in the worktree. For the same reason a change to the hook, to the allow list or to a worker's definition holds in such a session only once the main checkout has it. The gatherer reads the open web and has the Write tool, so without the guard a page could send it to any file in the repository. A call from any other session or agent passes, because the same settings serve the sessions that work on the code. A permission rule cannot do this: it holds for the whole session, the dispatcher's included.
 
 The guard knows a worker's file names and not the one output path the dispatcher gave it, because no field of the call carries that path. One advocate can therefore still write another's case file, and `check` catches that by the brief on the first line. The hook matches Write and Edit only. The judge also has a shell, where only `golazo` is pre-approved, and the guard does not see what a shell command writes.
 
@@ -1594,6 +1611,10 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - A point about one side is checked against the same row for the other, in the read and in every step of the wild card's route. The third real read said that Liverpool start fast, while Aston Villa had as many goals in the same band.
 - Proposals that fail the same test by about the same share are cut by about the same share. In the third real run one was cut by a third and another by three fifths.
 - An advocate looks for the figure against a proposal first in the venue column. In the third real run the away case left it out twice.
+- `live` and `price` read an unsettled feed again, after 20 seconds and once more after another 20, before they end the run. A wait in the dispatcher would have needed a permission to sleep and a rule in the skill, and would not have covered a card that lands while the workers run and stops `price` at the last step. No real feed has shown such a card yet, so the two waits are a guess.
+- The baseline is not changed for strong favourites, and the bound on `rho` stays. The last review of the build found the baseline 4 points under the market on them. Measured again over 12,459 matches, most of that comes from choosing the matches by the market's view, and no setting corrects what is left (section 11).
+- Line-ups stay out of the baseline. A test on 1,509 matches found a real and small signal in who starts, which does nothing for the strong favourites (section 11). The owner chose to record it and to build nothing on it.
+- Writing under `runs/` is pre-approved. Each worker's first write stopped the run to ask, and at half-time that is time. The commit and the push are still asked about, after the read is written.
 - `check` reads `read.md`, and the judge corrects it once. The rule of two or three figures a paragraph stood in the judge's definition, and in the third real read 9 of the 20 paragraphs of The match had more. A worker of its own for the read was weighed. It would cost a start on every run, and a writer sent back starts with no memory of what it read. It stays open, for the rules that no program can test.
 - The limits are 4 in a paragraph and 60 in all. The third real read has 70 in the counted topics, and 49 when each paragraph is cut to four. Without the second limit a paragraph of eight passes as two of four with every figure kept.
 - Team news and the schedule are not counted, and nor is a live read. The review of the design found that the team news of the third real read counts none only because its numbers are words, and that three substitutions and two bookings in a live read are six figures by their minutes alone. No live read exists to set a limit from.

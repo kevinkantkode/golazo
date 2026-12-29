@@ -346,21 +346,34 @@ def at(clock, events=(WHISTLE,), home=None, away=None):
                         home=home or side("384", "Crystal Palace", "h"), away=away or side("359", "Arsenal", "a"))
 
 
+INTERVAL = {"minute": 45, "home_goals": 0, "away_goals": 0, "reds": [0, 0], "sent_off": [], "substitutions": [],
+            "on_pitch": {"home": [f"h{n}" for n in range(1, 12)], "away": [f"a{n}" for n in range(1, 12)]}}
+
+
 def live_run(tmp_path, monkeypatch, fetched, baseline=ADJUSTED, cases=NO_CASES, rulings="", against="away", **earlier):
     """The run was opened at half-time, at 0-0, where `against` has to be the likeliest result."""
     run = write_run(tmp_path, state="half-time", baseline=baseline, cases=cases, rulings=rulings,
                     wildcard=WILDCARD.replace("against away", f"against {against}"))
-    interval = {"minute": 45, "home_goals": 0, "away_goals": 0, "reds": [0, 0], "sent_off": [], "substitutions": [],
-                "on_pitch": {"home": [f"h{n}" for n in range(1, 12)], "away": [f"a{n}" for n in range(1, 12)]}}
-    (run / "live.json").write_text(json.dumps(interval | earlier))
+    (run / "live.json").write_text(json.dumps(INTERVAL | earlier))
 
     def summary(league, event_id, cache=False):
         assert cache is False, "the state of a match in play must not come from the cache"
         return fetched
 
-    monkeypatch.setattr("golazo.price.espn.summary", summary)
+    monkeypatch.setattr("golazo.live.espn.summary", summary)
     price.price_run(run, now=NOW)
     return priced(run)
+
+
+def test_a_feed_that_settles_during_the_wait_is_priced(tmp_path, monkeypatch):
+    """A card that lands while the workers run must not cost the run at its last step."""
+    settled = at((45, 0))
+    feed = [replace(settled, events=(WHISTLE, Event(44, 0, "red-card", "384", ("h1",), ""))), settled]
+    run = write_run(tmp_path, state="half-time", baseline=ADJUSTED, cases=NO_CASES, rulings="")
+    (run / "live.json").write_text(json.dumps(INTERVAL))
+    monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: feed.pop(0))
+    price.price_run(run, now=NOW)
+    assert not feed and priced(run)[0].startswith("PRICED 401878735 half-time")
 
 
 def test_half_time_pricing(tmp_path, monkeypatch):
