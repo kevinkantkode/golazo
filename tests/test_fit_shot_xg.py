@@ -67,6 +67,12 @@ def test_a_match_counts_once(tmp_path):
     assert len(saved(tmp_path, 2026, line([]), line([]), line([], event="2"))) == 2
 
 
+def test_the_last_three_seasons_are_read_and_no_earlier_one(tmp_path):
+    for year in (2024, 2025, 2026, 2027):
+        found = saved(tmp_path, year, line([], day=f"{year}-12-01"))
+    assert [date.fromordinal(match.day).year for match in found] == [2025, 2026, 2027]
+
+
 def test_the_same_shots_make_the_same_file(tmp_path):
     for folder in ("a", "b"):
         (tmp_path / folder).mkdir()

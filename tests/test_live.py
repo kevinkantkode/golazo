@@ -92,8 +92,8 @@ def test_a_penalty_that_is_not_scored_is_a_shot():
 
 def test_shot_xg_of_a_real_match(tmp_path, in_play, monkeypatch):
     by_side = live.band_xg(in_play)
-    palace = [0.0615, 0.1076, 0.1120, 0.0529, 0.0572, 0.0730]
-    arsenal = [0.0, 0.0674, 0.2830, 0.0, 0.3689, 0.0904]
+    palace = [0.0615, 0.1075, 0.1120, 0.0528, 0.0572, 0.0726]
+    arsenal = [0.0000, 0.0675, 0.2822, 0.0000, 0.3686, 0.0903]
     assert [b.shown for b in by_side["Crystal Palace"]] == pytest.approx(palace, abs=0.0005)
     assert [b.shown for b in by_side["Arsenal"]] == pytest.approx(arsenal, abs=0.0005)
     assert all(b.unknown == 0 for bands in by_side.values() for b in bands)
@@ -402,9 +402,9 @@ def test_a_real_match_in_play(web, fixture, minute):
         counted = [sum(row[key] for row in bands) for key in ("shots", "on_target", "corners")]
         assert counted == [side.totals[key] for key in ("totalShots", "shotsOnTarget", "wonCorners")]
     home, away = live.band_xg(s).values()
-    assert [b.shown for b in home[:3]] == pytest.approx([0.1358, 0.1614, 0.0652], abs=0.0005)
-    assert [b.shown for b in away[:3]] == pytest.approx([0.0250, 0.1261, 0.0590], abs=0.0005)
-    assert [sum(b.value for b in bands) for bands in (home, away)] == pytest.approx([0.3624, 0.2101], abs=0.0005)
+    assert [b.shown for b in home[:3]] == pytest.approx([0.1357, 0.1607, 0.0653], abs=0.0005)
+    assert [b.shown for b in away[:3]] == pytest.approx([0.0250, 0.1261, 0.0588], abs=0.0005)
+    assert [sum(b.value for b in bands) for bands in (home, away)] == pytest.approx([0.3617, 0.2099], abs=0.0005)
     assert all(b.unknown == 0 for b in (*home, *away))
 
 

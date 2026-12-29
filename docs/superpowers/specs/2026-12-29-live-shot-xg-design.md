@@ -38,7 +38,7 @@ Not known:
 
 ## The refit
 
-The figure was refitted on the five leagues and four seasons, 143,389 shots with a position that were not penalties, with older matches counting for less. `docs/shot-xg.md` has how that form was chosen, what was refused, and how to refit it, which has to be done once a season. The script is `scripts/fit_shot_xg.py`. `golazo` does not use it.
+The figure was refitted on the five leagues and on the present season and the two before it, 102,292 shots with a position that were not penalties, with older matches counting for less. `docs/shot-xg.md` has how that form was chosen, what was refused, and how to refit it, which has to be done once a season. The script is `scripts/fit_shot_xg.py`. `golazo` does not use it.
 
 On 2026/27 the refit has a correlation of 0.91 with the season file's xG per side and match, and misses by 0.28 goals. The first fit missed by 0.32 over the same matches. The total runs from 1% below the season file's, in England, to 8% below it, in France.
 
@@ -84,8 +84,8 @@ The existing line about the commentary stays word for word, because the match-re
 The numbers in this section are those of 2026-12-29. `golazo/shotxg.py` is the authority, and a refit does not change them here.
 
 - **Which plays.** The plays the shot count uses, and every penalty, scored or not. An own goal has no value.
-- **A penalty** is worth 0.78, with or without a position. Of 1,630 penalties in the five leagues from 2023/24 to 2025/26, 1,272 were scored, which is 0.780.
-- **Any other shot** is worth `1 / (1 + exp(-z))`, with `z = -8.5709 - 0.2191 x metres + 3.2812 x angle + 3.0552 x ln(metres + 1)`. A header adds `1.7360 - 0.2541 x metres - 1.1121 x angle` to `z`. A shot with the foot is worth at least 0.025, which is about the share scored from 30 metres or more.
+- **A penalty** is worth 0.78, with or without a position. That is the usual published rate. Of the 1,297 penalties of the same seasons 77.0% were scored, which is within what chance allows.
+- **Any other shot** is worth `1 / (1 + exp(-z))`, with `z = -8.6119 - 0.2195 x metres + 3.2898 x angle + 3.0705 x ln(metres + 1)`. A header adds `1.7725 - 0.2570 x metres - 1.1292 x angle` to `z`. A shot with the foot is worth at least 0.025, which is about the share scored from 30 metres or more.
   - `metres` is the distance from the shot to the centre of the goal, in the frame below.
   - `angle` is the angle, in radians, that the two posts make at the shot, in the same frame.
   - A shot is a header when the play's text has the word `header`.
@@ -105,8 +105,8 @@ Values for the tests, at the feed's own `x` and `y`:
 | `x` | `y` | Shot | Value |
 |---|---|---|---|
 | 88.5 | 50 | Foot. The feed's penalty spot, in open play | 0.193 |
-| 88.5 | 50 | Header | 0.032 |
-| 94.2 | 50 | Foot. The feed's six-yard line | 0.409 |
+| 88.5 | 50 | Header | 0.031 |
+| 94.2 | 50 | Foot. The feed's six-yard line | 0.408 |
 | 94.2 | 50 | Header | 0.200 |
 | 83.0 | 50 | Foot. The feed's edge of the box | 0.101 |
 | 90.0 | 30 | Foot, to one side | 0.069 |

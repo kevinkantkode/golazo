@@ -3,22 +3,22 @@
 import math
 from collections.abc import Sequence
 
-# ponytail: one logistic fit for the five leagues, on the 143,389 shots with a position that were not penalties,
-# 15,169 of them goals, from 2023/24 to 2026-12-21. A shot's weight halves with every 180 days of age, because what
-# a shot is worth moves from season to season. It knows nothing of defenders, the goalkeeper or the kind of chance,
-# and values a direct free kick as open play: the feed writes `direct free kick` only on a miss, so the words are
-# not read. Upgrade: refit it once a season with scripts/fit_shot_xg.py. docs/shot-xg.md says how, and how this
-# form was chosen.
+# ponytail: one logistic fit for the five leagues, on the 102,292 shots with a position that were not penalties,
+# 10,718 of them goals, of the present season and the two before it: 2024/25 to 2026-12-21. A shot's weight halves
+# with every 180 days of age, because what a shot is worth moves from season to season. It knows nothing of
+# defenders, the goalkeeper or the kind of chance, and values a direct free kick as open play: the feed writes
+# `direct free kick` only on a miss, so the words are not read. Upgrade: refit it once a season with
+# scripts/fit_shot_xg.py. docs/shot-xg.md says how, and how this form was chosen.
 # The weight of each of `inputs`, in their order.
-CONSTANTS = (-8.5709, -0.2191, 3.2812, 3.0552, 1.7360, -0.2541, -1.1121)
-# ponytail: a level for every long shot. Of the 6,690 with the foot from 30 metres or more, 2.6% were scored, and
+CONSTANTS = (-8.6119, -0.2195, 3.2898, 3.0705, 1.7725, -0.2570, -1.1292)
+# ponytail: a level for every long shot. Of the 4,732 with the foot from 30 metres or more, 2.6% were scored, and
 # the fit falls to nothing out there. Upgrade: check it again with each refit.
 LONG_SHOT = 0.025
 # The frame the constants were fitted in, and the only one they hold in. The feed's scale is not even, so
 # metres is a fitted measure: the feed's penalty spot is at x 88.5, which is 12.1 here.
 PITCH_LENGTH, PITCH_WIDTH, GOAL_WIDTH = 105.0, 68.0, 7.32
-# ponytail: the share scored of 1,630 penalties in the five leagues from 2023/24 to 2025/26, the same for every
-# taker and league. Upgrade: count it again with each refit.
+# ponytail: the usual published rate, the same for every taker and league. Of the 1,297 in the same seasons 77.0%
+# were scored, which is within what chance allows. Upgrade: count it again with each refit.
 PENALTY = 0.78
 
 

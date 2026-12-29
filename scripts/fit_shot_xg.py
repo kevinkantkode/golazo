@@ -27,6 +27,8 @@ from golazo.errors import GolazoError
 from golazo.live import SHOTS as SHOT_KINDS
 
 SHOTS = Path(__file__).parent / "shots"
+# The present season and the two before it. An earlier one would have a fiftieth of the weight.
+SEASONS = 3
 HALF_LIFE = 180.0
 # What fit tries beside it. None counts every day the same.
 OTHERS = (90.0, 365.0, None)
@@ -124,8 +126,9 @@ def fetch(season: int) -> None:
 
 
 def load(folder: Path) -> list[Match]:
+    """The matches of the last SEASONS files, in order of day."""
     matches = []
-    for path in sorted(folder.glob("*.jsonl.gz")):
+    for path in sorted(folder.glob("*.jsonl.gz"))[-SEASONS:]:
         lines = _lines(path)
         every: Counter[str] = Counter()
         placed: Counter[str] = Counter()

@@ -2,7 +2,9 @@
 
 `shot xG` is golazo's own figure for the chances a side has had in a match in play. It is worked out in `golazo/shotxg.py` from where each shot was taken and whether it was a header. The feed has no usable xG in play, and no free source was found.
 
-**It has to be refitted once a season.** What a shot is worth moves: the seasons before 2026/27 expected about 8% more goals from the shots of 2026/27 than were scored, and 18% more in England. Nothing warns that the constants have gone stale. The last fit is of 2026-12-29, on matches to 2026-12-21.
+**It has to be refitted once a season.** What a shot is worth moves: the two seasons before 2026/27, counted in full, expected about 7% more goals from the shots of 2026/27 than were scored, and 17% more in England. Nothing warns that the constants have gone stale. The last fit is of 2026-12-29, on matches to 2026-12-21.
+
+**It is fitted on the present season and the two before it.** Within those, a match counts for less the older it is: its weight halves every 180 days, so a season back counts for about a quarter of the one after it. In the fit of 2026-12-29 the present season had 54% of the weight, with fewer than half its matches played, the one before 37% and the one before that 9%.
 
 This page says how to refit it, how the present form was chosen, and what was tried and refused, so that nobody has to find it out twice.
 
@@ -21,6 +23,8 @@ In the winter break, or at the latest before the last months of a season. By the
    ```
 
    Each adds the matches that are missing to `scripts/shots/<year>.jsonl.gz`, at four requests a second or fewer. A whole season takes about ten minutes when the feed answers within two seconds, and most of an hour when it takes ten, as it did once on 2026-12-29. It ends with how many matches it has and how many the season files have. A season that is over has 1,752. A gap of one or two is a match that the feed dates differently, and does not matter. If some matches could not be read, it says so and keeps the rest: run the same command again.
+
+   Then delete the oldest file, so that three are left. `fit` reads the last three in any case.
 
 2. Fit. This takes some seconds and changes no file.
 
@@ -56,6 +60,8 @@ The known weak spots are the best lead. On shots it had not seen, the present fo
 
 The aim was the lowest error that holds on matches the fit has not seen. Every month was predicted from the days before it. Choices were made on 2024/25 and 2025/26 and checked on 2026/27. Two forms with a lower loss were refused for their shape. 2026/27 had been looked at before, in the first fit and in the comparison of leagues, so it is a check and not an untouched test.
 
+The tests also used 2023/24, which is no longer kept. To repeat them, set `SEASONS` in the script to 4 and bring the file back with `git show 2f43cd9:scripts/shots/2023.jsonl.gz > scripts/shots/2023.jsonl.gz`. If that commit is gone, `fetch 2023` should get it again, which has not been tried.
+
 The figures are the change in log loss a match, with one standard error. Below zero is better.
 
 | Question | Chosen on | Checked on 2026/27 | Answer |
@@ -88,6 +94,8 @@ The differences are real: five fits explain the data better than one by more tha
 
 One season alone is too little, and all seasons in full expect too many goals. The price model does the same with its matches, with a half-life of 240 days. Here anything from 90 to 365 days gives nearly the same error, so 180 is not a fine choice and need not be tuned.
 
+Why the present season and two more: the owner chose it on 2026-12-29 because it is easy to reason about, and it costs nothing. With 2023/24 as well, or with one season less, the error on unseen matches is the same to within 0.001 a match, and 2023/24 had 2% of the weight. The data grows from a little over two seasons to almost three as the season goes on.
+
 Two other ways to count the past for less were tried:
 
 - One flat weight for all past seasons. At 0.05 to 0.1 it was as good as fading on the seasons it was chosen on (-0.0015 against -0.0016) and less good on 2026/27 (-0.003 to -0.004 against -0.006).
@@ -105,7 +113,7 @@ Two other ways to count the past for less were tried:
 | Trap | What the script does |
 |---|---|
 | Until 2025/26 the feed's `x` ran from 0 to 1, as the share of half the pitch from the goal line, and `y` from 0 to 1. Its penalty spot was at 0.23, 0.5, which is 88.5, 50 today | `load` converts a match whose positions are all 1 or less |
-| In those seasons `0, 0` stood for no position. That is 3% of the shots, and all but 7 of 3,846 were misses | The placed shots of the same kind and season stand in for them. Left out, they would make every past season look like better finishing. The stand-in goes by kind alone: almost none of the lost shots is marked as a header, and allowing for that moves no value by more than about 0.005 |
+| In those seasons `0, 0` stood for no position. From 2023/24 to 2025/26 that was 3% of the shots, and all but 7 of 3,846 were misses | The placed shots of the same kind and season stand in for them. Left out, they would make every past season look like better finishing. The stand-in goes by kind alone: almost none of the lost shots is marked as a header, and allowing for that moves no value by more than about 0.005 |
 | Those seasons have no shot from a side's own half | Nothing. They are about 2 in 1,000 and do not move the fit |
 | If the feed went back to the old scale in play, every shot would be worth next to nothing | `golazo` treats such a position as none, and `live.md` says how many shots are left out |
 | The feed's scale is not even: its penalty spot is 12.1 metres out on a pitch of 105 by 68 | Nothing. `metres` is a fitted measure, and the constants hold only in this frame |
@@ -117,6 +125,6 @@ Two other ways to count the past for less were tried:
 |---|---|
 | The formula and its constants | `golazo/shotxg.py` |
 | The refit, and its tests | `scripts/fit_shot_xg.py`, `tests/test_fit_shot_xg.py` |
-| The shots, from 2023/24 on | `scripts/shots/`. A shot is `[side, kind, x, y, header]`, as the feed gave it. Side is 0 for home, 1 for away, and empty before 2026/27 |
+| The shots of the last three seasons | `scripts/shots/`. A shot is `[side, kind, x, y, header]`, as the feed gave it. Side is 0 for home, 1 for away, and empty before 2026/27 |
 | What `live.md` prints and the workers are told | `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md` |
 | What it still cannot know | Defenders, the goalkeeper and the kind of chance. A direct free kick is valued as open play |
