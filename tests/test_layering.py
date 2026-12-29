@@ -18,7 +18,6 @@ def test_only_backtest_and_record_read_odds():
     offenders = [
         path.name
         for path in PACKAGE.rglob("*.py")
-        if path.name not in ("history.py", "backtest.py", "record.py")
-        and "load_odds" in path.read_text()
+        if path.name not in ("history.py", "backtest.py", "record.py") and "load_odds" in path.read_text()
     ]
     assert offenders == []

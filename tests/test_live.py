@@ -76,15 +76,21 @@ def test_band_counts(in_play):
 
 
 def test_a_scored_penalty_is_a_shot_on_target_and_an_own_goal_is_not():
-    plays = (Play(9, 0, "penalty---scored", "Home", ""), Play(12, 0, "own-goal", "Home", ""),
-             Play(14, 0, "shot-hit-woodwork", "Home", ""))
+    plays = (
+        Play(9, 0, "penalty---scored", "Home", ""),
+        Play(12, 0, "own-goal", "Home", ""),
+        Play(14, 0, "shot-hit-woodwork", "Home", ""),
+    )
     counts = live.band_counts(make_summary(state="in", clock=(30, 0), plays=plays))
     assert counts["Home"][0] == {"shots": 2, "on_target": 1, "corners": 0}
 
 
 def test_a_penalty_that_is_not_scored_is_a_shot():
-    plays = (Play(9, 0, "penalty---saved", "Home", ""), Play(12, 0, "penalty---missed", "Home", ""),
-             Play(14, 0, "penalty---hit-woodwork", "Home", ""))
+    plays = (
+        Play(9, 0, "penalty---saved", "Home", ""),
+        Play(12, 0, "penalty---missed", "Home", ""),
+        Play(14, 0, "penalty---hit-woodwork", "Home", ""),
+    )
     s = make_summary(state="in", clock=(30, 0), plays=plays)
     assert live.band_counts(s)["Home"][0] == {"shots": 3, "on_target": 1, "corners": 0}
     assert live.band_xg(s)["Home"][0] == live.ShotXG(value=pytest.approx(3 * 0.78), known=3, unknown=0)
@@ -99,31 +105,50 @@ def test_shot_xg_of_a_real_match(tmp_path, in_play, monkeypatch):
     assert all(b.unknown == 0 for bands in by_side.values() for b in bands)
     text, _ = built(tmp_path, monkeypatch, in_play)
     lines = section(text, "By period").splitlines()
-    assert lines[0] == ("| minutes | Crystal Palace shots | Crystal Palace on target | Crystal Palace shot xG"
-                        " | Crystal Palace corners | Arsenal shots | Arsenal on target | Arsenal shot xG"
-                        " | Arsenal corners |")
-    assert lines[-3:] == [live.LATE_COMMENTARY, "shot xG so far: Crystal Palace: 0.46, Arsenal: 0.81", live.SHOT_XG_NOTE]
+    assert lines[0] == (
+        "| minutes | Crystal Palace shots | Crystal Palace on target | Crystal Palace shot xG"
+        " | Crystal Palace corners | Arsenal shots | Arsenal on target | Arsenal shot xG"
+        " | Arsenal corners |"
+    )
+    assert lines[-3:] == [
+        live.LATE_COMMENTARY,
+        "shot xG so far: Crystal Palace: 0.46, Arsenal: 0.81",
+        live.SHOT_XG_NOTE,
+    ]
 
 
 def test_a_side_whose_shots_have_no_position_reads_as_unknown(tmp_path, monkeypatch):
     plays = (Play(9, 0, "shot-blocked", "Home", ""), Play(10, 0, "shot-on-target", "Away", "", 88.5, 50.0))
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
-        "| 0-15 | 1 | 0 | N/A | 0 | 1 | 1 | 0.19 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home: N/A, Away: 0.19", live.SHOT_XG_NOTE,
-        "shot xG leaves out 1 shot by Home that the feed gave no position for"]
+        "| 0-15 | 1 | 0 | N/A | 0 | 1 | 1 | 0.19 | 0 |",
+        "",
+        live.LATE_COMMENTARY,
+        "shot xG so far: Home: N/A, Away: 0.19",
+        live.SHOT_XG_NOTE,
+        "shot xG leaves out 1 shot by Home that the feed gave no position for",
+    ]
 
 
 def test_a_band_with_some_positions_shows_the_sum_of_those(tmp_path, monkeypatch):
-    plays = (Play(9, 0, "shot-blocked", "Home", ""), Play(10, 0, "shot-off-target", "Home", "", 88.5, 50.0),
-             Play(11, 0, "shot-blocked", "Home", ""), Play(20, 0, "shot-blocked", "Away", ""))
+    plays = (
+        Play(9, 0, "shot-blocked", "Home", ""),
+        Play(10, 0, "shot-off-target", "Home", "", 88.5, 50.0),
+        Play(11, 0, "shot-blocked", "Home", ""),
+        Play(20, 0, "shot-blocked", "Away", ""),
+    )
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(25, 0), plays=plays))
     lines = section(text, "By period").splitlines()
-    assert lines[2:4] == ["| 0-15 | 3 | 0 | 0.19 | 0 | 0 | 0 | 0.00 | 0 |",
-                          "| 16-30 | 0 | 0 | 0.00 | 0 | 1 | 0 | N/A | 0 |"]
-    assert lines[-4:] == ["shot xG so far: Home: 0.19, Away: N/A", live.SHOT_XG_NOTE,
-                          "shot xG leaves out 2 shots by Home that the feed gave no position for",
-                          "shot xG leaves out 1 shot by Away that the feed gave no position for"]
+    assert lines[2:4] == [
+        "| 0-15 | 3 | 0 | 0.19 | 0 | 0 | 0 | 0.00 | 0 |",
+        "| 16-30 | 0 | 0 | 0.00 | 0 | 1 | 0 | N/A | 0 |",
+    ]
+    assert lines[-4:] == [
+        "shot xG so far: Home: 0.19, Away: N/A",
+        live.SHOT_XG_NOTE,
+        "shot xG leaves out 2 shots by Home that the feed gave no position for",
+        "shot xG leaves out 1 shot by Away that the feed gave no position for",
+    ]
 
 
 def test_a_penalty_has_its_value_without_a_position_and_an_own_goal_has_none(tmp_path, monkeypatch):
@@ -138,8 +163,12 @@ def test_no_shots_is_zero_and_not_unknown(tmp_path, monkeypatch):
     plays = (Play(9, 0, "corner-awarded", "Home", "Corner."),)
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
-        "| 0-15 | 0 | 0 | 0.00 | 1 | 0 | 0 | 0.00 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home: 0.00, Away: 0.00", live.SHOT_XG_NOTE]
+        "| 0-15 | 0 | 0 | 0.00 | 1 | 0 | 0 | 0.00 | 0 |",
+        "",
+        live.LATE_COMMENTARY,
+        "shot xG so far: Home: 0.00, Away: 0.00",
+        live.SHOT_XG_NOTE,
+    ]
 
 
 def test_the_total_is_summed_before_it_is_rounded(tmp_path, monkeypatch):
@@ -170,8 +199,10 @@ def test_changes():
     sub = make_player("New", starter=False, position="SUB", on_minute=50)
     gone = replace(make_summary().away.players[0], off_minute=50)
     away = make_side("20", "Away", (gone, *make_summary().away.players[1:], sub))
-    swapped = replace(make_summary(state="in", clock=(52, 0), away=away),
-                      events=(Event(50, 0, "substitution", "20", ("New", "A1"), ""),))
+    swapped = replace(
+        make_summary(state="in", clock=(52, 0), away=away),
+        events=(Event(50, 0, "substitution", "20", ("New", "A1"), ""),),
+    )
     assert live.changes(before, live.live_state(swapped), names) == ["substitution: Away New for A1 50'"]
     off = replace(make_summary().home.players[0], red=True, off_minute=48)
     red = make_summary(state="in", clock=(52, 0), home=make_side("10", "Home", (off, *make_summary().home.players[1:])))
@@ -184,8 +215,10 @@ NAMES = {"10": "Home", "20": "Away"}
 def with_events(*sent_off, substitutions=()):
     """A match in play, given its sendings-off (minute, home player number) and its substitutions."""
     minutes = {f"H{number}": minute for minute, number in sent_off}
-    home = [replace(p, red=True, off_minute=minutes[p.name]) if p.name in minutes else p
-            for p in make_summary().home.players]
+    home = [
+        replace(p, red=True, off_minute=minutes[p.name]) if p.name in minutes else p
+        for p in make_summary().home.players
+    ]
     events = tuple(Event(minute, 0, "substitution", "20", players, "") for minute, *players in substitutions)
     return live.live_state(make_summary(state="in", clock=(60, 0), home=make_side("10", "Home", home), events=events))
 
@@ -207,7 +240,10 @@ def test_what_is_taken_back_is_a_change():
     assert changed(booked, with_events((30, 1))) == ["substitution no longer listed: Away New for A1"]
     assert changed(booked, with_events(substitutions=[(46, "New", "A1")])) == ["no longer sent off: Home H1"]
     # The card was given to the wrong player.
-    assert changed(with_events((30, 1)), with_events((30, 2))) == ["sent off: Home H2 30'", "no longer sent off: Home H1"]
+    assert changed(with_events((30, 1)), with_events((30, 2))) == [
+        "sent off: Home H2 30'",
+        "no longer sent off: Home H1",
+    ]
 
 
 def test_a_corrected_minute_is_not_a_change():
@@ -216,16 +252,28 @@ def test_a_corrected_minute_is_not_a_change():
 
 
 def test_build_live(tmp_path, in_play, monkeypatch):
-    players = {**BASELINE["players"], "away": [{"id": "282716", "name": "Jurriën Timber", "listed_position": "D",
-                                                 "usual_position": None, "figure": 0.0}]}
+    players = {
+        **BASELINE["players"],
+        "away": [
+            {"id": "282716", "name": "Jurriën Timber", "listed_position": "D", "usual_position": None, "figure": 0.0}
+        ],
+    }
     run = write_run(tmp_path, state="live-90", baseline={"players": players})
     monkeypatch.setattr("golazo.live.espn.summary", lambda league, event_id, cache=False: in_play)
     live.build_live(run)
     text = (run / "live.md").read_text()
     assert text.splitlines()[0] == "LIVE 401878735 90 1-1"
     assert [line for line in text.splitlines() if line.startswith("## ")] == [
-        "## State", "## Events", "## Substitutions", "## On the pitch", "## Sent off", "## By period",
-        "## Totals", "## Last 15 minutes", "## Baseline from here"]
+        "## State",
+        "## Events",
+        "## Substitutions",
+        "## On the pitch",
+        "## Sent off",
+        "## By period",
+        "## Totals",
+        "## Last 15 minutes",
+        "## Baseline from here",
+    ]
     subs = text.split("## Substitutions")[1].split("## On the pitch")[0]
     assert "56' Arsenal: Jurriën Timber (D) for Ben White (RB)" in subs
     assert "Noni Madueke (unknown) for Max Dowman (RF)" in subs
@@ -324,7 +372,9 @@ def built(tmp_path, monkeypatch, fetched, baseline=None):
     return (run / "live.md").read_text(), json.loads((run / "live.json").read_text())
 
 
-@pytest.mark.parametrize("plays, last", [((), "commentary not available"), ((Play(28, 0, None, None, "A foul."),), "28' A foul.")])
+@pytest.mark.parametrize(
+    "plays, last", [((), "commentary not available"), ((Play(28, 0, None, None, "A foul."),), "28' A foul.")]
+)
 def test_counts_that_are_unknown_are_not_zeros(tmp_path, monkeypatch, plays, last):
     text, data = built(tmp_path, monkeypatch, make_summary(state="in", clock=(30, 0), plays=plays))
     assert section(text, "By period") == "commentary not available"
@@ -337,9 +387,13 @@ def test_the_bands_reached_so_far(tmp_path, monkeypatch):
     plays = (Play(0, 0, None, None, "Line-ups."), Play(9, 0, "shot-blocked", "Home", "Blocked."))
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=(12, 0), plays=plays))
     assert section(text, "By period").splitlines()[2:] == [
-        "| 0-15 | 1 | 0 | N/A | 0 | 0 | 0 | 0.00 | 0 |", "", live.LATE_COMMENTARY,
-        "shot xG so far: Home: N/A, Away: 0.00", live.SHOT_XG_NOTE,
-        "shot xG leaves out 1 shot by Home that the feed gave no position for"]
+        "| 0-15 | 1 | 0 | N/A | 0 | 0 | 0 | 0.00 | 0 |",
+        "",
+        live.LATE_COMMENTARY,
+        "shot xG so far: Home: N/A, Away: 0.00",
+        live.SHOT_XG_NOTE,
+        "shot xG leaves out 1 shot by Home that the feed gave no position for",
+    ]
     # A line with no clock is not a line from minute 0.
     assert section(text, "Last 15 minutes") == "9' Blocked."
 
@@ -351,7 +405,10 @@ def test_the_bands_reached_so_far(tmp_path, monkeypatch):
         (dict(status="STATUS_SUSPENDED"), "STATUS_SUSPENDED"),
         (dict(home=make_side("10", "Home")), "no line-up for Home"),
         (dict(away=make_side("20", "Away", eleven("A"), goals=None)), "no score for Away"),
-        (dict(home=make_side("10", "Home", (make_player("H1", red=True),))), "no minute for H1's red card; run the command again in a minute"),
+        (
+            dict(home=make_side("10", "Home", (make_player("H1", red=True),))),
+            "no minute for H1's red card; run the command again in a minute",
+        ),
         (dict(events=(Event(20, 0, "substitution", "20", ("A12",), "A12 is on."),)), "minute 20: A12 is on."),
         (dict(plays=(Play(9, 0, "shot-blocked", "Hame", ""),)), "not playing: Hame"),
     ],
@@ -425,7 +482,9 @@ def test_the_first_half_is_a_period_too(tmp_path, monkeypatch):
     assert "period: first half" in section(text, "State").splitlines()
 
 
-@pytest.mark.parametrize("fixture, period", [("summary_live.json", "second half"), ("summary_halftime.json", "half-time")])
+@pytest.mark.parametrize(
+    "fixture, period", [("summary_live.json", "second half"), ("summary_halftime.json", "half-time")]
+)
 def test_the_period(tmp_path, web, monkeypatch, fixture, period):
     web.add("aus.w.1/summary?event=401913213", fixture)
     text, _ = built(tmp_path, monkeypatch, espn.summary("aus.w.1", "401913213"))
@@ -540,8 +599,14 @@ WHISTLE, RESTART = Event(45, 2, "halftime", None, (), ""), Event(45, 0, "start-2
 
 @pytest.mark.parametrize(
     "clock, events, noted",
-    [((45, 2), (), True), ((45, 0), (), False), ((44, 0), (), False), ((45, 2), (WHISTLE,), False),
-     ((45, 2), (WHISTLE, RESTART), False), ((46, 0), (WHISTLE, RESTART), False)],
+    [
+        ((45, 2), (), True),
+        ((45, 0), (), False),
+        ((44, 0), (), False),
+        ((45, 2), (WHISTLE,), False),
+        ((45, 2), (WHISTLE, RESTART), False),
+        ((46, 0), (WHISTLE, RESTART), False),
+    ],
 )
 def test_first_half_added_time_is_noted(tmp_path, monkeypatch, clock, events, noted):
     text, _ = built(tmp_path, monkeypatch, make_summary(state="in", clock=clock, events=events))
@@ -549,8 +614,15 @@ def test_first_half_added_time_is_noted(tmp_path, monkeypatch, clock, events, no
     assert "added time is not modelled" not in text or noted
 
 
-STATE = {"minute": 60, "home_goals": 0, "away_goals": 0, "reds": [0, 0], "sent_off": [[30, "Home", "H1"]],
-         "substitutions": [[46, "359", "New", "A1"]], "on_pitch": {"home": ["h1"], "away": ["a1"]}}
+STATE = {
+    "minute": 60,
+    "home_goals": 0,
+    "away_goals": 0,
+    "reds": [0, 0],
+    "sent_off": [[30, "Home", "H1"]],
+    "substitutions": [[46, "359", "New", "A1"]],
+    "on_pitch": {"home": ["h1"], "away": ["a1"]},
+}
 MATCH = {"home": BASELINE["home"], "away": BASELINE["away"]}
 
 
@@ -562,11 +634,26 @@ def test_read_state(tmp_path):
 @pytest.mark.parametrize(
     "damage",
     [
-        {"minute": "60"}, {"minute": None}, {"minute": 60.5}, {"minute": True}, {"home_goals": None},
-        {"away_goals": "0"}, {"reds": None}, {"reds": [0]}, {"reds": [0, None]}, {"reds": [0, 0, 0]},
-        {"sent_off": None}, {"sent_off": [None]}, {"sent_off": [[30, "Home"]]}, {"sent_off": [["30", "Home", "H1"]]},
-        {"substitutions": {}}, {"substitutions": [[46, "20", "New"]]}, {"substitutions": [[46, 359, "New", "A1"]]},
-        {"on_pitch": None}, {"on_pitch": {"home": ["h1"]}}, {"on_pitch": {"home": "h1", "away": []}},
+        {"minute": "60"},
+        {"minute": None},
+        {"minute": 60.5},
+        {"minute": True},
+        {"home_goals": None},
+        {"away_goals": "0"},
+        {"reds": None},
+        {"reds": [0]},
+        {"reds": [0, None]},
+        {"reds": [0, 0, 0]},
+        {"sent_off": None},
+        {"sent_off": [None]},
+        {"sent_off": [[30, "Home"]]},
+        {"sent_off": [["30", "Home", "H1"]]},
+        {"substitutions": {}},
+        {"substitutions": [[46, "20", "New"]]},
+        {"substitutions": [[46, 359, "New", "A1"]]},
+        {"on_pitch": None},
+        {"on_pitch": {"home": ["h1"]}},
+        {"on_pitch": {"home": "h1", "away": []}},
         {"on_pitch": {"home": [1], "away": []}},
     ],
 )
@@ -588,8 +675,10 @@ def test_a_live_json_with_a_wrong_value_at_any_depth_is_refused(tmp_path, damage
         ({"reds": [40, 0]}, "'reds[0]' must be from 0 to 10, not 40"),
         ({"reds": [0, 11]}, "'reds[1]' must be from 0 to 10, not 11"),
         ({"reds": [0, -1]}, "'reds[1]' must be from 0 to 10, not -1"),
-        ({"substitutions": [[46, "384", "a", "b"], [50, "999", "a", "b"]]},
-         "'substitutions[1]' must be of team 384 or 359, not 999"),
+        (
+            {"substitutions": [[46, "384", "a", "b"], [50, "999", "a", "b"]]},
+            "'substitutions[1]' must be of team 384 or 359, not 999",
+        ),
     ],
 )
 @pytest.mark.parametrize("command", ["check", "price"])
@@ -627,12 +716,22 @@ def test_a_baseline_at_the_edge_of_its_range_is_priced():
         ({"rates": {"home": 1e200, "away": 1.7}}, "rates.home"),
         ({"rates": {"home": 100, "away": 1.7}}, "rates.home"),
         ({"red": {"own": 0.67, "opp": 3}}, "red.opp"),
-        ({"players": {**BASELINE["players"], "away": [{**BASELINE["players"]["away"][0], "figure": -1}]}},
-         "players.away[0].figure"),
+        (
+            {"players": {**BASELINE["players"], "away": [{**BASELINE["players"]["away"][0], "figure": -1}]}},
+            "players.away[0].figure",
+        ),
     ],
 )
-@pytest.mark.parametrize("state, command", [("live-0", "live"), ("live-0", "check"), ("live-0", "price"),
-                                            ("pre-confirmed", "check"), ("pre-confirmed", "price")])
+@pytest.mark.parametrize(
+    "state, command",
+    [
+        ("live-0", "live"),
+        ("live-0", "check"),
+        ("live-0", "price"),
+        ("pre-confirmed", "check"),
+        ("pre-confirmed", "price"),
+    ],
+)
 def test_a_baseline_that_cannot_be_priced_is_refused(tmp_path, capsys, damage, key, state, command):
     run = write_run(tmp_path, state=state, baseline=damage)
     if command != "live" and state != "pre-confirmed":

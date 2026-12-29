@@ -8,8 +8,14 @@ SPOT = (88.5, 50.0)
 @pytest.mark.parametrize(
     "x, y, header, value",
     [
-        (88.5, 50, False, 0.193), (88.5, 50, True, 0.031), (94.2, 50, False, 0.408), (94.2, 50, True, 0.200),
-        (83.0, 50, False, 0.101), (90.0, 30, False, 0.069), (90.0, 70, False, 0.069), (97.0, 36, False, 0.070),
+        (88.5, 50, False, 0.193),
+        (88.5, 50, True, 0.031),
+        (94.2, 50, False, 0.408),
+        (94.2, 50, True, 0.200),
+        (83.0, 50, False, 0.101),
+        (90.0, 30, False, 0.069),
+        (90.0, 70, False, 0.069),
+        (97.0, 36, False, 0.070),
     ],
 )
 def test_the_values_of_the_design(x, y, header, value):
@@ -36,8 +42,15 @@ def test_a_long_shot_with_the_foot_is_worth_what_long_shots_are():
     assert shotxg.shot_value(72, 50, header=True) < 0.001
 
 
-@pytest.mark.parametrize("kind, x, y", [("penalty---scored", 88.5, 50.0), ("penalty---saved", None, None),
-                                        ("penalty---missed", 10.0, 10.0), ("penalty---hit-woodwork", None, 50.0)])
+@pytest.mark.parametrize(
+    "kind, x, y",
+    [
+        ("penalty---scored", 88.5, 50.0),
+        ("penalty---saved", None, None),
+        ("penalty---missed", 10.0, 10.0),
+        ("penalty---hit-woodwork", None, 50.0),
+    ],
+)
 def test_a_penalty_is_worth_the_same_wherever_the_feed_puts_it(kind, x, y):
     assert shotxg.play_value(kind, x, y, "") == shotxg.PENALTY == 0.78
 

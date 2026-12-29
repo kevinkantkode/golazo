@@ -78,9 +78,7 @@ def remainder(
 ) -> dict[tuple[int, int], float]:
     """The chances of the final scores. rho has no default here or below: a price without the
     pre-match grid's own would contradict it."""
-    left = rates_left(
-        home_rate, away_rate, minute=minute, reds=reds, timing=timing, red_own=red_own, red_opp=red_opp
-    )
+    left = rates_left(home_rate, away_rate, minute=minute, reds=reds, timing=timing, red_own=red_own, red_opp=red_opp)
     final = {(score[0] + h, score[1] + a): p for (h, a), p in score_grid(*left).items()}
     return corrected(final, home_rate, away_rate, rho)
 
@@ -89,9 +87,7 @@ def remainder(
 # expected, though before kickoff it leaves them at the rates.
 # ponytail: score_grid stops at ten goals a side, so this falls short for a strong side early in the
 # match: by 0.0005 at 2.5 goals left, by 0.015 at 3.8. Upgrade: a higher MAX_GOALS.
-def goals_left(
-    final: Mapping[tuple[int, int], float], score: tuple[int, int]
-) -> tuple[float, float]:
+def goals_left(final: Mapping[tuple[int, int], float], score: tuple[int, int]) -> tuple[float, float]:
     """The goals each side is still expected to score, from the chances of the final scores."""
     return (
         sum(p * (home - score[0]) for (home, _), p in final.items()),
@@ -113,8 +109,15 @@ def next_goal(
 ) -> tuple[float, float, float]:
     """The chances that the next goal is the home side's, the away side's, or does not come."""
     final = remainder(
-        home_rate, away_rate, rho=rho, minute=minute, score=score, reds=reds, timing=timing,
-        red_own=red_own, red_opp=red_opp,
+        home_rate,
+        away_rate,
+        rho=rho,
+        minute=minute,
+        score=score,
+        reds=reds,
+        timing=timing,
+        red_own=red_own,
+        red_opp=red_opp,
     )
     return (
         _given(final, _home_next, score)[0],
@@ -148,8 +151,15 @@ def live_branches(
     red_opp: float = RED_OPP,
 ) -> tuple[Branch, ...]:
     final = remainder(
-        home_rate, away_rate, rho=rho, minute=minute, score=score, reds=reds, timing=timing,
-        red_own=red_own, red_opp=red_opp,
+        home_rate,
+        away_rate,
+        rho=rho,
+        minute=minute,
+        score=score,
+        reds=reds,
+        timing=timing,
+        red_own=red_own,
+        red_opp=red_opp,
     )
     quiet = _none_between(minute, minute + 15, timing)
     return (

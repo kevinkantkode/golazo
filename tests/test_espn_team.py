@@ -118,9 +118,7 @@ def test_standings(web):
         (lambda: espn_team.standings("eng.1"), {"children": []}, "ESPN standings eng.1: missing 'children'"),
     ],
 )
-def test_a_missing_key_names_the_endpoint(
-    web, read: Callable[[], object], body: dict[str, Any], message: str
-):
+def test_a_missing_key_names_the_endpoint(web, read: Callable[[], object], body: dict[str, Any], message: str):
     web.add("soccer/", json.dumps(body).encode())
     with pytest.raises(GolazoError, match=message):
         read()
@@ -141,8 +139,7 @@ def padded(node: Any) -> Any:
     if not isinstance(node, dict):
         return node
     return {
-        key: f" {value.replace(' ', '  ')} " if key == "displayName" else padded(value)
-        for key, value in node.items()
+        key: f" {value.replace(' ', '  ')} " if key == "displayName" else padded(value) for key, value in node.items()
     }
 
 

@@ -97,9 +97,16 @@ def results(*scores):
         ([], ()),
     ],
     ids=[
-        "winless mixes draws and defeats", "a longer winless run than draws", "wins hide unbeaten",
-        "unbeaten longer than wins", "defeats hide winless", "draws hide winless",
-        "back to the first match", "none of three", "two matches", "no matches",
+        "winless mixes draws and defeats",
+        "a longer winless run than draws",
+        "wins hide unbeaten",
+        "unbeaten longer than wins",
+        "defeats hide winless",
+        "draws hide winless",
+        "back to the first match",
+        "none of three",
+        "two matches",
+        "no matches",
     ],
 )
 def test_current_runs(scores, expected):
@@ -109,12 +116,12 @@ def test_current_runs(scores, expected):
 
 
 def test_current_runs_at_one_venue():
-    rows = results(
-        ("away", 0, 1), ("home", 2, 0), ("away", 0, 1), ("home", 1, 0), ("away", 1, 2), ("home", 3, 0)
-    )
+    rows = results(("away", 0, 1), ("home", 2, 0), ("away", 0, 1), ("home", 1, 0), ("away", 1, 2), ("home", 3, 0))
     assert teamstats.current_runs(rows, ARSENAL) == (("scored in", 3),)
     assert teamstats.current_runs(rows, ARSENAL, venue="home") == (
-        ("wins", 3), ("scored in", 3), ("clean sheets", 3),
+        ("wins", 3),
+        ("scored in", 3),
+        ("clean sheets", 3),
     )
     assert teamstats.current_runs(rows, ARSENAL, venue="away") == (("defeats", 3), ("conceded in", 3))
 
@@ -149,7 +156,9 @@ def test_timing(boards):
 
 
 def test_an_own_goal_counts_for_the_side_credited(boards):
-    match = replace(boards[2], goals=(Goal(71, ARSENAL, "A Defender", False, True), Goal(80, PALACE, "Axel Disasi", False, False)))
+    match = replace(
+        boards[2], goals=(Goal(71, ARSENAL, "A Defender", False, True), Goal(80, PALACE, "Axel Disasi", False, False))
+    )
     assert teamstats.timing([match], ARSENAL).goals_for == (0, 0, 0, 0, 1, 0)
     assert teamstats.timing([match], PALACE).goals_for == (0, 0, 0, 0, 0, 1)
 
@@ -164,23 +173,45 @@ def test_game_state_from_boards(boards):
 
 
 def test_penalties_are_counted(boards):
-    match = replace(boards[2], goals=(Goal(71, ARSENAL, "Kai Havertz", True, False), Goal(80, PALACE, "Axel Disasi", False, False)))
+    match = replace(
+        boards[2], goals=(Goal(71, ARSENAL, "Kai Havertz", True, False), Goal(80, PALACE, "Axel Disasi", False, False))
+    )
     assert teamstats.game_state([match], [], ARSENAL).penalties_for == 1
     assert teamstats.game_state([match], [], PALACE).penalties_against == 1
 
 
 def test_half_time_records():
     arsenal = teamstats.game_state([], ROWS, ARSENAL)
-    assert (arsenal.ht_leading, arsenal.ht_level, arsenal.ht_trailing) == (Record(4, 2, 0), Record(7, 1, 0), Record(0, 1, 1))
+    assert (arsenal.ht_leading, arsenal.ht_level, arsenal.ht_trailing) == (
+        Record(4, 2, 0),
+        Record(7, 1, 0),
+        Record(0, 1, 1),
+    )
     palace = teamstats.game_state([], ROWS, PALACE)
-    assert (palace.ht_leading, palace.ht_level, palace.ht_trailing) == (Record(2, 2, 0), Record(0, 1, 3), Record(1, 0, 7))
+    assert (palace.ht_leading, palace.ht_level, palace.ht_trailing) == (
+        Record(2, 2, 0),
+        Record(0, 1, 3),
+        Record(1, 0, 7),
+    )
 
 
 def test_corners():
     palace = teamstats.corners(ROWS, PALACE)
-    assert (palace.won, palace.conceded, palace.rank_won, palace.rank_conceded, palace.flag) == (2.9375, 7.5, 20, 1, True)
+    assert (palace.won, palace.conceded, palace.rank_won, palace.rank_conceded, palace.flag) == (
+        2.9375,
+        7.5,
+        20,
+        1,
+        True,
+    )
     arsenal = teamstats.corners(ROWS, ARSENAL)
-    assert (arsenal.won, arsenal.conceded, arsenal.rank_won, arsenal.rank_conceded, arsenal.flag) == (5.0, 4.3125, 10, 15, False)
+    assert (arsenal.won, arsenal.conceded, arsenal.rank_won, arsenal.rank_conceded, arsenal.flag) == (
+        5.0,
+        4.3125,
+        10,
+        15,
+        False,
+    )
 
 
 def test_table(web):
@@ -232,7 +263,13 @@ def test_a_fixture_before_the_match_counts_for_the_rest_days(web):
 
 def test_schedule_with_nothing_known():
     view = teamstats.schedule([], [], datetime(2026, 12, 27, 19, 0, tzinfo=UTC))
-    assert (view.to_play, view.days_since, view.matches_last_14, view.next, view.days_until_next) == ((), None, 0, (), None)
+    assert (view.to_play, view.days_since, view.matches_last_14, view.next, view.days_until_next) == (
+        (),
+        None,
+        0,
+        (),
+        None,
+    )
 
 
 def test_no_matches_at_the_venue_gives_none_not_zero():
@@ -290,7 +327,15 @@ def test_teams_level_on_corners_share_a_rank():
         replace(ROWS[0], home=f"h{i}", away=f"a{i}", home_corners=home, away_corners=away)
         for i, (home, away) in enumerate(counts)
     ]
-    assert [teamstats.corners(rows, team).rank_won for team in ("h0", "a0", "h1", "a1", "h2", "h3", "a3")] == [1, 2, 2, 2, 5, 6, 8]
+    assert [teamstats.corners(rows, team).rank_won for team in ("h0", "a0", "h1", "a1", "h2", "h3", "a3")] == [
+        1,
+        2,
+        2,
+        2,
+        5,
+        6,
+        8,
+    ]
     unknown = [*rows, replace(ROWS[0], home="h4", away="a4", home_corners=None, away_corners=None)]
     assert teamstats.corners(unknown, "h4") == teamstats.Corners(None, None, None, None, None)
     assert teamstats.corners(unknown, "a3").rank_won == 8
@@ -316,16 +361,45 @@ def zoned(*places):
 
 
 # Rank, points and label from the live tables of 2026-12-28, cut to the rows around each boundary.
-SPAIN = zoned((1, 51, "Champions League"), (5, 29, "Champions League"), (6, 27, "Europa League"),
-              (7, 27, "Conference League qualifying"), (10, 21, "Europa League"), (17, 14, None),
-              (18, 13, "Relegation"), (19, 12, "Relegation"), (20, 5, "Relegation"))
-GERMANY = zoned((1, 31, "Champions League"), (4, 29, "Champions League"), (5, 25, "Europa League"),
-                (15, 13, None), (16, 13, "Relegation playoff"), (17, 7, "Relegation"), (18, 6, "Relegation"))
-ITALY = zoned((1, 42, "Champions League"), (4, 33, "Champions League"), (6, 27, "Europa League"),
-              (17, 12, None), (18, 12, "Relegated"), (19, 11, "Relegated"), (20, 11, "Relegated"))
-FRANCE = zoned((1, 35, "Champions League"), (3, 24, "Champions League"), (4, 23, "Champions League qualifying"),
-               (5, 23, "Europa League"), (15, 13, None), (16, 13, "Relegation playoff"),
-               (17, 11, "Relegation"), (18, 8, "Relegation"))
+SPAIN = zoned(
+    (1, 51, "Champions League"),
+    (5, 29, "Champions League"),
+    (6, 27, "Europa League"),
+    (7, 27, "Conference League qualifying"),
+    (10, 21, "Europa League"),
+    (17, 14, None),
+    (18, 13, "Relegation"),
+    (19, 12, "Relegation"),
+    (20, 5, "Relegation"),
+)
+GERMANY = zoned(
+    (1, 31, "Champions League"),
+    (4, 29, "Champions League"),
+    (5, 25, "Europa League"),
+    (15, 13, None),
+    (16, 13, "Relegation playoff"),
+    (17, 7, "Relegation"),
+    (18, 6, "Relegation"),
+)
+ITALY = zoned(
+    (1, 42, "Champions League"),
+    (4, 33, "Champions League"),
+    (6, 27, "Europa League"),
+    (17, 12, None),
+    (18, 12, "Relegated"),
+    (19, 11, "Relegated"),
+    (20, 11, "Relegated"),
+)
+FRANCE = zoned(
+    (1, 35, "Champions League"),
+    (3, 24, "Champions League"),
+    (4, 23, "Champions League qualifying"),
+    (5, 23, "Europa League"),
+    (15, 13, None),
+    (16, 13, "Relegation playoff"),
+    (17, 11, "Relegation"),
+    (18, 8, "Relegation"),
+)
 
 
 @pytest.mark.parametrize(
@@ -366,7 +440,12 @@ def test_the_flag_is_for_the_first_three_and_the_last_three_places():
     ]
     found = {n: teamstats.corners(rows, str(n)) for n in range(1, 11)}
     assert [(found[n].rank_won, found[n].rank_conceded) for n in (3, 5, 8, 6, 4, 7)] == [
-        (3, 5), (5, 3), (8, 6), (6, 8), (4, 7), (7, 4),
+        (3, 5),
+        (5, 3),
+        (8, 6),
+        (6, 8),
+        (4, 7),
+        (7, 4),
     ]
     assert [n for n in found if not found[n].flag] == [4, 7]
 

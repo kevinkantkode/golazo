@@ -16,9 +16,7 @@ def result(scores):
     return (m.home, m.draw, m.away)
 
 
-@pytest.mark.parametrize(
-    "minute, expected", [(0, 1.0), (45, 0.5), (60, 1 / 3), (90, 0.0), (93, 0.0), (120, 0.0)]
-)
+@pytest.mark.parametrize("minute, expected", [(0, 1.0), (45, 0.5), (60, 1 / 3), (90, 0.0), (93, 0.0), (120, 0.0)])
 def test_share_left_even(minute, expected):
     assert remainder.share_left(minute) == pytest.approx(expected)
 
@@ -59,8 +57,12 @@ def test_next_goal():
 def test_pre_match_branches():
     branches = remainder.pre_match_branches(H, A, rho=0.0)
     assert [b.name for b in branches] == ["home scores first", "away scores first", "no goals", "0-0 at 60"]
-    expected = [(0.340, 0.571, 0.251, 0.179), (0.571, 0.053, 0.149, 0.798),
-                (0.089, 0.0, 1.0, 0.0), (0.199, 0.168, 0.517, 0.315)]
+    expected = [
+        (0.340, 0.571, 0.251, 0.179),
+        (0.571, 0.053, 0.149, 0.798),
+        (0.089, 0.0, 1.0, 0.0),
+        (0.199, 0.168, 0.517, 0.315),
+    ]
     for branch, values in zip(branches, expected, strict=True):
         assert (branch.chance, branch.home, branch.draw, branch.away) == pytest.approx(values, abs=1e-3)
     assert sum(b.chance for b in branches[:3]) == pytest.approx(1.0)

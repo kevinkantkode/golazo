@@ -70,15 +70,16 @@ CERTIFICATE = tls_fault(
     " self-signed certificate (_ssl.c:1035)')"
 )
 PASSING = {
-    "503": Reply(503), "500": Reply(500), "429": Reply(429),
-    "refused": requests.ConnectionError("refused"), "timeout": requests.Timeout("slow"),
+    "503": Reply(503),
+    "500": Reply(500),
+    "429": Reply(429),
+    "refused": requests.ConnectionError("refused"),
+    "timeout": requests.Timeout("slow"),
     "cut off": requests.exceptions.ChunkedEncodingError("cut off"),
     "closed in the handshake": tls_fault(
         "SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1035)')"
     ),
-    "TLS alert": tls_fault(
-        "SSLError(1, '[SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error (_ssl.c:1035)')"
-    ),
+    "TLS alert": tls_fault("SSLError(1, '[SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error (_ssl.c:1035)')"),
 }
 
 
@@ -101,11 +102,14 @@ def test_the_third_failure_is_the_last(monkeypatch, failure, reason):
     assert len(left) == 1
 
 
-@pytest.mark.parametrize("status, hint", [
-    (400, ""),
-    (403, "; the site refuses this connection, try again later or from another network"),
-    (404, "; the site has nothing at this address"),
-])
+@pytest.mark.parametrize(
+    "status, hint",
+    [
+        (400, ""),
+        (403, "; the site refuses this connection, try again later or from another network"),
+        (404, "; the site has nothing at this address"),
+    ],
+)
 def test_any_other_status_is_tried_once(monkeypatch, status, hint):
     left = answers(monkeypatch, Reply(status), Reply(200, b"x"))
     with pytest.raises(GolazoError) as err:
@@ -114,10 +118,13 @@ def test_any_other_status_is_tried_once(monkeypatch, status, hint):
     assert len(left) == 1
 
 
-@pytest.mark.parametrize("failure, fault, advice", [
-    (CERTIFICATE, "the site's certificate was not accepted", "REQUESTS_CA_BUNDLE"),
-    (requests.exceptions.ProxyError("403 Forbidden"), "the proxy did not let the request through", "HTTPS_PROXY"),
-])
+@pytest.mark.parametrize(
+    "failure, fault, advice",
+    [
+        (CERTIFICATE, "the site's certificate was not accepted", "REQUESTS_CA_BUNDLE"),
+        (requests.exceptions.ProxyError("403 Forbidden"), "the proxy did not let the request through", "HTTPS_PROXY"),
+    ],
+)
 def test_a_certificate_or_proxy_fault_is_tried_once(monkeypatch, failure, fault, advice):
     left = answers(monkeypatch, failure, Reply(200, b"x"))
     with pytest.raises(GolazoError) as err:

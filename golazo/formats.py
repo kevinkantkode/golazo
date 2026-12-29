@@ -37,9 +37,7 @@ CASE_FILES = {
     "tight": "case-tight.md",
 }
 # What `check` reads, in this order.
-WORKER_FILES = (
-    "notes-home.md", "notes-away.md", "match-so-far.md", *CASE_FILES.values(), "wildcard.md", "read.md"
-)
+WORKER_FILES = ("notes-home.md", "notes-away.md", "match-so-far.md", *CASE_FILES.values(), "wildcard.md", "read.md")
 # The gatherer looks into each of these, and says so when it found nothing.
 NOTE_TOPICS = ("availability", "selection", "manager", "player-xg")
 NOTE_CATEGORIES = (*NOTE_TOPICS, "other")
@@ -242,7 +240,8 @@ def _fields(path: Path, number: int, line: str, head: str, form: str) -> list[st
     want = form.count(SEPARATOR) + 1
     if len(fields) != want:
         raise _error(
-            path, number,
+            path,
+            number,
             f"expected {COUNT_WORDS[want]} fields separated by '{SEPARATOR}', got {len(fields)}: '{form}'",
         )
     found = re.fullmatch(head, fields[0])
@@ -273,7 +272,8 @@ def _prose(path: Path, number: int, line: str, keywords: tuple[str, ...]) -> Non
     """Refuse a bar in prose: the line is a machine line gone wrong, or a table."""
     if "|" in line:
         raise _error(
-            path, number,
+            path,
+            number,
             f"a line with '|' must start with {' or '.join(keywords[1:])} in capitals;"
             f" write prose without it (no tables), got {line!r}",
         )
@@ -281,9 +281,7 @@ def _prose(path: Path, number: int, line: str, keywords: tuple[str, ...]) -> Non
 
 def _exact(path: Path, number: int, line: str, keyword: str) -> None:
     if not line.startswith(keyword):
-        raise _error(
-            path, number, f"a {keyword} line must start with '{keyword}' in capitals, got {line!r}"
-        )
+        raise _error(path, number, f"a {keyword} line must start with '{keyword}' in capitals, got {line!r}")
 
 
 def _known(path: Path, number: int, what: str, value: str, allowed: Collection[str]) -> None:
@@ -300,7 +298,8 @@ def _size(path: Path, number: int, target: str, size: str, kind: str) -> float:
     _known(path, number, "kind", kind, KIND_CAPS)
     if not re.fullmatch(r"[+-][0-9]+(\.[0-9])?", size) or float(size) == 0:
         raise _error(
-            path, number,
+            path,
+            number,
             f"the size must have a sign, at most one decimal and not be zero, like -6 or +2.5, got {size!r}",
         )
     return float(size)
@@ -323,9 +322,7 @@ def _strict(read: Callable[[Path, list[GolazoError]], T], path: Path) -> T:
 
 
 def _read_case(path: Path, errors: list[GolazoError], *, live: bool = False) -> Case:
-    first, header, lines = _open(
-        path, errors, r"CASE (\S+) ([0-9]+)", "CASE <brief> <event_id>", CASE_KEYWORDS
-    )
+    first, header, lines = _open(path, errors, r"CASE (\S+) ([0-9]+)", "CASE <brief> <event_id>", CASE_KEYWORDS)
     brief, event_id = header or ("", "")
     if header:
         with _collect(errors):
@@ -360,20 +357,19 @@ def _read_case(path: Path, errors: list[GolazoError], *, live: bool = False) -> 
                 raise _error(path, number, "more than three proposals, a case has at most three")
             _exact(path, number, line, "PROPOSE")
             target, size, kind, fact, source = _fields(
-                path, number, line, r"PROPOSE (\S+) (\S+) (\S+)",
+                path,
+                number,
+                line,
+                r"PROPOSE (\S+) (\S+) (\S+)",
                 "PROPOSE <target> <size> <kind> | <fact> | <source>",
             )
             percent = _size(path, number, target, size, kind)
             _known(path, number, "source", source, LIVE_SOURCES if live else SOURCES)
-            proposals.append(
-                Proposal(path.name, count, number, target, percent, kind, fact, source)
-            )
+            proposals.append(Proposal(path.name, count, number, target, percent, kind, fact, source))
     if not count and not none:
         errors.append(_error(path, first, "no PROPOSE line, a thin case says PROPOSE NONE"))
     if not killed:
-        errors.append(
-            _error(path, first, "no KILL line, a case ends with 'KILL | <the fact that would kill it>'")
-        )
+        errors.append(_error(path, first, "no KILL line, a case ends with 'KILL | <the fact that would kill it>'"))
     return Case(brief, event_id, tuple(proposals), kill)
 
 
@@ -390,7 +386,10 @@ def parse_rulings(path: Path, errors: list[GolazoError] | None = None) -> tuple[
             continue
         with _collect(bad):
             verdict, target, size, kind, reason, ref = _fields(
-                path, number, line, r"RULING (\S+) (\S+) (\S+) (\S+)",
+                path,
+                number,
+                line,
+                r"RULING (\S+) (\S+) (\S+) (\S+)",
                 "RULING <verdict> <target> <size> <kind> | <reason> | <case file>#<n>",
             )
             _known(path, number, "verdict", verdict, ("accept", "shrink", "reject"))
@@ -399,9 +398,7 @@ def parse_rulings(path: Path, errors: list[GolazoError] | None = None) -> tuple[
             if not found:
                 raise _error(path, number, f"expected a reference like case-home.md#1, got {ref!r}")
             _known(path, number, "case file", found[1], CASE_FILES.values())
-            rulings.append(
-                Ruling(number, verdict, target, percent, kind, reason, found[1], int(found[2]))
-            )
+            rulings.append(Ruling(number, verdict, target, percent, kind, reason, found[1], int(found[2])))
     if errors is None and bad:
         raise GolazoError("\n".join(map(str, bad)))
     return tuple(rulings)
@@ -437,7 +434,10 @@ def _read_notes(path: Path, errors: list[GolazoError], opponent: str | None = No
         with _collect(errors):
             if line.startswith("FACT "):
                 category, status, statement, source, day = _fields(
-                    path, number, line, r"FACT (\S+) (\S+)",
+                    path,
+                    number,
+                    line,
+                    r"FACT (\S+) (\S+)",
                     "FACT <category> <status> | <statement> | <source> | <date>",
                 )
                 _known(path, number, "category", category, NOTE_CATEGORIES)
@@ -446,9 +446,7 @@ def _read_notes(path: Path, errors: list[GolazoError], opponent: str | None = No
                     raise _error(path, number, f"the date must be YYYY-MM-DD, got {day!r}")
                 facts.append(Fact(category, status, statement, source, day))
             elif line.startswith("QUIET "):
-                category, text = _fields(
-                    path, number, line, r"QUIET (\S+)", "QUIET <category> | <text>"
-                )
+                category, text = _fields(path, number, line, r"QUIET (\S+)", "QUIET <category> | <text>")
                 _known(path, number, "category", category, NOTE_CATEGORIES)
                 quiet.append((category, text))
             else:
@@ -460,7 +458,8 @@ def _read_notes(path: Path, errors: list[GolazoError], opponent: str | None = No
     # Upgrade: a field in FACT for the team it is about.
     errors += [
         _error(
-            path, first,
+            path,
+            first,
             f"no FACT and no QUIET line for {topic}"
             + (
                 f" about this team (a statement that begins with {opponent!r} is about the opponent)"
@@ -477,8 +476,11 @@ def _read_notes(path: Path, errors: list[GolazoError], opponent: str | None = No
 
 def _read_sofar(path: Path, errors: list[GolazoError]) -> SoFar:
     _, header, lines = _open(
-        path, errors, r"SOFAR ([0-9]+) ([0-9]{1,3}) ([0-9]{1,2})-([0-9]{1,2})",
-        "SOFAR <event_id> <minute, a whole number> <home>-<away>", SOFAR_KEYWORDS,
+        path,
+        errors,
+        r"SOFAR ([0-9]+) ([0-9]{1,3}) ([0-9]{1,2})-([0-9]{1,2})",
+        "SOFAR <event_id> <minute, a whole number> <home>-<away>",
+        SOFAR_KEYWORDS,
     )
     event_id, minute, home_goals, away_goals = header or ("", "0", "0", "0")
     changes = []
@@ -497,7 +499,10 @@ def _read_sofar(path: Path, errors: list[GolazoError]) -> SoFar:
             try:
                 _exact(path, number, line, "CHANGE")
                 substitution, label, note = _fields(
-                    path, number, line, r"CHANGE (\S.*)",
+                    path,
+                    number,
+                    line,
+                    r"CHANGE (\S.*)",
                     "CHANGE <the substitution's line in live.md> | <label> | <note>",
                 )
             except GolazoError:
@@ -506,15 +511,23 @@ def _read_sofar(path: Path, errors: list[GolazoError]) -> SoFar:
             changes.append(Change(number, substitution, label, note))
             _known(path, number, "label", label, CHANGE_LABELS)
     return SoFar(
-        event_id, int(minute), int(home_goals), int(away_goals),
-        tuple(changes), tuple(refused), tuple(loose),
+        event_id,
+        int(minute),
+        int(home_goals),
+        int(away_goals),
+        tuple(changes),
+        tuple(refused),
+        tuple(loose),
     )
 
 
 def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
     first, header, lines = _open(
-        path, errors, r"WILDCARD ([0-9]+) against (home|draw|away)",
-        "WILDCARD <event_id> against <home|draw|away>", WILDCARD_KEYWORDS,
+        path,
+        errors,
+        r"WILDCARD ([0-9]+) against (home|draw|away)",
+        "WILDCARD <event_id> against <home|draw|away>",
+        WILDCARD_KEYWORDS,
     )
     event_id, against = header or ("", "")
     has_route = any(_marked(line, WILDCARD_KEYWORDS) == "ROUTE" for _, line in lines)
@@ -528,7 +541,8 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
             if route_line is not None:
                 if keyword or "|" in line:
                     raise _error(
-                        path, number,
+                        path,
+                        number,
                         f"only prose without '|' may follow the ROUTE line (no tables), got {line!r}",
                     )
                 route += line.split()
@@ -542,7 +556,10 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
                     raise _error(path, number, "more than three FRAGILE lines, at most three are allowed")
                 _exact(path, number, line, "FRAGILE")
                 section, figure, why = _fields(
-                    path, number, line, r"FRAGILE (\S.*)",
+                    path,
+                    number,
+                    line,
+                    r"FRAGILE (\S.*)",
                     "FRAGILE <section> | <number>, <direction> | <why>",
                 )
                 _known(path, number, "section", section, FRAGILE_SECTIONS)
@@ -550,7 +567,8 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
                 if not re.search(rf"(?<!\w)(?:{'|'.join(DIRECTIONS)})$", figure):
                     rise, fall, either = DIRECTIONS
                     raise _error(
-                        path, number,
+                        path,
+                        number,
                         f"the second field must end with '{rise}', '{fall}' or '{either}', got {figure!r}",
                     )
                 fragile.append((section, figure, why))
@@ -563,9 +581,7 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
         last = lines[-1][0] if lines else first
         errors.append(_error(path, last, "no ROUTE line, the route goes under a line that is only ROUTE"))
     elif not 1 <= len(route) <= 250:
-        errors.append(
-            _error(path, route_line, f"the route must have 1 to 250 words, it has {len(route)}")
-        )
+        errors.append(_error(path, route_line, f"the route must have 1 to 250 words, it has {len(route)}"))
     return Wildcard(event_id, against, tuple(fragile), " ".join(route))
 
 
@@ -622,8 +638,7 @@ def _sofar_faults(run_dir: Path, match: Mapping[str, Any], sofar: SoFar) -> list
     # depend on it.
     if sofar.event_id and said != expected:
         faults.append(
-            f"match-so-far.md:1: minute and score {said}, expected {expected},"
-            " as on the first line of live.md"
+            f"match-so-far.md:1: minute and score {said}, expected {expected}, as on the first line of live.md"
         )
     # Each line under Substitutions in live.md is quoted by one CHANGE line, word for word. The
     # advocates argue in-play proposals from these lines, and nobody else compares them.
@@ -661,10 +676,7 @@ def _sofar_faults(run_dir: Path, match: Mapping[str, Any], sofar: SoFar) -> list
         elif quoted in printed:
             what = f"a second CHANGE line for {quoted!r}"
         else:
-            what = (
-                "the first field must be a line under Substitutions in live.md, word for word,"
-                f" got {quoted!r}"
-            )
+            what = f"the first field must be a line under Substitutions in live.md, word for word, got {quoted!r}"
         faults.append(f"match-so-far.md:{number}: {what}{without}")
     if left_out:
         among = f" ({slips} CHANGE line{'s' if slips > 1 else ''} refused above may be among them)"
@@ -672,9 +684,7 @@ def _sofar_faults(run_dir: Path, match: Mapping[str, Any], sofar: SoFar) -> list
     return faults
 
 
-def first_line_faults(
-    file: str, parsed: Notes | SoFar | Case | Wildcard, event_id: str
-) -> list[str]:
+def first_line_faults(file: str, parsed: Notes | SoFar | Case | Wildcard, event_id: str) -> list[str]:
     """What a first line in the right form still has wrong: another match, or another file's brief."""
     faults = []
     # A field is empty when the first line was bad, which is an error of its own.
@@ -693,9 +703,7 @@ def figures(text: str) -> list[str]:
 def _read_faults(run_dir: Path, *, live: bool) -> list[str]:
     """What is wrong with read.md, a line for each fault. A file it cannot read raises."""
     lines = read_lines(run_dir / "read.md")
-    priced = {
-        price for _, line in read_lines(run_dir / "priced.md") for price in re.findall(r"\d+\.\d+", line)
-    }
+    priced = {price for _, line in read_lines(run_dir / "priced.md") for price in re.findall(r"\d+\.\d+", line)}
     sections: list[str] = []
     topics: list[str] = []
     prices: list[str] = []

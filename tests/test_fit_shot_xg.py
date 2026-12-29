@@ -158,7 +158,8 @@ def test_a_season_is_fetched_with_the_files_xg_beside_the_shots(season, capsys):
     refit.fetch(2026)
     found = refit.load(refit.SHOTS)
     assert [(match.league, match.xg, len(match.shots)) for match in found] == [
-        ("eng.1", None, 15), ("eng.1", (0.5, 1.1), 15)
+        ("eng.1", None, 15),
+        ("eng.1", (0.5, 1.1), 15),
     ]
     assert "2 matches, and the season files have 1" in capsys.readouterr().out
 

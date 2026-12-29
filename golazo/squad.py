@@ -122,10 +122,7 @@ def player_lines(
         # Every count that the match feed and the roster both carry. Both cover this season's league
         # matches only, so the window can have more only when the roster is behind.
         behind = entry is not None and (
-            goals > entry.goals
-            or assists > entry.assists
-            or shots > entry.shots
-            or sot > entry.shots_on_target
+            goals > entry.goals or assists > entry.assists or shots > entry.shots or sot > entry.shots_on_target
         )
         lines.append(
             PlayerLine(
@@ -145,18 +142,14 @@ def player_lines(
                 season_sot=entry.shots_on_target if entry else None,
                 goal_share=entry.goals / squad_goals if entry and squad_goals else None,
                 sot_share=entry.shots_on_target / squad_sot if entry and squad_sot else None,
-                figure=scorer_figure(goals90, sot90, goals_per_sot)
-                * minutes
-                / (minutes + SHRINK_MINUTES),
+                figure=scorer_figure(goals90, sot90, goals_per_sot) * minutes / (minutes + SHRINK_MINUTES),
                 roster_behind=behind,
             )
         )
     return lines
 
 
-def eleven(
-    window: Sequence[Summary], team: str, current: Summary, lines: Sequence[PlayerLine]
-) -> Eleven:
+def eleven(window: Sequence[Summary], team: str, current: Summary, lines: Sequence[PlayerLine]) -> Eleven:
     """lines are that window's player_lines. With none, as in an empty window, missing and new are ()."""
     ranked = sorted(lines, key=lambda line: (-line.starts, -line.minutes_share, line.name))
     usual = tuple(line.athlete_id for line in ranked[:11])

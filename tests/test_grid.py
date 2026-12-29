@@ -2,12 +2,34 @@ import pytest
 
 from golazo.grid import markets, score_grid
 
-BASELINE = dict(home=0.2098, draw=0.2400, away=0.5502, home_by_2=0.072, home_by_1=0.138,
-                away_by_1=0.247, away_by_2=0.303, over15=0.742, over25=0.494, over35=0.275,
-                btts=0.501, fails=0.4498)
-ADJUSTED = dict(home=0.224, draw=0.259, away=0.517, home_by_2=0.075, home_by_1=0.149,
-                away_by_1=0.251, away_by_2=0.266, over15=0.696, over25=0.436, over35=0.226,
-                btts=0.464, fails=0.483)
+BASELINE = dict(
+    home=0.2098,
+    draw=0.2400,
+    away=0.5502,
+    home_by_2=0.072,
+    home_by_1=0.138,
+    away_by_1=0.247,
+    away_by_2=0.303,
+    over15=0.742,
+    over25=0.494,
+    over35=0.275,
+    btts=0.501,
+    fails=0.4498,
+)
+ADJUSTED = dict(
+    home=0.224,
+    draw=0.259,
+    away=0.517,
+    home_by_2=0.075,
+    home_by_1=0.149,
+    away_by_1=0.251,
+    away_by_2=0.266,
+    over15=0.696,
+    over25=0.436,
+    over35=0.226,
+    btts=0.464,
+    fails=0.483,
+)
 
 
 @pytest.mark.parametrize("rates, expected", [((0.95, 1.70), BASELINE), ((0.9025, 1.5181), ADJUSTED)])

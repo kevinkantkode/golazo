@@ -83,23 +83,17 @@ def validate(
         # A malformed line may be the missing ruling, or part of a net move, so neither can be
         # judged. Saying so tells the judge to check both before its one correction.
         problems.append(
-            "rulings.md: not checked while a line is malformed:"
-            " that every proposal has a ruling, and the net caps"
+            "rulings.md: not checked while a line is malformed: that every proposal has a ruling, and the net caps"
         )
         raise GolazoError("\n".join(problems))
     problems += [f"rulings.md: no ruling for {ref}" for ref in proposals if ref not in ruled]
-    factors = {
-        target: prod((1 + size / 100 for size in sizes), start=1.0)
-        for target, sizes in moves.items()
-    }
+    factors = {target: prod((1 + size / 100 for size in sizes), start=1.0) for target, sizes in moves.items()}
     for target, factor in factors.items():
         move, cap = (factor - 1) * 100, NET_CAPS[target]
         # 1.1 - 1 is not exactly 0.1, and a move of exactly the cap is allowed.
         # Eleven digits show any excess past the tolerance, so a refused move never reads as the cap.
         if abs(move) > cap + 1e-9:
-            problems.append(
-                f"rulings.md: net move on {target} is {move:+.11g}%, over the cap of {cap:g}"
-            )
+            problems.append(f"rulings.md: net move on {target} is {move:+.11g}%, over the cap of {cap:g}")
     if problems:
         raise GolazoError("\n".join(problems))
     return Applied(factors["home_rate"], factors["away_rate"], factors["tempo"], tuple(given))

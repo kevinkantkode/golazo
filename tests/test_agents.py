@@ -121,7 +121,10 @@ def test_the_workers_are_told_what_check_holds_their_lines_to():
     assert "A fact whose statement begins with the opponent's name does not count for this" in gatherer
     assert "begin the statement with the opponent's name" in gatherer
     # check knows the opponent only by the name in match.json, which the sheet's heading repeats.
-    assert "Give that name exactly as the sheet has it in the opponent's own `##` heading, and do not shorten it" in gatherer
+    assert (
+        "Give that name exactly as the sheet has it in the opponent's own `##` heading, and do not shorten it"
+        in gatherer
+    )
     assert "FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>" in wildcard
     # The match-reader quotes the lines that live.py prints under this heading, and check compares the two.
     assert f"one `CHANGE` line for each line under `{live.SUBSTITUTIONS}` in `live.md`" in reader
@@ -184,7 +187,9 @@ def test_the_judge_is_told_what_check_holds_the_read_to():
     assert f"{first}, {second} and {third} have at most {formats.READ_FIGURES} figures between them." in step
     # What check does with a list and with a heading of the judge's own, or a read by the rules is refused.
     assert "A paragraph is the lines between two blank lines, its bullets included." in step
-    assert "Leave the last one out when you have nothing to write under it. Begin no other line there with `### `." in step
+    assert (
+        "Leave the last one out when you have nothing to write under it. Begin no other line there with `### `." in step
+    )
     # The form it is told to write a record in is the one that counts as one figure.
     [record] = re.findall(r"a record written as `(.+?)`", step)
     assert formats.figures(record) == [record]
@@ -262,7 +267,10 @@ def test_the_workers_name_the_live_labels_as_the_code_prints_them():
         assert f"`{start}` line" in judge and f'f"{start} {printed}' in price_source, start
     for change in ("no longer sent off", "substitution no longer listed"):
         assert f"`CHANGED {change}: <team> " in judge and f'f"{change}: {{' in live_source, change
-    assert "`CHANGED score <home>-<away> to <home>-<away>`" in judge and 'f"score {old[0]}-{old[1]} to {new[0]}-{new[1]}"' in live_source
+    assert (
+        "`CHANGED score <home>-<away> to <home>-<away>`" in judge
+        and 'f"score {old[0]}-{old[1]} to {new[0]}-{new[1]}"' in live_source
+    )
 
 
 def test_the_workers_are_told_what_shot_xg_is_and_what_it_is_not():
@@ -477,7 +485,9 @@ def test_the_skill_runs_every_command_on_both_paths():
     assert finish.index("Run `golazo check <run>`") < finish.index("Run `golazo record <run>`")
     assert "nothing this prints ends the run, and no worker is sent back for it." in finish
     assert "The one at Finish ends no run and sends no worker back." in finish
-    assert "When `golazo check` printed problems in step 2, give him every line after that path, word for word." in finish
+    assert (
+        "When `golazo check` printed problems in step 2, give him every line after that path, word for word." in finish
+    )
 
 
 def test_the_skill_describes_what_the_commands_print():

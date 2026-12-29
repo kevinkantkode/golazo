@@ -53,13 +53,16 @@ def test_parse_case(tmp_path):
     case = formats.parse_case(write(tmp_path, "case-home.md", CASE))
     assert (case.brief, case.event_id, case.kill) == ("home", "401878735", "the striker starts")
     first, second = case.proposals
-    assert first == formats.Proposal("case-home.md", 1, 2, "away_rate", -6.0, "lineup",
-                                     "first-choice striker out, 82% of minutes", "sheet: Eleven")
+    assert first == formats.Proposal(
+        "case-home.md", 1, 2, "away_rate", -6.0, "lineup", "first-choice striker out, 82% of minutes", "sheet: Eleven"
+    )
     assert (second.index, second.line, second.target, second.size, second.kind) == (2, 3, "home_rate", 5.0, "context")
 
 
 def test_a_thin_case(tmp_path):
-    case = formats.parse_case(write(tmp_path, "case-open.md", "CASE open 401878735\nPROPOSE NONE\n\nThin.\n\nKILL | x\n"))
+    case = formats.parse_case(
+        write(tmp_path, "case-open.md", "CASE open 401878735\nPROPOSE NONE\n\nThin.\n\nKILL | x\n")
+    )
     assert case.proposals == () and case.kill == "x"
 
 
@@ -95,7 +98,9 @@ def test_structural_errors(tmp_path):
     assert "brief" in case_error(tmp_path, "CASE sideways 1\nPROPOSE NONE\n")
     four = "CASE home 1\n" + "PROPOSE away_rate -1 lineup | a | sheet: Style\n" * 4
     assert case_error(tmp_path, four).startswith("case-home.md:5: ")
-    assert "PROPOSE NONE" in case_error(tmp_path, "CASE home 1\nPROPOSE NONE\nPROPOSE away_rate -1 lineup | a | sheet: Style\n")
+    assert "PROPOSE NONE" in case_error(
+        tmp_path, "CASE home 1\nPROPOSE NONE\nPROPOSE away_rate -1 lineup | a | sheet: Style\n"
+    )
     assert "no PROPOSE" in case_error(tmp_path, "CASE home 1\n\nJust prose.\n")
 
 
@@ -119,9 +124,11 @@ def test_legal(brief, target, size, kind, live, expected):
 
 
 def test_parse_rulings(tmp_path):
-    text = ("# a comment\n\n"
-            "RULING accept away_rate -6 lineup | 82% of minutes | case-home.md#1\n"
-            "RULING shrink tempo -3 tactics | small sample | case-tight.md#1\n")
+    text = (
+        "# a comment\n\n"
+        "RULING accept away_rate -6 lineup | 82% of minutes | case-home.md#1\n"
+        "RULING shrink tempo -3 tactics | small sample | case-tight.md#1\n"
+    )
     first, second = formats.parse_rulings(write(tmp_path, "rulings.md", text))
     assert first == formats.Ruling(3, "accept", "away_rate", -6.0, "lineup", "82% of minutes", "case-home.md", 1)
     assert (second.line, second.verdict, second.case, second.index) == (4, "shrink", "case-tight.md", 1)
@@ -144,9 +151,11 @@ def test_bad_ruling_lines(tmp_path, line):
 
 
 def test_every_bad_ruling_line_is_reported(tmp_path):
-    text = ("RULING maybe away_rate -6 lineup | a | case-home.md#1\n"
-            "RULING accept tempo -5 tactics | a | case-tight.md#1\n"
-            "The home case is stronger.\n")
+    text = (
+        "RULING maybe away_rate -6 lineup | a | case-home.md#1\n"
+        "RULING accept tempo -5 tactics | a | case-tight.md#1\n"
+        "The home case is stronger.\n"
+    )
     with pytest.raises(GolazoError) as err:
         formats.parse_rulings(write(tmp_path, "rulings.md", text))
     first, second = str(err.value).split("\n")
@@ -155,22 +164,30 @@ def test_every_bad_ruling_line_is_reported(tmp_path):
 
 
 def test_parse_notes(tmp_path):
-    text = ("NOTES Crystal Palace 401878735\n"
-            "FACT availability confirmed | Eddie Nketiah out, hamstring | Club site, https://example.test/a | 2026-12-26\n"
-            "FACT selection reported | expected eleven: A, B, C | Paper, https://example.test/b | 2026-12-27\n"
-            "QUIET manager | no change this season\n"
-            "QUIET player-xg | no open page has it\n")
+    text = (
+        "NOTES Crystal Palace 401878735\n"
+        "FACT availability confirmed | Eddie Nketiah out, hamstring | Club site, https://example.test/a | 2026-12-26\n"
+        "FACT selection reported | expected eleven: A, B, C | Paper, https://example.test/b | 2026-12-27\n"
+        "QUIET manager | no change this season\n"
+        "QUIET player-xg | no open page has it\n"
+    )
     notes = parse_notes(write(tmp_path, "notes-home.md", text))
     assert (notes.team, notes.event_id) == ("Crystal Palace", "401878735")
-    assert notes.facts[0] == formats.Fact("availability", "confirmed", "Eddie Nketiah out, hamstring",
-                                          "Club site, https://example.test/a", "2026-12-26")
+    assert notes.facts[0] == formats.Fact(
+        "availability", "confirmed", "Eddie Nketiah out, hamstring", "Club site, https://example.test/a", "2026-12-26"
+    )
     assert notes.quiet == (("manager", "no change this season"), ("player-xg", "no open page has it"))
 
 
 @pytest.mark.parametrize(
     "line",
-    ["FACT mood confirmed | a | b | c", "FACT availability rumoured | a | b | c",
-     "FACT availability confirmed | a | b", "QUIET mood | nothing", "They look confident."],
+    [
+        "FACT mood confirmed | a | b | c",
+        "FACT availability rumoured | a | b | c",
+        "FACT availability confirmed | a | b",
+        "QUIET mood | nothing",
+        "They look confident.",
+    ],
 )
 def test_bad_notes_lines(tmp_path, line):
     with pytest.raises(GolazoError, match=r"^notes-home\.md:2: "):
@@ -178,30 +195,36 @@ def test_bad_notes_lines(tmp_path, line):
 
 
 def test_parse_sofar(tmp_path):
-    text = ("SOFAR 401878735 60 0-0\n"
-            "CHANGE 56' Arsenal: Jurriën Timber (D) for Ben White (RB) | forced | Booked at 48', withdrawn.\n\n"
-            "Chances by period\nArsenal had three shots on target before the interval.\n")
+    text = (
+        "SOFAR 401878735 60 0-0\n"
+        "CHANGE 56' Arsenal: Jurriën Timber (D) for Ben White (RB) | forced | Booked at 48', withdrawn.\n\n"
+        "Chances by period\nArsenal had three shots on target before the interval.\n"
+    )
     sofar = parse_sofar(write(tmp_path, "match-so-far.md", text))
     assert (sofar.event_id, sofar.minute, sofar.home_goals, sofar.away_goals) == ("401878735", 60, 0, 0)
-    assert sofar.changes == (formats.Change(
-        2, "56' Arsenal: Jurriën Timber (D) for Ben White (RB)", "forced", "Booked at 48', withdrawn."
-    ),)
+    assert sofar.changes == (
+        formats.Change(2, "56' Arsenal: Jurriën Timber (D) for Ben White (RB)", "forced", "Booked at 48', withdrawn."),
+    )
     with pytest.raises(GolazoError, match=r"^match-so-far\.md:2: .*label"):
         parse_sofar(write(tmp_path, "match-so-far.md", "SOFAR 1 60 0-0\nCHANGE 56' Arsenal: a for b | brave | c\n"))
 
 
 def test_parse_wildcard(tmp_path):
-    text = ("WILDCARD 401878735 against away\n"
-            "FRAGILE Scoring | goals minus xG -3.87 against, Arsenal's goals against likely to rise"
-            " | conceding far fewer than the chances allowed\n"
-            "ROUTE\nPalace sit deep and score from a set piece.\n")
+    text = (
+        "WILDCARD 401878735 against away\n"
+        "FRAGILE Scoring | goals minus xG -3.87 against, Arsenal's goals against likely to rise"
+        " | conceding far fewer than the chances allowed\n"
+        "ROUTE\nPalace sit deep and score from a set piece.\n"
+    )
     wild = formats.parse_wildcard(write(tmp_path, "wildcard.md", text))
     assert (wild.event_id, wild.against) == ("401878735", "away")
-    assert wild.fragile == ((
-        "Scoring",
-        "goals minus xG -3.87 against, Arsenal's goals against likely to rise",
-        "conceding far fewer than the chances allowed",
-    ),)
+    assert wild.fragile == (
+        (
+            "Scoring",
+            "goals minus xG -3.87 against, Arsenal's goals against likely to rise",
+            "conceding far fewer than the chances allowed",
+        ),
+    )
     assert wild.route == "Palace sit deep and score from a set piece."
 
 
@@ -210,7 +233,10 @@ def test_parse_wildcard(tmp_path):
     [
         ("WILDCARD 1 against nobody\nROUTE\nText.\n", "against"),
         ("WILDCARD 1 against away\nFRAGILE Vibes | a | b\nROUTE\nText.\n", "section"),
-        ("WILDCARD 1 against away\n" + "FRAGILE Scoring | a, could go either way | b\n" * 4 + "ROUTE\nText.\n", "three"),
+        (
+            "WILDCARD 1 against away\n" + "FRAGILE Scoring | a, could go either way | b\n" * 4 + "ROUTE\nText.\n",
+            "three",
+        ),
         ("WILDCARD 1 against away\nFRAGILE Scoring | a, could go either way | b\n", "ROUTE"),
         ("WILDCARD 1 against away\nROUTE\n", "route"),
         ("WILDCARD 1 against away\nROUTE\n" + "word " * 251, "250"),
@@ -228,7 +254,10 @@ def test_a_fragile_line_ends_its_second_field_with_a_direction(tmp_path, directi
     [flag] = formats.parse_wildcard(write(tmp_path, "wildcard.md", text.format(figure))).fragile
     assert flag == ("Scoring", figure, "b")
     for without in (
-        "Arsenal 0.88 goals", f"{direction}, Arsenal 0.88 goals", "Arsenal's goals likely to drop", f"un{direction}"
+        "Arsenal 0.88 goals",
+        f"{direction}, Arsenal 0.88 goals",
+        "Arsenal's goals likely to drop",
+        f"un{direction}",
     ):
         with pytest.raises(GolazoError) as err:
             formats.parse_wildcard(write(tmp_path, "wildcard.md", text.format(without)))
@@ -242,9 +271,16 @@ def test_a_fragile_line_ends_its_second_field_with_a_direction(tmp_path, directi
 
 
 def run_folder(tmp_path, state="pre-confirmed"):
-    match = {"event_id": "401878735", "league": "eng.1", "home": {"id": "384", "name": "Crystal Palace"},
-             "away": {"id": "359", "name": "Arsenal"}, "kickoff_utc": "2026-12-27T19:00:00+00:00",
-             "venue": "Selhurst Park", "state": state, "opened_utc": "2026-12-27T17:55:00+00:00"}
+    match = {
+        "event_id": "401878735",
+        "league": "eng.1",
+        "home": {"id": "384", "name": "Crystal Palace"},
+        "away": {"id": "359", "name": "Arsenal"},
+        "kickoff_utc": "2026-12-27T19:00:00+00:00",
+        "venue": "Selhurst Park",
+        "state": state,
+        "opened_utc": "2026-12-27T17:55:00+00:00",
+    }
     (tmp_path / "match.json").write_text(json.dumps(match))
     (tmp_path / "baseline.json").write_text(json.dumps(BASELINE))
     if state.startswith("live-"):
@@ -254,8 +290,15 @@ def run_folder(tmp_path, state="pre-confirmed"):
 
 
 def write_state(run, minute, score):
-    state = {"minute": minute, "home_goals": score[0], "away_goals": score[1], "reds": [0, 0], "sent_off": [],
-             "substitutions": [], "on_pitch": {"home": [], "away": []}}
+    state = {
+        "minute": minute,
+        "home_goals": score[0],
+        "away_goals": score[1],
+        "reds": [0, 0],
+        "sent_off": [],
+        "substitutions": [],
+        "on_pitch": {"home": [], "away": []},
+    }
     (run / "live.json").write_text(json.dumps(state))
     substitute(run)
 
@@ -327,20 +370,38 @@ def test_a_size_over_its_cap_is_left_to_the_judge(tmp_path):
 @pytest.mark.parametrize(
     "line",
     [
-        "propose away_rate -6 lineup | a | sheet: Style", "- PROPOSE away_rate -6 lineup | a | sheet: Style",
-        "  PROPOSE away_rate -6 lineup | a | sheet: Style", "1. Propose away_rate -6 lineup | a | sheet: Style",
-        "**PROPOSE** away_rate -6 lineup | a | sheet: Style", "PROPOSE: away_rate -6 lineup | a | sheet: Style",
-        "PROPOSE  away_rate -6 lineup | a | sheet: Style", "PROPOSE away_rate -6 lineup |  | sheet: Style",
-        "PROPOSE away_rate -6 lineup | a |", "PROPOSE away_rate -6 lineup\t|\ta\t|\tsheet: Style",
-        "PROPOSE NONE", "CASE home 1", "KILL", "KILL | a | b", "KILL: the striker starts",
-        "Kill | the striker starts", "__KILL__ | the striker starts",
-        "a) PROPOSE home_rate +5 context | x | sheet: Style", "Proposal 2: PROPOSE home_rate +5 context | x | sheet: Style",
-        "I PROPOSE home_rate +5 context | x | sheet: Style", "PROPOSED home_rate +5 context | x | sheet: Style",
-        "PROPOSAL home_rate +5 context | x | sheet: Style", "PROPOSE1 home_rate +5 context | x | sheet: Style",
-        "home_rate +5 context | x | sheet: Style", "Home_Rate +5 context | x | sheet: Style", "propose home_rate +5 context",
-        "Propose home_rate +5 context - x - y", "Proposal 2: home_rate +5 context - x - y",
-        "PROPOSED home_rate +5 context", "Propose `tempo` \u22125 tactics",
-        "My KILL | the striker starts", "The CASE home 1 | again",
+        "propose away_rate -6 lineup | a | sheet: Style",
+        "- PROPOSE away_rate -6 lineup | a | sheet: Style",
+        "  PROPOSE away_rate -6 lineup | a | sheet: Style",
+        "1. Propose away_rate -6 lineup | a | sheet: Style",
+        "**PROPOSE** away_rate -6 lineup | a | sheet: Style",
+        "PROPOSE: away_rate -6 lineup | a | sheet: Style",
+        "PROPOSE  away_rate -6 lineup | a | sheet: Style",
+        "PROPOSE away_rate -6 lineup |  | sheet: Style",
+        "PROPOSE away_rate -6 lineup | a |",
+        "PROPOSE away_rate -6 lineup\t|\ta\t|\tsheet: Style",
+        "PROPOSE NONE",
+        "CASE home 1",
+        "KILL",
+        "KILL | a | b",
+        "KILL: the striker starts",
+        "Kill | the striker starts",
+        "__KILL__ | the striker starts",
+        "a) PROPOSE home_rate +5 context | x | sheet: Style",
+        "Proposal 2: PROPOSE home_rate +5 context | x | sheet: Style",
+        "I PROPOSE home_rate +5 context | x | sheet: Style",
+        "PROPOSED home_rate +5 context | x | sheet: Style",
+        "PROPOSAL home_rate +5 context | x | sheet: Style",
+        "PROPOSE1 home_rate +5 context | x | sheet: Style",
+        "home_rate +5 context | x | sheet: Style",
+        "Home_Rate +5 context | x | sheet: Style",
+        "propose home_rate +5 context",
+        "Propose home_rate +5 context - x - y",
+        "Proposal 2: home_rate +5 context - x - y",
+        "PROPOSED home_rate +5 context",
+        "Propose `tempo` \u22125 tactics",
+        "My KILL | the striker starts",
+        "The CASE home 1 | again",
     ],
 )
 def test_a_near_miss_is_an_error_and_not_prose(tmp_path, line):
@@ -349,11 +410,13 @@ def test_a_near_miss_is_an_error_and_not_prose(tmp_path, line):
 
 
 def test_ordinary_prose_may_start_with_a_keyword(tmp_path):
-    prose = "Case closed.\nProposed sizes are small.\nKill the tempo and Palace win.\n" \
-            "The home_rate +5 rests on his minutes.\nI propose nothing else.\n" \
-            "Proposed temporary changes of shape.\nProposing tempo down is fair.\n" \
-            "Proposals: temporarily, Palace sit deep.\nProposed tempo cuts are small.\n" \
-            "**Proposal.** Tempo goes down because both sides sit deep.\n"
+    prose = (
+        "Case closed.\nProposed sizes are small.\nKill the tempo and Palace win.\n"
+        "The home_rate +5 rests on his minutes.\nI propose nothing else.\n"
+        "Proposed temporary changes of shape.\nProposing tempo down is fair.\n"
+        "Proposals: temporarily, Palace sit deep.\nProposed tempo cuts are small.\n"
+        "**Proposal.** Tempo goes down because both sides sit deep.\n"
+    )
     case = formats.parse_case(write(tmp_path, "case-home.md", f"CASE home 1\n{GOOD_LINE}\n{prose}KILL | x\n"))
     assert len(case.proposals) == 1 and case.kill == "x"
     sofar = parse_sofar(write(tmp_path, "match-so-far.md", "SOFAR 1 60 0-0\nChange of shape at 56'.\n"))
@@ -362,8 +425,15 @@ def test_ordinary_prose_may_start_with_a_keyword(tmp_path):
 
 @pytest.mark.parametrize(
     "line",
-    ["a) propose homerate +5 context | x | sheet: Style", "My kill | x", "| a | table |", "|---|---|", "# Home | away",
-     "a) PROPOSE home_rate +5 context|x|y", "Shots: 5 |"],
+    [
+        "a) propose homerate +5 context | x | sheet: Style",
+        "My kill | x",
+        "| a | table |",
+        "|---|---|",
+        "# Home | away",
+        "a) PROPOSE home_rate +5 context|x|y",
+        "Shots: 5 |",
+    ],
 )
 def test_a_bar_is_refused_in_the_prose_of_a_case(tmp_path, line):
     message = case_error(tmp_path, f"CASE home 1\n{GOOD_LINE}\n\n{line}\n")
@@ -437,7 +507,7 @@ def test_an_empty_field_anywhere_is_an_error(tmp_path, parse, line):
     bad = [f"{line} |", f"{line} | "]
     for at in range(1, len(parts)):
         bad.append(" | ".join(parts[:at]) + " | | " + " | ".join(parts[at:]))
-        bad.append(" | ".join([*parts[:at], "", *parts[at + 1:]]))
+        bad.append(" | ".join([*parts[:at], "", *parts[at + 1 :]]))
     for text in bad:
         with pytest.raises(GolazoError, match=r"^file\.md:3: "):
             parse(write(tmp_path, "file.md", f"{head}{text}\n{tail}"))
@@ -481,9 +551,7 @@ def test_a_second_kill_line(tmp_path):
     assert message == "case-home.md:4: a second KILL line"
 
 
-@pytest.mark.parametrize(
-    "parse", [formats.parse_case, parse_notes, parse_sofar, formats.parse_wildcard]
-)
+@pytest.mark.parametrize("parse", [formats.parse_case, parse_notes, parse_sofar, formats.parse_wildcard])
 @pytest.mark.parametrize("text", ["", " \n\r\n", "# a comment\n"])
 def test_a_file_without_its_first_line(tmp_path, parse, text):
     with pytest.raises(GolazoError, match=r"^file\.md:1: .*'[A-Z]+ <"):
@@ -525,10 +593,16 @@ def test_more_bad_ruling_lines(tmp_path, line):
 
 @pytest.mark.parametrize(
     "line",
-    ["fact availability confirmed | a | b | 2026-12-26", "FACT availability confirmed | a | b | 26 December",
-     "FACT availability confirmed | a | b | 20261226", "FACT availability confirmed | a | b | c | 2026-12-26",
-     "FACT availability confirmed |  | b | 2026-12-26", "QUIET manager", "QUIET manager | a | b",
-     "NOTES Arsenal 1"],
+    [
+        "fact availability confirmed | a | b | 2026-12-26",
+        "FACT availability confirmed | a | b | 26 December",
+        "FACT availability confirmed | a | b | 20261226",
+        "FACT availability confirmed | a | b | c | 2026-12-26",
+        "FACT availability confirmed |  | b | 2026-12-26",
+        "QUIET manager",
+        "QUIET manager | a | b",
+        "NOTES Arsenal 1",
+    ],
 )
 def test_more_bad_notes_lines(tmp_path, line):
     with pytest.raises(GolazoError, match=r"^notes-home\.md:2: "):
@@ -538,9 +612,15 @@ def test_more_bad_notes_lines(tmp_path, line):
 @pytest.mark.parametrize(
     "line",
     # The four fields of the form before this one, too few, an empty one, the keyword in small letters.
-    ["CHANGE 56 Arsenal | a | forced | b", "CHANGE 56' Arsenal: a for b | forced", "CHANGE | forced | b",
-     "CHANGE 56' Arsenal: a for b | brave | c", "change 56' Arsenal: a for b | forced | c", "SOFAR 1 60 0-0",
-     f"CHANGE {'9' * 5000} | forced"],
+    [
+        "CHANGE 56 Arsenal | a | forced | b",
+        "CHANGE 56' Arsenal: a for b | forced",
+        "CHANGE | forced | b",
+        "CHANGE 56' Arsenal: a for b | brave | c",
+        "change 56' Arsenal: a for b | forced | c",
+        "SOFAR 1 60 0-0",
+        f"CHANGE {'9' * 5000} | forced",
+    ],
 )
 def test_bad_change_lines(tmp_path, line):
     with pytest.raises(GolazoError, match=r"^match-so-far\.md:2: "):
@@ -587,8 +667,12 @@ def test_check_outside_a_run_folder(tmp_path, capsys):
 
 def test_check_lists_every_bad_line_of_a_file(tmp_path, capsys):
     run = run_folder(tmp_path)
-    write(run, "case-home.md", "CASE home 401878735\nPROPOSE away_rate 6 lineup | a | sheet: Style\n"
-                               "PROPOSE goals -6 lineup | a | sheet: Style\nPROPOSE away_rate +6 lineup | a | sheet: Style\n\nKILL: x\n")
+    write(
+        run,
+        "case-home.md",
+        "CASE home 401878735\nPROPOSE away_rate 6 lineup | a | sheet: Style\n"
+        "PROPOSE goals -6 lineup | a | sheet: Style\nPROPOSE away_rate +6 lineup | a | sheet: Style\n\nKILL: x\n",
+    )
     problems = formats.check_run(run)
     assert [p.split(" ")[0] for p in problems] == [f"case-home.md:{n}:" for n in (2, 3, 6, 4)]
     assert "size" in problems[0] and "target" in problems[1]
@@ -612,12 +696,20 @@ def test_check_lists_the_bad_lines_of_every_file(tmp_path):
     [
         # A bad first line does not hide the lines under it, nor itself when it is a machine line.
         ("case-home.md", "CASE home\nPROPOSE away_rate 6 lineup | a | sheet: Style\nKILL | x\n", [1, 2]),
-        ("case-home.md", "PROPOSE away_rate 6 lineup | a | sheet: Style\nPROPOSE home_rate -6 lineup | a | sheet: Style\nKILL | x\n", [1, 1, 2]),
+        (
+            "case-home.md",
+            "PROPOSE away_rate 6 lineup | a | sheet: Style\nPROPOSE home_rate -6 lineup | a | sheet: Style\nKILL | x\n",
+            [1, 1, 2],
+        ),
         ("case-home.md", "# Home\nCASE home 401878735\nPROPOSE NONE\nKILL | x\n", [1, 2]),
         ("case-home.md", "CASE sideways 999\nPROPOSE NONE\nKILL | x\n", [1, 1]),
         # A malformed PROPOSE still counts as one: no "no PROPOSE line" beside it, and it has a place in the limit.
         ("case-home.md", "CASE home 401878735\npropose away_rate -6 lineup | a | sheet: Style\nKILL | x\n", [2]),
-        ("case-home.md", "CASE home 401878735\nPROPOSE x\n" + "PROPOSE away_rate -1 lineup | a | sheet: Style\n" * 3 + "KILL | x\n", [2, 5]),
+        (
+            "case-home.md",
+            "CASE home 401878735\nPROPOSE x\n" + "PROPOSE away_rate -1 lineup | a | sheet: Style\n" * 3 + "KILL | x\n",
+            [2, 5],
+        ),
         ("case-home.md", "CASE home 401878735\n\nProse.\nKILL\n", [4, 1]),
         ("case-home.md", "", [1]),
         ("notes-away.md", f"NOTES Arsenal 401878735\nFACT mood confirmed | a | b | c\nProse.\n{NOTHING_FOUND}", [2, 3]),
@@ -690,11 +782,18 @@ def test_a_fact_about_the_opponent_does_not_cover_its_topic(tmp_path):
         ]
     # However the line is spaced: the parser takes these two as facts.
     theirs = problems("Arsenal: Bukayo Saka out, thigh")
-    for line in ("FACT availability reported  | Arsenal: a | b | 2026-12-26", "FACT availability reported |  Arsenal: a | b | 2026-12-26"):
+    for line in (
+        "FACT availability reported  | Arsenal: a | b | 2026-12-26",
+        "FACT availability reported |  Arsenal: a | b | 2026-12-26",
+    ):
         write(run, "notes-home.md", f"NOTES Crystal Palace 401878735\n{rest}{line}\n")
         assert formats.check_run(run) == theirs
     # A refused line about the opponent leaves the topic open as well, and the worker hears of both at once.
-    write(run, "notes-home.md", f"NOTES Crystal Palace 401878735\n{rest}- FACT availability reported | Arsenal: a | b | 2026-12-26\n")
+    write(
+        run,
+        "notes-home.md",
+        f"NOTES Crystal Palace 401878735\n{rest}- FACT availability reported | Arsenal: a | b | 2026-12-26\n",
+    )
     bullet, open_topic = formats.check_run(run)
     assert bullet.startswith("notes-home.md:5: expected a FACT or a QUIET line") and [open_topic] == theirs
     # Named later in the statement, or as the start of a longer word, it is this team's own fact.
@@ -711,8 +810,15 @@ def test_a_fact_about_the_opponent_does_not_cover_its_topic(tmp_path):
 def live_folder(tmp_path):
     """Minute 60, 0-2, as the live command leaves it."""
     run = write_run(tmp_path, state="live-60", cases=NO_CASES, wildcard=None)
-    state = {"minute": 60, "home_goals": 0, "away_goals": 2, "reds": [0, 1], "sent_off": [], "substitutions": [],
-             "on_pitch": {"home": [], "away": []}}
+    state = {
+        "minute": 60,
+        "home_goals": 0,
+        "away_goals": 2,
+        "reds": [0, 1],
+        "sent_off": [],
+        "substitutions": [],
+        "on_pitch": {"home": [], "away": []},
+    }
     (run / "live.json").write_text(json.dumps(state))
     substitute(run)
     return run
@@ -753,8 +859,11 @@ def test_check_holds_each_change_line_to_a_substitution_in_live_md(tmp_path):
     # A slip in the copy is one mistake. Its line says what live.md has: here the minute lost its mark,
     # a position was guessed, and a name was shortened.
     for at, right in ((2, TIMBER), (3, HINCAPIE), (4, LARSEN)):
-        for slip in (right.replace("'", "", 1), right.replace("(unknown)", "(F)").replace("(D)", "(CB)"),
-                     right.replace("Jurriën ", "").replace("Piero ", "").replace("Jørgen Strand ", "")):
+        for slip in (
+            right.replace("'", "", 1),
+            right.replace("(unknown)", "(F)").replace("(D)", "(CB)"),
+            right.replace("Jurriën ", "").replace("Piero ", "").replace("Jørgen Strand ", ""),
+        ):
             assert slip != right
             assert problems(whole.replace(right, slip)) == [
                 word_for_word(at, slip) + f"; without a CHANGE line: {right}"
@@ -777,7 +886,8 @@ def test_check_holds_each_change_line_to_a_substitution_in_live_md(tmp_path):
     assert label.startswith("match-so-far.md:4: unknown label 'brave'")
     # The worker has one correction, so a substitution left out is named beside any other problem.
     assert problems(change(TIMBER) + brave) == [
-        label.replace(":4:", ":3:"), f"match-so-far.md:1: no CHANGE line for {HINCAPIE}"
+        label.replace(":4:", ":3:"),
+        f"match-so-far.md:1: no CHANGE line for {HINCAPIE}",
     ]
     # Nor does a bad label hide what its own line quotes: a line quoted twice, and an invented one.
     again = change(TIMBER).replace("forced", "brave")
@@ -786,7 +896,8 @@ def test_check_holds_each_change_line_to_a_substitution_in_live_md(tmp_path):
         f"match-so-far.md:3: a second CHANGE line for {TIMBER!r}; without a CHANGE line: {HINCAPIE}",
     ]
     assert problems(whole + change(invented).replace("forced", "brave")) == [
-        label.replace(":4:", ":5:"), word_for_word(5, invented)
+        label.replace(":4:", ":5:"),
+        word_for_word(5, invented),
     ]
     # A line in the form before this one is refused for its form, and may be the one that looks left out.
     [form] = problems(change(TIMBER) + change(HINCAPIE) + "CHANGE 67 Crystal Palace | a | forced | b\n")
@@ -827,9 +938,7 @@ def test_check_names_a_live_md_it_cannot_use(tmp_path):
     [problem] = formats.check_run(run)
     assert problem.startswith("live.md cannot be read: ") and problem.endswith(f"; {NEW_RUN}")
     (run / "live.md").write_text("LIVE 401878735 60 0-2\n\n## Events\n\nnone\n")
-    assert formats.check_run(run) == [
-        f"live.md is not as golazo live writes it (no Substitutions section); {NEW_RUN}"
-    ]
+    assert formats.check_run(run) == [f"live.md is not as golazo live writes it (no Substitutions section); {NEW_RUN}"]
     (run / "live.md").unlink()
     assert formats.check_run(run) == [f"live.md is missing; {NEW_RUN}"]
 
@@ -937,8 +1046,18 @@ def test_the_sources_a_proposal_may_cite(tmp_path, state, sources):
 @pytest.mark.parametrize("state, files", [("pre-expected", NOTES), ("live-60", [*NOTES, *LIVE_FILES])])
 @pytest.mark.parametrize(
     "source",
-    ["sheet: Arsenal", "sheet: scoring", "sheet:Scoring", "sheet: Scoring, Timing", "Scoring", "sheet.md", "b",
-     "case-away.md", "../notes-home.md", "notes-home.md, sheet: Players"],
+    [
+        "sheet: Arsenal",
+        "sheet: scoring",
+        "sheet:Scoring",
+        "sheet: Scoring, Timing",
+        "Scoring",
+        "sheet.md",
+        "b",
+        "case-away.md",
+        "../notes-home.md",
+        "notes-home.md, sheet: Players",
+    ],
 )
 def test_a_proposal_may_cite_nothing_else(tmp_path, source, state, files):
     run = run_folder(tmp_path, state=state)
@@ -1104,7 +1223,9 @@ def test_a_name_with_a_number_in_it_is_not_a_figure(tmp_path):
 )
 def test_the_prices_of_a_read_are_those_of_priced_md(tmp_path, heading, text, wrong):
     faults = read_faults(tmp_path, under(heading, text))
-    assert [fault.split(": ", 1)[1] for fault in faults] == [f"{figure} is not a figure of priced.md" for figure in wrong]
+    assert [fault.split(": ", 1)[1] for fault in faults] == [
+        f"{figure} is not a figure of priced.md" for figure in wrong
+    ]
     live_read = under(heading, text, LIVE_READ)
     assert len(read_faults(tmp_path, live_read, state="live-60")) == len(wrong)
 
@@ -1121,10 +1242,17 @@ def test_check_counts_the_third_real_read_as_the_design_does():
     third = runs / "2026-12-30-aston-villa-v-liverpool" / "071740-pre-expected"
     said = [line for line in formats.check_run(third) if line.startswith("read.md:")]
     assert [line.split(" figures")[0] for line in said] == [
-        "read.md:68: 8", "read.md:70: 8", "read.md:72: 8", "read.md:78: 6", "read.md:86: 7", "read.md:90: 6",
-        "read.md:92: 6", "read.md:66: 70",
+        "read.md:68: 8",
+        "read.md:70: 8",
+        "read.md:72: 8",
+        "read.md:78: 6",
+        "read.md:86: 7",
+        "read.md:90: 6",
+        "read.md:92: 6",
+        "read.md:66: 70",
     ]
     second = runs / "2026-12-30-fulham-v-arsenal" / "064142-pre-expected"
     assert [line[:12] for line in formats.check_run(second) if line.startswith("read.md:")] == [
-        "read.md:1: t", "read.md:25: ",
+        "read.md:1: t",
+        "read.md:25: ",
     ]

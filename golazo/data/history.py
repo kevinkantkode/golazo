@@ -108,9 +108,7 @@ def parse_odds(league: str, text: str) -> dict[tuple[date, str, str], Odds]:
 
 
 def load_season(league: str, season: int, *, current: bool) -> list[MatchRow]:
-    return _load(
-        league, season, lambda text: parse_season(league, text, strict=current), current=current
-    )
+    return _load(league, season, lambda text: parse_season(league, text, strict=current), current=current)
 
 
 def load_odds(league: str, season: int, *, current: bool) -> dict[tuple[date, str, str], Odds]:
@@ -201,9 +199,13 @@ def _load(league: str, season: int, parse: Callable[[str], T], *, current: bool)
     try:
         return parse(text)
     except _BadLine as exc:
-        advice = "" if current else (
-            "; the copy kept in the cache is at fault: once the source is corrected,"
-            f" delete {http.cache_path(url)} and run again"
+        advice = (
+            ""
+            if current
+            else (
+                "; the copy kept in the cache is at fault: once the source is corrected,"
+                f" delete {http.cache_path(url)} and run again"
+            )
         )
         raise GolazoError(f"{exc} ({url}){advice}") from exc
 

@@ -94,9 +94,7 @@ def _live(args: argparse.Namespace) -> int:
 
 def _backtest(args: argparse.Namespace) -> int:
     today = datetime.now(UTC).date()
-    report = backtest.season_report(
-        args.league, args.season, args.half_life, args.goal_weight, today=today
-    )
+    report = backtest.season_report(args.league, args.season, args.half_life, args.goal_weight, today=today)
     print(report, end="")
     return 0
 
@@ -108,9 +106,7 @@ def _check(args: argparse.Namespace) -> int:
         return 1
     checked = formats.worker_files(args.run_dir)
     print(
-        f"OK checked {', '.join(checked)}"
-        if checked
-        else "OK no worker file in the folder yet, so nothing was checked"
+        f"OK checked {', '.join(checked)}" if checked else "OK no worker file in the folder yet, so nothing was checked"
     )
     return 0
 
