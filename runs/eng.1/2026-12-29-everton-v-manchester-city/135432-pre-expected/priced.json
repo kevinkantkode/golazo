@@ -1,0 +1,88 @@
+{
+  "event_id": "401879192",
+  "state": "pre-expected",
+  "priced_at_utc": "2026-12-29T13:58:59+00:00",
+  "minute": null,
+  "home_goals": null,
+  "away_goals": null,
+  "changed": [],
+  "baseline": {
+    "p_home": 0.22361925732297314,
+    "p_draw": 0.26908810943478756,
+    "p_away": 0.5072926332422394,
+    "p_over25": 0.5352864521591721,
+    "p_btts": 0.562007613920524,
+    "rate_home": 1.0910543519112843,
+    "rate_away": 1.7288920956590195
+  },
+  "adjusted": {
+    "p_home": 0.22630149731556226,
+    "p_draw": 0.26908976268774376,
+    "p_away": 0.504608739996694,
+    "p_over25": 0.5377448801079504,
+    "p_btts": 0.5649317559898804,
+    "rate_home": 1.101964895430397,
+    "rate_away": 1.7283699702461304
+  },
+  "most_likely": "away",
+  "unrated": {
+    "home": [],
+    "away": []
+  },
+  "rulings": [
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": 1.0,
+      "kind": "tactics",
+      "reason": "the figures are on the sheet (Scoring): 4.28 goals under xG for the season and 2.41 under in the last six, and the Everton scoring flag in wildcard.md points the same way; the home only split shows a gap of 0.08, so the shortfall does not show at this venue, and shots on target, already in the fit, fell to 3.50 in the last six; cut by the same share as case-away.md#1, which fails the same venue test",
+      "case": "case-home.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": -2.0,
+      "kind": "tactics",
+      "reason": "the figures are on the sheet (Scoring) and the away only split is the evidence itself: xG for 1.69 away against 2.01 for the season; Everton's home only xG against of 1.38 agrees with it; shrunk because City's away shots on target of 5.50 are above the season 5.24, and a lower away figure is partly what the home advantage in the fit already covers",
+      "case": "case-home.md#2"
+    },
+    {
+      "verdict": "reject",
+      "target": "away_rate",
+      "size": -2.0,
+      "kind": "context",
+      "reason": "the only figure behind it is the minutes share of a goalkeeper, which does not bear on City's scoring; the notes give the resting quote as about the squad in general and it names no outfield player",
+      "case": "case-home.md#3"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 1.0,
+      "kind": "tactics",
+      "reason": "the figures are on the sheet (Scoring): 1.83 goals and 1.79 xG against in the last six, above the season 1.47 and 1.64; the home only split is 1.25 and 1.38, below even the season, so the decline does not show at this venue; cut by the same share as case-home.md#1, which fails the same venue test",
+      "case": "case-away.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 1.0,
+      "kind": "lineup",
+      "reason": "Cherki has a minutes share of 0.34 and is reported to start, so the return counts; shrunk because the team sheet is not out and two of the predicted elevens in notes-away.md leave him out, and his 5 goals came from 2.53 xG in the same file",
+      "case": "case-away.md#2"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": 3.0,
+      "kind": "tactics",
+      "reason": "it rests on one side's fact; checked at this venue in Scoreline profile, City's away matches go over 2.5 in 0.75 and average 3.12 goals, but Everton's home matches go over in 0.38 and average 2.62, with both teams scoring in 0.50, so the two sides run opposite ways",
+      "case": "case-open.md#1"
+    }
+  ],
+  "fragile": 2,
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}

@@ -1,0 +1,10 @@
+CASE open 401879192
+PROPOSE tempo +3 tactics | Manchester City's matches go over 2.5 in 0.65 of the season and 0.75 away, with both teams scoring in 0.71 and 0.75 and an average total of 3.29 and 3.12, against the baseline's 0.535 over 2.5 and 0.562 both teams score, though Everton's home matches go over 2.5 in only 0.38 and average 2.62 goals. | sheet: Scoreline profile
+
+The baseline puts the two rates at 1.09 and 1.73, a total of 2.82. City's matches have averaged 3.29 this season and 3.12 away. They have failed to score in 0.06 of matches, never away, and have no 0-0. Their clean sheet share is 0.24, so the other end is open too. Everton concede 1.47 a match and 1.83 across the last six, so the goals City bring are not met by a tight defence. City's recent league matches point the same way, with 3-3 against Chelsea (league rank 8), 2-1 over Hull City (9) and 2-1 at Newcastle United (10).
+
+The strongest objection is Everton at home. There the over 2.5 share is 0.38, the average total 2.62, goals against 1.25 and the drawn share 0.38, against season figures that are higher for conceding. It does not remove the case, but it limits the size. That home sample is eight matches, both teams still scored in half of them, and Everton's home shots for (16.00) and against (14.75) describe busy matches at both ends. Everton also lost 0-2 to Sunderland (15) last time out, and their league matches before that included a 1-2 at Nottingham Forest (13), a 1-2 at Brighton & Hove Albion (3) and a 2-2 with Fulham (18).
+
+I have not argued from the rotation quotes or the doubt over Donnarumma. They bear on one side's strength, and no confirmed eleven exists. Table stakes give no clear reason for either side to force the match. The case is a modest one, and part of City's scoring is already in their attack rating.
+
+KILL | A published Manchester City eleven without Erling Haaland, who has a 1.00 minutes share and 0.48 of the squad's goals, would remove the main source of the high totals this case rests on.
