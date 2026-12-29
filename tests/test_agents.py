@@ -236,6 +236,25 @@ def test_the_workers_name_the_live_labels_as_the_code_prints_them():
     assert "`CHANGED score <home>-<away> to <home>-<away>`" in judge and 'f"score {old[0]}-{old[1]} to {new[0]}-{new[1]}"' in live_source
 
 
+def test_the_workers_are_told_what_shot_xg_is_and_what_it_is_not():
+    prompts = {name: frontmatter(name)[1] for name in ("match-reader", "advocate", "wildcard", "judge")}
+    for name, prompt in prompts.items():
+        assert f"`{live.SHOT_XG}`" in prompt, name
+        assert "It is not the xG on the sheet." in prompt, name
+        assert "the goals in this match against it" in prompt, name
+    for name in ("advocate", "judge"):
+        assert "are the same shots, measured three ways" in prompts[name], name
+        assert "for periods that overlap" in prompts[name], name
+    assert "An `in-play` proposal may rest on them." in prompts["advocate"]
+    assert "Reject a proposal whose fact compares the two" in prompts["judge"]
+    assert f"`{live.SHOT_XG} so far`" in prompts["match-reader"]
+    assert "Do not work one out." in prompts["match-reader"]
+    for name in ("match-reader", "judge"):
+        assert "the feed gave no position for the shots" in prompts[name], name
+        assert f"`{live.SHOT_XG} leaves out`" in prompts[name], name
+    assert "Do not write a `FRAGILE` line on it" in prompts["wildcard"]
+
+
 def test_the_judge_checks_which_result_the_wild_cards_figure_is_for():
     [item] = re.findall(r"^\d\. \*\*The wild card\.\*\* (.+)$", frontmatter("judge")[1], re.MULTILINE)
     price_source = (ROOT / "golazo" / "price.py").read_text()

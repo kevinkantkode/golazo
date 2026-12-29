@@ -26,6 +26,8 @@ You do two things.
 - A key player only just back, or a usual starter missing whose minutes share is high.
 - Corners or set pieces where one side is an outlier and the other is exposed.
 
+In a live run, `shot xG` in `live.md` is the tool's own figure for the chances a side has had in this match. It is not the xG on the sheet. Do not write a `FRAGILE` line on it, do not compare the two, and do not set the goals in this match against it.
+
 Do not flag a number because the upset would be more interesting. Flag it because the number is thin.
 
 **The team sheet outranks the notes.** This holds for the flags and for the route. When the sheet's Eleven section shows a confirmed eleven, a player who starts is not absent, and a player who does not start is not a starter, whatever the notes say. A player `live.md` shows on the pitch is not absent either. Do not rest a flag or a step of the route on a doubt in the notes that the team sheet or `live.md` has settled. While the team sheet is not out, keep an absence as the notes have it, in the flags and in the route. Call it `reported` when the note does. Call a doubt a doubt. Do not take a quote about an earlier match as proof that a player misses this one.
