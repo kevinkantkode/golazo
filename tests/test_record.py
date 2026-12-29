@@ -398,7 +398,7 @@ def test_runs_compared_with_earlier_prices_are_counted(web, tmp_path):
     assert live.startswith("live 1 result ") and live.endswith(" N/A")
 
 
-def test_every_committed_run_can_still_be_scored():
+def test_every_committed_record_can_still_be_read():
     # golazo score stops at the first record it cannot read, so one change of form would lose the whole report.
     paths = sorted((FIXTURES.parent.parent / "runs").rglob("record.json"))
     assert paths
