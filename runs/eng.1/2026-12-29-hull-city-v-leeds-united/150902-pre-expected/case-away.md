@@ -1,0 +1,16 @@
+CASE away 401879190
+PROPOSE home_rate -8 lineup | Oliver McBurnie (minutes share 0.65, absence confirmed by his manager's 2026-12-23 timeline of at least three more weeks) is out for Hull City, and the sheet's Players section gives him 7 goals and 0.33 of the squad's goals, though Hull City still scored once in each of the league matches against Liverpool and Manchester City on the sheet's Schedule | notes-home.md
+PROPOSE away_rate +6 lineup | Hull City are reported to be without Nobel Mendy (minutes share 0.86, reported, doubtful on some pages) and Lucas Gourna-Douath (0.63, reported, suspended), and Lewie Coyle (0.56) is confirmed as all but impossible for this match, with assistant Dean Holden saying they must find a way without any full-backs | notes-home.md
+PROPOSE away_rate +5 tactics | Hull City concede 16.41 shots and 1.60 xG a match over the season and 18.67 shots and 1.75 xG over the last six, against 1.00 goals conceded in each (10.24 goals fewer than xG over the season), though their home matches show only 0.78 goals against | sheet: Scoring
+
+The case rests on Hull City's likely eleven and on how much their conceding record flatters them.
+
+McBurnie scores at 1.08 per 90 in the window, far more than any other regular in Hull's Players table. Mohamed Belloumi is the other main source, and no predicted replacement is shown with comparable output. The baseline's attack figure is fitted on goals and shots on target that include his, so it describes a side with him in it for much of the season. The 1-1 against Liverpool (league rank 4) and the 1-2 at Manchester City (league rank 2) show Hull can score without him, which is why the size stays well inside the cap.
+
+At the other end, Mendy is a near ever-present centre back, Coyle a regular right back and Gourna-Douath a midfield starter. Norton-Cuffy is also reported suspended, but his 0.49 share is under half and I do not count him. Mendy is the least certain of the three: the assistant manager did not know the diagnosis after the Liverpool match, and one page lists him at 75%. The team sheet is not out.
+
+Hull's shot volume conceded is the third leg. A side allowing this many shots, and more lately, while conceding a goal a match is relying on finishing and saves to hold. Their last five matches came against opponents of league rank 4, 2, 11, 12 and 13, which explains some of the volume but not the whole season's figure. Shots on target against are already part of the fit, so only part of the gap is left to claim.
+
+The strongest objection is Leeds United's travel record: 0.78 goals a match away, no goal in 0.56 of away matches, and three away league matches in a row without scoring. Those three came against strong opposition: Aston Villa (5), Liverpool (4) and Manchester City (2). Away xG of 1.14 sits above the away goals, and season xG of 1.54 sits above the season's 1.29, so the scoring has lagged the chances. Calvert-Lewin is in every predicted Leeds eleven in the notes, and Okafor (share 0.36) is reported back and is in several of them. Gudmundsson (0.68) is a doubt on the Leeds side, and that trims the case without reversing it, since Hull's reported losses are wider.
+
+KILL | The confirmed Hull City team sheet shows Oliver McBurnie and Nobel Mendy both starting.
