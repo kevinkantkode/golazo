@@ -1,0 +1,10 @@
+CASE home 401879190
+PROPOSE away_rate -4 tactics | Leeds United have scored 0.78 goals a match away (9 matches) against 1.29 over the season (17), though their away xG for is 1.14 and Hull City's home-only xG against is 1.80. | sheet: Scoring
+
+The case for the home side is narrow, and it rests on Leeds United's scoring away rather than on anything that makes Hull City's attack better. The baseline puts Leeds at 1.19, above Hull at 1.14. The sheet shows one general home advantage in the fit and shows no separate away rating for Leeds, while their away column is well below their season on goals (0.78 against 1.29), shots (11.56 against 12.88) and xG for (1.14 against 1.54). These are one reason, not three. The Schedule section also has them winless in 3 away and without scoring in 3 away in the league.
+
+The strongest objection is that those three away trips were hard ones: Aston Villa (league rank 5, lost 0-2), Liverpool (4, drew 0-0) and Manchester City (2, lost 0-2). With away xG at 1.14 against 0.78 goals, part of the gap is also finishing. Shots on target are already in the fit, and Hull's home xG against of 1.80 says they give up chances. That is why the size is small and well under the cap. It does not remove the point, because away xG, which finishing does not affect, still sits 0.40 below the season figure. The season figures also include a 3-0 home win over Fulham (rank 18) on 2026-12-19, which the Game state section lists as a match with an opponent sent off.
+
+I claim nothing for Hull's own rate. The notes report several Hull absences, including Norton-Cuffy and Gourna-Douath suspended and McBurnie (minutes share 0.65) out, and give no return that passes the minutes rule. Gudmundsson (share 0.68) is doubtful, but he has no goals and the effect on either rate is too unclear to price. Ampadu's return does not count, since his share is 0.90.
+
+KILL | A confirmed Leeds United eleven starting both Calvert-Lewin and Okafor (minutes share 0.36), a stronger attack than the one behind most of the away figures.

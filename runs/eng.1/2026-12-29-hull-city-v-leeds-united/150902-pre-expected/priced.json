@@ -1,0 +1,88 @@
+{
+  "event_id": "401879190",
+  "state": "pre-expected",
+  "priced_at_utc": "2026-12-29T15:17:14+00:00",
+  "minute": null,
+  "home_goals": null,
+  "away_goals": null,
+  "changed": [],
+  "baseline": {
+    "p_home": 0.3290676259308162,
+    "p_draw": 0.318651961575161,
+    "p_away": 0.3522804124940228,
+    "p_over25": 0.4109522348476956,
+    "p_btts": 0.490994308373255,
+    "rate_home": 1.1395939014256593,
+    "rate_away": 1.1868158844370775
+  },
+  "adjusted": {
+    "p_home": 0.2907053567129696,
+    "p_draw": 0.32194985863484465,
+    "p_away": 0.38734478465218575,
+    "p_over25": 0.3933011033303871,
+    "p_btts": 0.4737212275491208,
+    "rate_home": 1.0326999934719325,
+    "rate_away": 1.2272024694223052
+  },
+  "most_likely": "away",
+  "unrated": {
+    "home": [],
+    "away": []
+  },
+  "rulings": [
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": -2.0,
+      "kind": "tactics",
+      "reason": "All four figures match Scoring, and away xG for of 1.14 against 1.54 over the season backs the direction. Halved because the proposal rests on 0.78 away goals, which wildcard.md flags as thin and likely to rise, because Hull City's home-only xG against is 1.80, and because the last three away matches were at sides ranked 5, 4 and 2.",
+      "case": "case-home.md#1"
+    },
+    {
+      "verdict": "accept",
+      "target": "home_rate",
+      "size": -8.0,
+      "kind": "lineup",
+      "reason": "Minutes share 0.65 passes the minutes rule and his manager's timeline of 2026-12-23, three weeks more at least, covers this match. 7 goals and 0.33 of squad goals match the Players section. The goals against Liverpool and Manchester City without him are the figure against, and the size is already well under the cap. The wildcard.md flag on his goals points the same way.",
+      "case": "case-away.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 4.0,
+      "kind": "lineup",
+      "reason": "Shares of 0.86, 0.63 and 0.56 match the Players section and all pass the minutes rule. Only Coyle's absence is confirmed. Mendy is a doubt, with one page listing him at 75%, and the Gourna-Douath suspension is reported, so the size comes down until the team sheet is out.",
+      "case": "case-away.md#2"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 3.0,
+      "kind": "tactics",
+      "reason": "Figures match Scoring. Last six checked against season and home only: shots against 18.67 is above 16.41 and 16.33, so the split is milder there, while xG against 1.75 is below the home-only 1.80, so the split supports it there. Shrunk for the milder shots, for 0.78 goals against at home, and because shots on target against are already in the fit.",
+      "case": "case-away.md#3"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": 3.0,
+      "kind": "tactics",
+      "reason": "The totals 2.70, 2.69 and 2.11 are not on the sheet, which prints 2.12 as Leeds United's average total goals. At this venue the goals also run the other way, 2.22 in Hull City's home matches and 1.89 in Leeds United's away matches, and the Hull City half of the gap is the same fact as case-away.md#3.",
+      "case": "case-open.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "tempo",
+      "size": -1.5,
+      "kind": "tactics",
+      "reason": "Figures match Scoreline profile, and both venue columns agree: over 2.5 in 0.22 of each, average total goals 2.22 and 1.89. Halved because Scoring runs against it at the same venues, with xG of 1.33 for and 1.80 against for Hull City at home and 1.14 for and 1.45 against for Leeds United away, and because the low goals are already in the fit.",
+      "case": "case-tight.md#1"
+    }
+  ],
+  "fragile": 3,
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}
