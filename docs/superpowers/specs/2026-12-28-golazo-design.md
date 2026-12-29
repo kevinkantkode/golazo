@@ -474,7 +474,7 @@ It tests `read.md` when the folder has one:
 | Figures in a paragraph | Before kickoff | A paragraph of a counted topic has more than 4 |
 | Figures in all | Before kickoff | The counted topics have more than 60 between them |
 
-The counted topics are Where they stand and how they come in, How each side scores and concedes and Style. A figure is a number in digits that stands on its own. A match score is one figure, and so is a record in the words `won 6, drawn 3, lost 0`. A date written YYYY-MM-DD, a band as Timing names it, and a number in the name of a club in the five leagues are none.
+The counted topics are Where they stand and how they come in, How each side scores and concedes and Style. A figure is a number in digits that stands on its own. A match score is one figure, and so is a record in the words `won 6, drawn 3, lost 0`. A date written YYYY-MM-DD, a band as Timing names it, the marker of a numbered list, and a number in the name of a club in the five leagues are none.
 
 | Case | Output | Exit |
 |---|---|---|
@@ -956,7 +956,7 @@ Rules, prices, and writes the read.
 
 If `price` exits 1, the judge reads the reason, corrects `rulings.md`, and runs it once more. A second failure ends the run.
 
-If `check` prints a line about `read.md`, the judge corrects the read for every such line, with `Edit`, and runs it once more. It takes out the figures that carry least, and does not write one as a word or move it to a topic that is not counted. What is left after that stays, and the dispatcher shows it to the owner. A line about another file is not the judge's to mend.
+If `check` prints a line about `read.md`, the judge corrects the read for every such line, with `Edit`, and runs it once more. It replaces a wrong price with the one in `priced.md`. Where there are too many figures it takes out those that carry least, and does not write one as a word or move it to a topic that is not counted. It splits a crowded paragraph only when each half has a point of its own. The rules for the read hold for what it changes. What is left after that stays, and the dispatcher shows it to the owner. A line about another file is not the judge's to mend.
 
 A `FRAGILE` line is a reason to shrink or reject a proposal only when the proposal relies on the flagged number staying as it is. A flag that expects the number to move the way the proposal argues agrees with the proposal, and is not a reason to shrink it. A flag that says `could go either way` is a reason to shrink. `check` refuses a flag with no direction. A flag is never a reason to add a proposal or to enlarge one.
 
@@ -966,7 +966,7 @@ A `FRAGILE` line is a reason to shrink or reject a proposal only when the propos
 2. **State now.** Live runs only: the minute and score from the `PRICED_AT` line, each goal and any sending-off so far, and every `CHANGED` line with the rulings it undercuts. With an added-time line under Rates, that the match or the first half is still being played. The read then nowhere calls the result certain or the half over.
 3. **Headline.** A table of the result, margin, totals and both teams to score, then the likeliest scores and the two goal rates. Adjusted, with the baseline in brackets. In a live run the two figures are the goals still expected in the time left, called by that name. Then at most three sentences, below.
 4. **How it plays out.** The script in a few sentences, then the branches as a table, then which way the result and the total goals moved from the baseline. A live run begins with who is likelier to score next.
-5. **The match.** Who is in and who is out, where the sides stand and how they come in, how each scores and concedes, what is around this match, and style when there is a clear contrast.
+5. **The match.** Five topics, each under its heading: Who is in and who is out, Where they stand and how they come in, How each side scores and concedes, What is around this match, and Style when there is a clear contrast.
 6. **Scorers and corners.** The scorers as `priced.md` has them, or that they wait for the team sheets. The corners line, or that neither side is flagged for corners. A side with too few matches for a flag is said to have too few.
 7. **The wild card.** The route, the probability that the most likely result does not happen, and the `FRAGILE` lines.
 8. **What would change this read.** Facts, such as the team sheet in a `pre-expected` run, a named substitution, or the first goal.
@@ -1308,7 +1308,7 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | `check` does not count the figures of a live read | It can be as crowded as the third real read was, with 70 in the counted topics | Set the limits from the first real live read, and leave out a minute as `live.md` prints it and the score beside it |
 | Only digits are counted | A figure written as a word passes. The second real read has a paragraph with no digit and 13 number words | Count number words |
 | Figures are counted in three topics of the read | One moved to team news, to the script or to another section is not counted | Count the whole read |
-| The prices of a read are tested in the Headline and the branch table | One written elsewhere, or rounded in the script, is not compared | Every figure written with `%`, once the notes and the live files are known to carry none |
+| The prices of a read are tested in the Headline and the branch table | One written elsewhere, or rounded in the script, is not compared. Nor is a whole number in the Headline with neither a `%` nor a table's cell to itself, as in "41 to 38" | Every figure written with `%`, once the notes and the live files are known to carry none |
 | A decimal in the read is compared with every decimal in `priced.md` | A figure of the sheet that a ruling's reason also quotes passes in the Headline | Compare with the sections above Rulings only |
 | Nothing tests that a paragraph of the read opens with its point | It can open with a figure | Refuse a figure in a first sentence, if a run shows the need |
 | The judgement rules for the read are held by the judge's definition alone | About 2,900 words of its Step 3, and everything that the audit of the third real run found wrong in the read | A writer of its own, Python writing the copied sections, or a second reader. Decide after a real run under the check |
@@ -1597,5 +1597,6 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - `check` reads `read.md`, and the judge corrects it once. The rule of two or three figures a paragraph stood in the judge's definition, and in the third real read 9 of the 20 paragraphs of The match had more. A worker of its own for the read was weighed. It would cost a start on every run, and a writer sent back starts with no memory of what it read. It stays open, for the rules that no program can test.
 - The limits are 4 in a paragraph and 60 in all. The third real read has 70 in the counted topics, and 49 when each paragraph is cut to four. Without the second limit a paragraph of eight passes as two of four with every figure kept.
 - Team news and the schedule are not counted, and nor is a live read. The review of the design found that the team news of the third real read counts none only because its numbers are words, and that three substitutions and two bookings in a live read are six figures by their minutes alone. No live read exists to set a limit from.
-- The prices in the Headline and the branch table are looked up in `priced.md`. No read has broken that rule. It is the project's first, and the live path has never run. `priced.md` prints every price with a decimal, so a whole number is refused. The final review found that a table of rounded prices had passed, with the `%` in its head.
+- The prices in the Headline and the branch table are looked up in `priced.md`. No read has broken that rule. It is the project's first, and the live path has never run. `priced.md` prints every price with a decimal, so a whole number is refused. The reviews found that a table of rounded prices had passed, with the `%` in its head, and after that one with its cells in bold.
+- The rules for the read hold for a correction too, and the judge is told so. A reviewer took the judge's place and corrected the third real read by the fourth step. One round of edits made it pass, with 58 figures for 70. It also brought in "hard to beat at Villa Park", which no file says, and split a paragraph so that the note on the matches without xG stood only with the second side's figures.
 - What the last `check` prints ends no run. `price` has read the cases, the rulings and the wild card again before it prices, so ending the run there would lose a priced run and guard very little.

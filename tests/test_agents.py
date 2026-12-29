@@ -196,6 +196,9 @@ def test_the_judge_checks_its_read_and_corrects_it_once():
     assert "You work in four steps" in body and "\ngolazo check <run folder>\n" in check
     assert "That is your one correction" in check and "Do not touch `rulings.md`" in check
     assert "whatever the second run prints, change nothing more, and reply as below." in check
+    # A correction is new prose, and not every line of check's is about too many figures.
+    assert "The rules of Step 3 hold for every sentence you change" in check
+    assert "Replace a wrong price with the one in `priced.md`." in check
     assert "You run no command but `golazo price` and `golazo check`." in check
 
 
@@ -441,7 +444,9 @@ def test_the_skill_runs_every_command_on_both_paths():
     assert "run `golazo live <run>`" in in_play
     # What is left wrong in the read reaches the owner, and a priced run is not lost for it.
     assert finish.index("Run `golazo check <run>`") < finish.index("Run `golazo record <run>`")
+    assert "nothing this prints ends the run, and no worker is sent back for it." in finish
     assert "The one at Finish ends no run and sends no worker back." in finish
+    assert "When `golazo check` printed problems in step 2, give him every line after that path, word for word." in finish
 
 
 def test_the_skill_describes_what_the_commands_print():

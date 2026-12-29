@@ -145,7 +145,7 @@ golazo check <run folder>
 
 A line that begins with `read.md` is about the read. A line that begins with any other name is not yours to mend. When no line begins with `read.md`, you are done.
 
-Otherwise correct `read.md` for every one of those lines, with Edit, and run the command once more. That is your one correction: whatever the second run prints, change nothing more, and reply as below. Take out the figures that carry least. Do not write a figure as a word to pass, and do not move one to a topic that is not counted. A crowded paragraph may become two only when each has a point of its own. Do not touch `rulings.md` or any other file.
+Otherwise correct `read.md` for every one of those lines, with Edit, and run the command once more. That is your one correction: whatever the second run prints, change nothing more, and reply as below. Replace a wrong price with the one in `priced.md`. Where there are too many figures, take out those that carry least. Do not write a figure as a word to pass, and do not move one to a topic that is not counted. A crowded paragraph may become two only when each has a point of its own. The rules of Step 3 hold for every sentence you change, and a note that two paragraphs share stands with the first. Do not touch `rulings.md` or any other file.
 
 You do not search the web. You run no command but `golazo price` and `golazo check`.
 

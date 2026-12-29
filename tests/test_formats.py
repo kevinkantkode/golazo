@@ -987,7 +987,7 @@ def test_every_file_that_rests_on_the_sheet_is_named():
         ("**2.83** a match (0.29), and a goal difference of -12", ["2.83", "0.29", "-12"]),
         ("on 2027-01-02", []),
         ("in 0-15, 31-45+ and 76-90+", []),
-        ("the 5th, the 77th minute, Starting11", []),
+        ("the 5th, the 77th minute, Starting11, a 13-match run", []),
         ("fifth, with three", []),
         # A dash that an editor or a model sets in place of the hyphen.
         ("2\u20131, and in 76\u201390+", ["2-1"]),
@@ -1003,7 +1003,8 @@ STAND, SCORES = formats.COUNTED_TOPICS[:2]
 def read_faults(tmp_path, read, *, state="pre-confirmed"):
     """What check says of read.md, in a run with nothing else wrong."""
     run = run_folder(tmp_path, state=state)
-    write(run, "priced.md", "| Home win | 39.9 | 40.1 |\n")
+    # A ruling's reason has whole numbers in it, and they are no prices.
+    write(run, "priced.md", "| Home win | 39.9 | 40.1 |\n\n40 of 41 matches\n")
     write(run, "read.md", read)
     return formats.check_run(run)
 
@@ -1049,6 +1050,10 @@ def test_a_paragraph_of_a_counted_topic_has_at_most_four_figures(tmp_path):
         ]
 
 
+def test_the_marker_of_a_numbered_list_is_not_a_figure(tmp_path):
+    assert read_faults(tmp_path, under(STAND, "The point:\n1. Won 13.\n2) Lost 7.\n  3. Level at 2-1, with 5.")) == []
+
+
 def test_team_news_and_the_schedule_are_not_counted(tmp_path):
     crowded = "1, 2, 3, 4, 5 and 6."
     for topic in set(formats.MATCH_TOPICS) - set(formats.COUNTED_TOPICS):
@@ -1086,8 +1091,12 @@ def test_a_name_with_a_number_in_it_is_not_a_figure(tmp_path):
         ("Headline", "40.2 here, 40.2 there and 7.5.", ["40.2", "7.5"]),
         ("How it plays out", "| first goal | 41.0 |", ["41.0"]),
         ("How it plays out", "| 0-0 at 60 | 40.1 | 14 |", ["14"]),
+        # A model puts the favourite in bold, and Markdown needs no bar at the ends of a row.
+        ("Headline", "| Home win | **41** | (**38**) |\n\nPalace win **45**% of the time.", ["41", "38", "45"]),
+        ("Headline", "Home win | 41 | 38", ["41", "38"]),
+        ("How it plays out", "  | first goal | 41.0 |\nno goals | 6.5 | 14", ["41.0", "6.5", "14"]),
         # A count in a sentence is no price.
-        ("Headline", "He is banned (2 matches of 3).", []),
+        ("Headline", "Three are out for Palace (2) and Arsenal (1).", []),
         # The script may quote the sheet, as with a share from Timing.
         ("How it plays out", "They score 0.26 of their goals late.", []),
         ("The wild card", "It fails 12.3 of the time.", []),

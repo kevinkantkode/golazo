@@ -92,8 +92,10 @@ FIGURE = re.compile(
 )
 # A price in the read, and a whole number that is alone in a table's cell, in brackets or not. priced.md
 # prints every price with a decimal, so a whole number is never one of them.
+# ponytail: a whole number with neither a % nor a cell to itself passes, as in "41 to 38". Upgrade: look
+# up every number under Headline, once a score and a date can be told from a price there.
 PRICE = re.compile(r"\d+\.\d+|\d+(?=\s?(?:%|per ?cent))")
-WHOLE_CELL = re.compile(r"(?<=[|(])\s*(\d+)(?=\)|\s*[|(])")
+WHOLE_CELL = re.compile(r"(?<=[|(])\s*(\d+)(?=\s*(?:[|()]|$))")
 
 SEPARATOR = " | "
 CASE_KEYWORDS = ("CASE", "PROPOSE", "KILL")
@@ -716,9 +718,13 @@ def _read_faults(run_dir: Path, *, live: bool) -> list[str]:
             if number != previous + 1:
                 first = number
             previous = number
-            counted[first] = f"{counted.get(first, '')} {line}"
-        elif section == "Headline" or (section == "How it plays out" and line.startswith("|")):
-            found = PRICE.findall(line) + (WHOLE_CELL.findall(line) if line.startswith("|") else [])
+            # The marker of a numbered list is not a figure.
+            text = re.sub(r"^\s*\d+[.)] ", "", line)
+            counted[first] = f"{counted.get(first, '')} {text}"
+        elif section == "Headline" or (section == "How it plays out" and "|" in line):
+            # Bold and code marks would stand between a number and its % or the edge of its cell.
+            plain = re.sub(r"[*_`]", "", line)
+            found = PRICE.findall(plain) + (WHOLE_CELL.findall(plain) if "|" in plain else [])
             prices += [
                 f"read.md:{number}: {price} is not a figure of priced.md"
                 for price in dict.fromkeys(found)
