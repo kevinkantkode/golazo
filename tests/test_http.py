@@ -1,3 +1,5 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -167,6 +169,21 @@ def test_requests_are_a_quarter_of_a_second_apart(monkeypatch):
     for _ in range(3):
         http._fetch("https://example.test/a")
     assert asked_at == [100.0, 100.25, 102.25]
+
+
+def test_threads_keep_the_pace_together(monkeypatch):
+    asked_at = []
+
+    def get(*args, **kwargs):
+        asked_at.append(time.monotonic())
+        return Reply(200, b"x")
+
+    monkeypatch.setattr("golazo.data.http.requests.get", get)
+    monkeypatch.setattr("golazo.data.http.PACE_SECONDS", 0.03)
+    monkeypatch.setattr("golazo.data.http._last_request", float("-inf"))
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(http._fetch, ["https://example.test/a"] * 6))
+    assert max(asked_at) - min(asked_at) > 4 * 0.03
 
 
 def test_a_working_directory_that_is_gone_is_a_golazo_error(web, monkeypatch):
