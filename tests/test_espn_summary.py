@@ -152,6 +152,14 @@ def test_a_position_that_is_not_a_number_on_the_pitch_is_no_position(web, field,
     assert (blocked.x, blocked.y) == (None, None)
 
 
+@pytest.mark.parametrize("x, y", [(0.23, 0.5), (0.0, 0.0), (1, 1)])
+def test_a_position_on_the_scale_of_earlier_seasons_is_no_position(web, x, y):
+    # Until 2025/26 the feed's penalty spot was at 0.23, 0.5, and 0, 0 stood for a position it did not have.
+    blocked = next(p for p in altered(web, lambda raw: raw_block(raw).update(fieldPositionX=x, fieldPositionY=y)).plays
+                   if p.kind == "shot-blocked")
+    assert (blocked.x, blocked.y) == (None, None)
+
+
 def test_the_edges_of_the_pitch_are_on_it(web):
     def change(raw):
         raw_block(raw).update(fieldPositionX=100, fieldPositionY=0)
