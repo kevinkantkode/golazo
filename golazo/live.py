@@ -2,7 +2,7 @@
 
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -14,10 +14,12 @@ from golazo.errors import GolazoError
 from golazo.grid import markets
 from golazo.remainder import goals_left, next_goal, remainder
 from golazo.sheet import BANDS, fmt, table_lines
+from golazo.shotxg import PENALTY, play_value
 
-ON_TARGET = ("shot-on-target", "goal", "penalty---scored")
+ON_TARGET = ("shot-on-target", "goal", "penalty---scored", "penalty---saved")
 # As in the feed's own totals: a shot against the woodwork is not on target, and an own goal is no shot.
-SHOTS = (*ON_TARGET, "shot-off-target", "shot-blocked", "shot-hit-woodwork")
+SHOTS = (*ON_TARGET, "shot-off-target", "shot-blocked", "shot-hit-woodwork",
+         "penalty---missed", "penalty---hit-woodwork")
 SHOWN = ("goal", "yellow-card", "red-card", "substitution")
 NO_COMMENTARY = "commentary not available"
 UNKNOWN = "unknown"
@@ -28,6 +30,12 @@ FIRST_HALF_ADDED_TIME = "minute 45: first-half added time is not modelled, so th
 # A side has eleven, and one with nobody left cannot play. remainder can price any number up to this one.
 MOST_REDS = 10
 LATE_COMMENTARY = "counted from the commentary, which can arrive late, so these counts can run below Totals"
+SHOT_XG = "shot xG"
+SHOT_XG_NOTE = (
+    f"{SHOT_XG} is golazo's own figure, from where each shot in the commentary was taken and whether it was"
+    f" a header, with a penalty at {PENALTY}. A shot the commentary does not have yet is not in it. It is not"
+    " the xG in the sheet's Scoring section, which is the season file's, and it runs about a tenth below that one"
+)
 # The heading in live.md over the lines that match-so-far.md quotes.
 SUBSTITUTIONS = "Substitutions"
 
@@ -46,6 +54,20 @@ class LiveState:
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass
+class ShotXG:
+    """The shot xG of some shots: the sum over those with a value, and how many have one or have none."""
+
+    value: float = 0.0
+    known: int = 0
+    unknown: int = 0
+
+    @property
+    def shown(self) -> float | None:
+        """None when there are shots and none has a value: a zero would read as no chances."""
+        return None if self.unknown and not self.known else self.value
 
 
 def percent(chance: float) -> str:
@@ -123,21 +145,43 @@ def _substitution(event: Event, team_ids: tuple[str, str]) -> tuple[int, str, st
     return event.minute, event.team_id, on, off
 
 
+def _side_plays(s: Summary) -> Iterator[tuple[str, str, espn.Play]]:
+    """The plays of either side that have a type, each with its team and its type."""
+    names = (s.home.name, s.away.name)
+    for play in s.plays:
+        if play.team is None or play.kind is None:
+            continue
+        if play.team not in names:
+            raise GolazoError(f"commentary names a team that is not playing: {play.team}")
+        yield play.team, play.kind, play
+
+
 def band_counts(s: Summary) -> dict[str, list[dict[str, int]]]:
     counts = {
         side.name: [{"shots": 0, "on_target": 0, "corners": 0} for _ in BANDS]
         for side in (s.home, s.away)
     }
-    for play in s.plays:
-        if play.team is None or play.kind is None:
-            continue
-        if play.team not in counts:
-            raise GolazoError(f"commentary names a team that is not playing: {play.team}")
-        row = counts[play.team][espn.band(play.minute)]
-        row["shots"] += play.kind.startswith(SHOTS)
-        row["on_target"] += play.kind.startswith(ON_TARGET)
-        row["corners"] += play.kind == "corner-awarded"
+    for team, kind, play in _side_plays(s):
+        row = counts[team][espn.band(play.minute)]
+        row["shots"] += kind.startswith(SHOTS)
+        row["on_target"] += kind.startswith(ON_TARGET)
+        row["corners"] += kind == "corner-awarded"
     return counts
+
+
+def band_xg(s: Summary) -> dict[str, list[ShotXG]]:
+    figures = {side.name: [ShotXG() for _ in BANDS] for side in (s.home, s.away)}
+    for team, kind, play in _side_plays(s):
+        if not kind.startswith(SHOTS):
+            continue
+        figure = figures[team][espn.band(play.minute)]
+        value = play_value(kind, play.x, play.y, play.text)
+        if value is None:
+            figure.unknown += 1
+        else:
+            figure.value += value
+            figure.known += 1
+    return figures
 
 
 def changes(before: Mapping[str, Any], after: LiveState, names: Mapping[str, str]) -> list[str]:
@@ -358,20 +402,38 @@ def _event(event: Event, names: Mapping[str, str]) -> str:
 
 
 def _by_period(s: Summary, minute: int) -> list[str]:
-    counts = band_counts(s)
+    counts, figures = band_counts(s), band_xg(s)
     # The commentary can run a minute ahead of the clock.
     reached = espn.band(max(minute, *(play.minute for play in s.plays)))
-    columns = (("shots", "shots"), ("on_target", "on target"), ("corners", "corners"))
+    totals = {
+        team: ShotXG(sum(b.value for b in bands), sum(b.known for b in bands), sum(b.unknown for b in bands))
+        for team, bands in figures.items()
+    }
     return [
         *table_lines(
-            ("minutes", *(f"{team} {label}" for team in counts for _, label in columns)),
+            ("minutes", *(f"{team} {label}" for team in counts for label in ("shots", "on target", SHOT_XG, "corners"))),
             [
-                (BANDS[n], *(fmt(rows[n][key]) for rows in counts.values() for key, _ in columns))
+                (
+                    BANDS[n],
+                    *(
+                        fmt(cell)
+                        for team, rows in counts.items()
+                        for cell in (rows[n]["shots"], rows[n]["on_target"], figures[team][n].shown, rows[n]["corners"])
+                    ),
+                )
                 for n in range(reached + 1)
             ],
         ),
         "",
         LATE_COMMENTARY,
+        f"{SHOT_XG} so far: " + ", ".join(f"{team} {fmt(total.shown)}" for team, total in totals.items()),
+        SHOT_XG_NOTE,
+        *(
+            f"{SHOT_XG} leaves out {total.unknown} {team} {'shot' if total.unknown == 1 else 'shots'}"
+            " that the feed gave no position for"
+            for team, total in totals.items()
+            if total.unknown
+        ),
     ]
 
 

@@ -114,6 +114,9 @@ class Play:
     kind: str | None
     team: str | None
     text: str
+    # Where on the pitch, each from 0 to 100. Both are None without a usable position.
+    x: float | None = None
+    y: float | None = None
 
 
 @dataclass(frozen=True)
@@ -390,13 +393,24 @@ def _play(line: dict[str, Any]) -> Play:
     minute, added = parse_clock(line["time"]["displayValue"]) or (0, 0)
     play = line.get("play")
     team = (play.get("team") or {}) if play else {}
+    x, y = _position(play or {})
     return Play(
         minute=minute,
         added=added,
         kind=play["type"]["type"] if play else None,
         team=display_name(team) if team.get("displayName") else None,
         text=line["text"],
+        x=x,
+        y=y,
     )
+
+
+def _position(play: dict[str, Any]) -> tuple[float | None, float | None]:
+    x, y = play.get("fieldPositionX"), play.get("fieldPositionY")
+    # A bool is an int to Python, and no position.
+    if all(isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 100 for value in (x, y)):
+        return x, y
+    return None, None
 
 
 def _recent_game(game: dict[str, Any], team_id: str) -> RecentGame:
