@@ -127,6 +127,47 @@ def test_plays(post):
     assert sum(p.kind == "corner-awarded" for p in arsenal) == 9
 
 
+def test_a_shot_play_carries_its_position(post):
+    blocked = next(p for p in post.plays if p.kind == "shot-blocked")
+    assert (blocked.minute, blocked.team, blocked.x, blocked.y) == (5, "Crystal Palace", 81.5, 37.2)
+
+
+def raw_block(raw):
+    """The raw body's first blocked shot, the play that the position tests edit."""
+    plays = (line.get("play") or {} for line in raw["commentary"])
+    return next(play for play in plays if play.get("type", {}).get("type") == "shot-blocked")
+
+
+@pytest.mark.parametrize("value", ["missing", None, "81.5", True, 100.5, -0.1])
+@pytest.mark.parametrize("field", ["fieldPositionX", "fieldPositionY"])
+def test_a_position_that_is_not_a_number_on_the_pitch_is_no_position(web, field, value):
+    def change(raw):
+        play = raw_block(raw)
+        if value == "missing":
+            del play[field]
+        else:
+            play[field] = value
+
+    blocked = next(p for p in altered(web, change).plays if p.kind == "shot-blocked")
+    assert (blocked.x, blocked.y) == (None, None)
+
+
+@pytest.mark.parametrize("x, y", [(0.23, 0.5), (0.0, 0.0), (1, 1)])
+def test_a_position_on_the_scale_of_earlier_seasons_is_no_position(web, x, y):
+    # Until 2025/26 the feed's penalty spot was at 0.23, 0.5, and 0, 0 stood for a position it did not have.
+    blocked = next(p for p in altered(web, lambda raw: raw_block(raw).update(fieldPositionX=x, fieldPositionY=y)).plays
+                   if p.kind == "shot-blocked")
+    assert (blocked.x, blocked.y) == (None, None)
+
+
+def test_the_edges_of_the_pitch_are_on_it(web):
+    def change(raw):
+        raw_block(raw).update(fieldPositionX=100, fieldPositionY=0)
+
+    blocked = next(p for p in altered(web, change).plays if p.kind == "shot-blocked")
+    assert (blocked.x, blocked.y) == (100, 0)
+
+
 def test_totals(post):
     assert post.home.totals["possessionPct"] == 33.5
     assert post.away.totals["wonCorners"] == 9

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,8 @@ HINTS = {
 }
 
 _last_request = float("-inf")
+# scripts/fit_shot_xg.py asks from several threads, which keep the pace together.
+_pace = threading.Lock()
 
 
 class Refused(GolazoError):
@@ -97,8 +100,9 @@ def _fetch(url: str) -> bytes:
     for attempt in range(ATTEMPTS):
         if attempt:
             time.sleep(RETRY_SECONDS)
-        time.sleep(max(0.0, _last_request + PACE_SECONDS - time.monotonic()))
-        _last_request = time.monotonic()
+        with _pace:
+            time.sleep(max(0.0, _last_request + PACE_SECONDS - time.monotonic()))
+            _last_request = time.monotonic()
         try:
             reply = requests.get(url, headers={"User-Agent": f"golazo/{__version__}"}, timeout=30)
         # A refused certificate and a proxy fault are ConnectionErrors as well, but they are faults of the

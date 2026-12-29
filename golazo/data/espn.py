@@ -114,6 +114,9 @@ class Play:
     kind: str | None
     team: str | None
     text: str
+    # Where on the pitch, each from 0 to 100. Both are None without a usable position.
+    x: float | None = None
+    y: float | None = None
 
 
 @dataclass(frozen=True)
@@ -392,13 +395,27 @@ def _play(line: dict[str, Any]) -> Play:
     minute, added = parse_clock(line["time"]["displayValue"]) or (0, 0)
     play = line.get("play")
     team = (play.get("team") or {}) if play else {}
+    x, y = _position(play or {})
     return Play(
         minute=minute,
         added=added,
         kind=play["type"]["type"] if play else None,
         team=display_name(team) if team.get("displayName") else None,
         text=line["text"],
+        x=x,
+        y=y,
     )
+
+
+def _position(play: dict[str, Any]) -> tuple[float | None, float | None]:
+    given = (play.get("fieldPositionX"), play.get("fieldPositionY"))
+    # A bool is an int to Python, and no position.
+    usable = [v for v in given if isinstance(v, int | float) and not isinstance(v, bool) and 0 <= v <= 100]
+    # Until 2025/26 both ran from 0 to 1, and 0, 0 stood for no position. Nobody shoots from there on today's
+    # scale, and a feed that went back would give every shot a value near zero.
+    if len(usable) == 2 and max(usable) > 1:
+        return usable[0], usable[1]
+    return None, None
 
 
 def _recent_game(game: dict[str, Any], team_id: str) -> RecentGame:

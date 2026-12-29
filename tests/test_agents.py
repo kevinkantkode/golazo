@@ -265,6 +265,37 @@ def test_the_workers_name_the_live_labels_as_the_code_prints_them():
     assert "`CHANGED score <home>-<away> to <home>-<away>`" in judge and 'f"score {old[0]}-{old[1]} to {new[0]}-{new[1]}"' in live_source
 
 
+def test_the_workers_are_told_what_shot_xg_is_and_what_it_is_not():
+    prompts = {name: frontmatter(name)[1] for name in ("match-reader", "advocate", "wildcard", "judge")}
+    for name, prompt in prompts.items():
+        assert f"`{live.SHOT_XG}`" in prompt, name
+        assert "It is not the xG on the sheet." in prompt, name
+        short = "the goals in this match against it"
+        assert short in prompt, name
+        assert prompt.count(short) == prompt.count(f"{short} as a sign of what comes next"), name
+    for name in ("advocate", "judge"):
+        assert "are the same shots, measured three ways" in prompts[name], name
+        assert "for periods that overlap" in prompts[name], name
+    assert "An `in-play` proposal may rest on them." in prompts["advocate"]
+    assert "Reject a proposal whose fact compares the two" in prompts["judge"]
+    assert f"`{live.SHOT_XG} so far`" in prompts["match-reader"]
+    assert "Do not work one out." in prompts["match-reader"]
+    for name in ("match-reader", "judge"):
+        assert "the feed gave no position for the shots" in prompts[name], name
+    for name in ("match-reader", "advocate", "judge"):
+        assert f"`{live.SHOT_XG} leaves out`" in prompts[name], name
+    assert "argues few chances from a figure" in prompts["judge"]
+    # The read gives it under State now, where check does not hold a figure to priced.md.
+    (state_now,) = (line for line in prompts["judge"].splitlines() if "**State now.**" in line)
+    assert f"`{live.SHOT_XG} so far`" in state_now and "not under Headline" in state_now
+    assert "with the minute on the first line of that file" in state_now
+    assert f"the `{live.SHOT_XG} so far` that State now has" in prompts["judge"]
+    assert f"A `{live.SHOT_XG}` under Headline or in the branch table is not a price: take it out" in prompts["judge"]
+    penalty = "A penalty that is not scored is a shot, and a saved one is on target. An own goal is not a shot."
+    assert penalty in prompts["match-reader"]
+    assert "Do not write a `FRAGILE` line on it" in prompts["wildcard"]
+
+
 def test_the_judge_checks_which_result_the_wild_cards_figure_is_for():
     [item] = re.findall(r"^\d\. \*\*The wild card\.\*\* (.+)$", frontmatter("judge")[1], re.MULTILINE)
     price_source = (ROOT / "golazo" / "price.py").read_text()
