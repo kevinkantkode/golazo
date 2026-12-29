@@ -34,7 +34,8 @@ SHOT_XG = "shot xG"
 SHOT_XG_NOTE = (
     f"{SHOT_XG} is golazo's own figure, from where each shot in the commentary was taken and whether it was"
     f" a header, with a penalty at {PENALTY}. A shot the commentary does not have yet is not in it. It is not"
-    " the xG in the sheet's Scoring section, which is the season file's, and it runs about a tenth below that one"
+    " the xG in the sheet's Scoring section, which is the season file's,"
+    " and it has run 11 to 17% below that one, by league"
 )
 # The heading in live.md over the lines that match-so-far.md quotes.
 SUBSTITUTIONS = "Substitutions"
