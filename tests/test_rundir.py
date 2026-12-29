@@ -452,8 +452,9 @@ def test_a_figure_out_of_range_is_refused(tmp_path, damage, named):
 
 
 def test_a_figure_at_the_edge_of_its_range_is_read(tmp_path):
-    # Shares of goals as the sheet writes them, which floating point can leave a little off 1.
-    counts = [28, 8, 27, 12, 20, 12]
+    # Shares of goals as the sheet writes them, which floating point can leave a little off 1. These are off
+    # on every Python: 3.12 made sum() more exact.
+    counts = [21, 17, 16, 20, 28, 5]
     shares = [count / sum(counts) for count in counts]
     assert sum(shares) != 1
     for timing in ([1, 0, 0, 0, 0, 0], shares):
