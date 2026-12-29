@@ -16,9 +16,10 @@ from typing import Any, TypeVar
 
 from golazo import live as live_run
 from golazo import rundir
+from golazo.data import names
 from golazo.errors import GolazoError
 from golazo.grid import markets
-from golazo.sheet import SECTIONS
+from golazo.sheet import BANDS, SECTIONS
 
 TARGETS = ("home_rate", "away_rate", "tempo")
 KIND_CAPS = {"lineup": 12.0, "tactics": 8.0, "context": 4.0, "in-play": 10.0}
@@ -37,7 +38,7 @@ CASE_FILES = {
 }
 # What `check` reads, in this order.
 WORKER_FILES = (
-    "notes-home.md", "notes-away.md", "match-so-far.md", *CASE_FILES.values(), "wildcard.md"
+    "notes-home.md", "notes-away.md", "match-so-far.md", *CASE_FILES.values(), "wildcard.md", "read.md"
 )
 # The gatherer looks into each of these, and says so when it found nothing.
 NOTE_TOPICS = ("availability", "selection", "manager", "player-xg")
@@ -53,6 +54,48 @@ SOURCES = (
     "notes-away.md",
 )
 LIVE_SOURCES = (*SOURCES, "live.md", "match-so-far.md")
+
+# The headings of read.md, in order. A live read has LIVE_SECTION before them.
+LIVE_SECTION = "State now"
+READ_SECTIONS = (
+    "Headline",
+    "How it plays out",
+    "The match",
+    "Scorers and corners",
+    "The wild card",
+    "What would change this read",
+    "What the numbers do with that",
+)
+# The headings under The match. The last may be left out.
+MATCH_TOPICS = (
+    "Who is in and who is out",
+    "Where they stand and how they come in",
+    "How each side scores and concedes",
+    "What is around this match",
+    "Style",
+)
+# The other two hold team news and the schedule, which are facts and not figures.
+COUNTED_TOPICS = (MATCH_TOPICS[1], MATCH_TOPICS[2], MATCH_TOPICS[4])
+# The most figures in one paragraph, and in the counted topics together.
+# ponytail: held before kickoff only, because no live read exists to set a limit from. Upgrade: set both
+# from the first one, and leave out a minute (`56'`) and the score beside it.
+PARAGRAPH_FIGURES = 4
+READ_FIGURES = 60
+# A date and a band of Timing match outside the group, so that neither is read as a score.
+# ponytail: digits only, so a figure written as a word passes. Upgrade: count number words.
+FIGURE = re.compile(
+    r"(?<![\w.])(?<!\w-)"
+    rf"(?:\d{{4}}-\d\d-\d\d|{'|'.join(map(re.escape, BANDS))}"
+    r"|(won \d+,\s+drawn \d+(?:,|,?\s+and)\s+lost \d+|-?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)*))"
+    r"(?![\w-]|\.\d)",
+    re.IGNORECASE,
+)
+# A price in the read, and a whole number that is alone in a table's cell, in brackets or not. priced.md
+# prints every price with a decimal, so a whole number is never one of them.
+# ponytail: a whole number with neither a % nor a cell to itself passes, as in "41 to 38". Upgrade: look
+# up every number under Headline, once a score and a date can be told from a price there.
+PRICE = re.compile(r"\d+\.\d+|\d+(?=\s?(?:%|per ?cent))")
+WHOLE_CELL = re.compile(r"(?<=[|(])\s*(\d+)(?=\s*(?:[|()]|$))")
 
 SEPARATOR = " | "
 CASE_KEYWORDS = ("CASE", "PROPOSE", "KILL")
@@ -642,6 +685,92 @@ def first_line_faults(
     return faults
 
 
+def figures(text: str) -> list[str]:
+    """The figures in a paragraph of the read, each as it is written there."""
+    return [found[1] for found in FIGURE.finditer(text.replace("\u2013", "-")) if found[1]]
+
+
+def _read_faults(run_dir: Path, *, live: bool) -> list[str]:
+    """What is wrong with read.md, a line for each fault. A file it cannot read raises."""
+    lines = read_lines(run_dir / "read.md")
+    priced = {
+        price for _, line in read_lines(run_dir / "priced.md") for price in re.findall(r"\d+\.\d+", line)
+    }
+    sections: list[str] = []
+    topics: list[str] = []
+    prices: list[str] = []
+    # The paragraphs of the counted topics, by the number of their first line.
+    counted: dict[int, str] = {}
+    section = topic = ""
+    match_line = first = previous = 0
+    for number, line in lines:
+        if line.startswith("## "):
+            section, topic = line[3:], ""
+            sections.append(section)
+            if section == "The match":
+                match_line = number
+        elif line.startswith("### "):
+            topic = line[4:]
+            if section == "The match":
+                topics.append(topic)
+        elif topic in COUNTED_TOPICS and not line.startswith("#"):
+            # read_lines leaves out the blank lines, so a gap in the numbers ends a paragraph.
+            if number != previous + 1:
+                first = number
+            previous = number
+            # The marker of a numbered list is not a figure.
+            text = re.sub(r"^\s*\d+[.)] ", "", line)
+            counted[first] = f"{counted.get(first, '')} {text}"
+        elif section == "Headline" or (section == "How it plays out" and "|" in line):
+            # Bold and code marks would stand between a number and its % or the edge of its cell.
+            plain = re.sub(r"[*_`]", "", line)
+            found = PRICE.findall(plain) + (WHOLE_CELL.findall(plain) if "|" in plain else [])
+            prices += [
+                f"read.md:{number}: {price} is not a figure of priced.md"
+                for price in dict.fromkeys(found)
+                if price not in priced
+            ]
+    faults = []
+    if not lines or not lines[0][1].startswith("# "):
+        faults.append("read.md:1: the first line must be the title, '# <title>'")
+    wanted = [LIVE_SECTION, *READ_SECTIONS] if live else [*READ_SECTIONS]
+    if sections != wanted:
+        faults.append(
+            f"read.md:1: the ## headings must be, in this order: {', '.join(wanted)}; got: {', '.join(sections)}"
+        )
+    if match_line and topics not in ([*MATCH_TOPICS], [*MATCH_TOPICS[:-1]]):
+        faults.append(
+            f"read.md:{match_line}: the ### headings of The match must be, in this order:"
+            f" {', '.join(MATCH_TOPICS)} ({MATCH_TOPICS[-1]} may be left out); got: {', '.join(topics)}"
+        )
+    return faults + prices + ([] if live else _crowded(counted))
+
+
+def _crowded(paragraphs: Mapping[int, str]) -> list[str]:
+    """The paragraphs with too many figures, and the whole when it has too many."""
+    # Schalke 04 is a name, and not a figure.
+    clubs = [team.name for league in names.LEAGUES for team in names.teams(league)]
+    numbered = [name for name in clubs if re.search(r"\d", name)]
+    faults = []
+    total = 0
+    for number, text in paragraphs.items():
+        for name in numbered:
+            text = text.replace(name, " ")
+        found = figures(text)
+        total += len(found)
+        if len(found) > PARAGRAPH_FIGURES:
+            faults.append(
+                f"read.md:{number}: {len(found)} figures in one paragraph, at most {PARAGRAPH_FIGURES}:"
+                f" {'; '.join(found)}"
+            )
+    if total > READ_FIGURES:
+        faults.append(
+            f"read.md:{next(iter(paragraphs))}: {total} figures in {', '.join(COUNTED_TOPICS)} together,"
+            f" at most {READ_FIGURES}"
+        )
+    return faults
+
+
 def worker_files(run_dir: Path) -> list[str]:
     """The files there that check_run reads."""
     return [file for file in WORKER_FILES if rundir.has_file(run_dir, file)]
@@ -664,6 +793,9 @@ def check_run(run_dir: Path) -> list[str]:
     for file in worker_files(run_dir):
         errors: list[GolazoError] = []
         try:
+            if file == "read.md":
+                problems += _read_faults(run_dir, live=live)
+                continue
             parsed = readers[file](run_dir / file, errors)
         except GolazoError as exc:
             problems.append(str(exc))

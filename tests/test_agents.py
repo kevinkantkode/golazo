@@ -29,7 +29,7 @@ EXPECTED = {
     "match-reader": ("Read, Write", "sonnet", "medium"),
     "advocate": ("Read, Write", "sonnet", "medium"),
     "wildcard": ("Read, Write", "sonnet", "medium"),
-    "judge": ("Read, Write, Bash", "opus", "high"),
+    "judge": ("Read, Write, Edit, Bash", "opus", "high"),
 }
 GUARD = ROOT / ".claude" / "hooks" / "write_guard.py"
 RUN = ROOT / "runs" / "eng.1" / "2026-12-30-fulham-v-arsenal" / "064142-pre-expected"
@@ -173,6 +173,35 @@ def test_the_read_comes_in_the_order_the_owner_needs_it():
     assert "When `priced.md` has no Corners section, say that neither side is flagged for corners." in step
 
 
+def test_the_judge_is_told_what_check_holds_the_read_to():
+    step = frontmatter("judge")[1].split("\n## Step 3: Write the read\n")[1].split("\n## Step 4: Check the read\n")[0]
+    assert f"{', '.join(f'`## {name}`' for name in formats.READ_SECTIONS)}. In a live run" in step
+    assert f"In a live run `## {formats.LIVE_SECTION}` comes before `## {formats.READ_SECTIONS[0]}`." in step
+    *topics, last = (f"`### {name}`" for name in formats.MATCH_TOPICS)
+    assert f"{', '.join(topics)} and {last}. Leave the last one out" in step
+    assert f"two or three, and never more than {formats.COUNT_WORDS[formats.PARAGRAPH_FIGURES]}." in step
+    first, second, third = formats.COUNTED_TOPICS
+    assert f"{first}, {second} and {third} have at most {formats.READ_FIGURES} figures between them." in step
+    # What check does with a list and with a heading of the judge's own, or a read by the rules is refused.
+    assert "A paragraph is the lines between two blank lines, its bullets included." in step
+    assert "Leave the last one out when you have nothing to write under it. Begin no other line there with `### `." in step
+    # The form it is told to write a record in is the one that counts as one figure.
+    [record] = re.findall(r"a record written as `(.+?)`", step)
+    assert formats.figures(record) == [record]
+
+
+def test_the_judge_checks_its_read_and_corrects_it_once():
+    body = frontmatter("judge")[1]
+    check = body.split("\n## Step 4: Check the read\n")[1]
+    assert "You work in four steps" in body and "\ngolazo check <run folder>\n" in check
+    assert "That is your one correction" in check and "Do not touch `rulings.md`" in check
+    assert "whatever the second run prints, change nothing more, and reply as below." in check
+    # A correction is new prose, and not every line of check's is about too many figures.
+    assert "The rules of Step 3 hold for every sentence you change" in check
+    assert "Replace a wrong price with the one in `priced.md`." in check
+    assert "You run no command but `golazo price` and `golazo check`." in check
+
+
 def test_the_judge_names_the_sheet_lines_as_the_sheet_prints_them():
     judge = frontmatter("judge")[1]
     sheet = (ROOT / "golazo" / "sheet.py").read_text()
@@ -278,7 +307,7 @@ def guard(agent_type, file_path, cwd=ROOT):
 def test_the_guard_lets_each_worker_write_its_own_files():
     assert set(WRITES) == set(EXPECTED)
     written = sorted(name for names in WRITES.values() for name in names)
-    assert written == sorted([*formats.WORKER_FILES, "rulings.md", "read.md"])
+    assert written == sorted([*formats.WORKER_FILES, "rulings.md"])
     for worker, names in WRITES.items():
         for name in names:
             assert guard(worker, RUN / name) == (0, ""), (worker, name)
@@ -413,7 +442,11 @@ def test_the_skill_runs_every_command_on_both_paths():
         assert "Run `golazo sheet <run>`" in path
         assert path.count("then run `golazo check <run>`") == 2
     assert "run `golazo live <run>`" in in_play
-    assert "Run `golazo record <run>`" in finish
+    # What is left wrong in the read reaches the owner, and a priced run is not lost for it.
+    assert finish.index("Run `golazo check <run>`") < finish.index("Run `golazo record <run>`")
+    assert "nothing this prints ends the run, and no worker is sent back for it." in finish
+    assert "The one at Finish ends no run and sends no worker back." in finish
+    assert "When `golazo check` printed problems in step 2, give him every line after that path, word for word." in finish
 
 
 def test_the_skill_describes_what_the_commands_print():
