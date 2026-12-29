@@ -1,0 +1,11 @@
+CASE home 401879192
+PROPOSE away_rate -7 in-play | In the first half Manchester City had 2 shots, 0 on target and 0.10 shot xG, with no shot counted from minute 31 to the break, though City had 58.2% possession | live.md
+PROPOSE home_rate +5 lineup | It is confirmed by the team sheet that Manchester City start without goalkeeper Gianluigi Donnarumma (minutes share 1.00) and defenders Abdukodir Khusanov (0.90) and Josko Gvardiol (0.78), with Gerónimo Rulli (0.00) in goal, though Everton are also without Thierno Barry (0.93), Merlin Röhl (0.75) and Hayden Hackney (0.52) | sheet: Eleven
+
+The first half did not look like the match the baseline describes. City are priced as much the stronger attack, yet over the half they had 2 shots and nothing on target, against 15.29 shots a match on the sheet. Everton had 6 shots, 2 on target and 4 corners. That Everton volume is not far from what their 13.59 shots a match on the sheet would give for a half, so the sharper departure is on City's side, and that is why the in-play adjustment goes to the away rate alone. The same shots are not used a second time to lift Everton.
+
+The second reason is separate from what happened on the pitch. City's goalkeeper has changed, and two defenders with most of the side's minutes are on the bench. The baseline was fitted on a City that mostly had them. City's attack has changes too: Enzo Fernández (0.76) and Iliman Ndiaye (0.73) do not start. Rayan Cherki (0.34) comes in with 5 season goals, so no further cut to the away rate is asked for on lineup grounds.
+
+The strongest objection is Everton's own team sheet. Barry has 7 goals and a 0.41 share of the squad's goals, and he is not on the pitch. That is a real loss to the home attack, and it is why the lineup figure is held at 5 and not set near the cap. It does not remove the case, because Everton still produced 6 shots in the half without him, and he is on the bench. A second objection is that City have the ball and have scored 7 goals in the 76-90+ band on the season. Possession has not yet turned into shots here, and Everton's own goals also come late, with 4 in the same band.
+
+KILL | Manchester City bring Fernández, Ndiaye, Gvardiol or Khusanov off the bench and start producing shots on target in the second half, which would show that the first half was not how this match will go.
