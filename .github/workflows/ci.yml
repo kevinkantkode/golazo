@@ -44,3 +44,14 @@ jobs:
       - run: pytest tests/test_agents.py
         env:
           GUARD_PYTHON: python3.9
+
+  # The one check that the ruleset on main requires. A new job has to be added to needs, or it can fail unseen.
+  all-green:
+    # Without always(), a failed job would make this one skip instead of fail.
+    if: always()
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
