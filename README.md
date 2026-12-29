@@ -24,6 +24,8 @@ Add `--date YYYY-MM-DD`, in that form only, to pick a later meeting of the two t
 
 A live run does no web search. It uses the notes from the latest earlier run of the same match. With no earlier run, its workers have the sheet and the live files only, so a run before kickoff is worth having.
 
+In a live run `live.md` gives each side a `shot xG` by 15-minute band and in total. It is golazo's own figure, from the shot positions in the feed, and not the season file's xG. `price` works out no price from it.
+
 A run stops to ask you for permission. `.claude/settings.json` allows the `golazo` command and the web tools without asking, and nothing else. In Claude Code's default permission mode:
 
 - The first time each worker writes a file, you are asked. You can approve file edits for the rest of the session at the first prompt. To remove these prompts for good, add the rule `Edit(/runs/**)` to the `allow` list in `.claude/settings.json`. It follows the Claude Code documentation, where `Edit` rules cover every tool that writes files, but it has not been tried here.
@@ -119,7 +121,7 @@ Over 2.5 has no mark. There the baseline is worse than the base rates in `eng.1`
 
 ## Data sources
 
-- **ESPN's site feed**: fixtures, team sheets, events, squads and the table. It is undocumented and can change without notice, so only the modules in `golazo/data/` read it. A missing field is an error that names it, except a player's position, which is then unknown. In play, one match was watched, on 2026-12-28, up to minute 48. Its status names were `STATUS_FIRST_HALF` (`STATUS_IN_PROGRESS` in two early captures), `STATUS_HALFTIME` and `STATUS_SECOND_HALF`. `displayClock` was present throughout, frozen at `45'+2'` during the interval, and a `halftime` key event marked the interval. No substitution or red card happened while it was watched, so how the feed shows them in play has not been seen.
+- **ESPN's site feed**: fixtures, team sheets, events, squads and the table. It is undocumented and can change without notice, so only the modules in `golazo/data/` read it. A missing field is an error that names it, except a position. A player's position is then unknown, and a shot that is not a penalty then has no value in `shot xG`. In play, one match was watched, on 2026-12-28, up to minute 48. Its status names were `STATUS_FIRST_HALF` (`STATUS_IN_PROGRESS` in two early captures), `STATUS_HALFTIME` and `STATUS_SECOND_HALF`. `displayClock` was present throughout, frozen at `45'+2'` during the interval, and a `halftime` key event marked the interval. No substitution or red card happened while it was watched, so how the feed shows them in play has not been seen.
 - **football-data.co.uk**: season files with results, shots, corners and closing odds. The odds are read only by `score` and `backtest`, never in a run. The tool turns to the new season on 1 July, and until football-data publishes that season's file `sheet` stops and says so. After promotions a run stops with `season file team '<name>' has no mapping`, because the new clubs are not in `golazo/names/`. Then run `python scripts/build_names.py LEAGUE` from the repository once for each league, and compare the result with git before you keep it, because the script overwrites the aliases written by hand.
 
 Neither needs a key. The `gatherer` finds team news by web search. A request that fails for a reason that can pass, such as a dropped connection, is tried three times.
