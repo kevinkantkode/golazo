@@ -411,7 +411,10 @@ def _by_period(s: Summary, minute: int) -> list[str]:
     }
     return [
         *table_lines(
-            ("minutes", *(f"{team} {label}" for team in counts for label in ("shots", "on target", SHOT_XG, "corners"))),
+            (
+                "minutes",
+                *(f"{team} {label}" for team in counts for label in ("shots", "on target", SHOT_XG, "corners")),
+            ),
             [
                 (
                     BANDS[n],

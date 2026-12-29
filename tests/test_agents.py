@@ -256,7 +256,8 @@ def test_the_workers_are_told_what_shot_xg_is_and_what_it_is_not():
     for name in ("match-reader", "advocate", "judge"):
         assert f"`{live.SHOT_XG} leaves out`" in prompts[name], name
     assert "argues few chances from a figure" in prompts["judge"]
-    assert "A penalty that is not scored is a shot, and a saved one is on target. An own goal is not a shot." in prompts["match-reader"]
+    penalty = "A penalty that is not scored is a shot, and a saved one is on target. An own goal is not a shot."
+    assert penalty in prompts["match-reader"]
     assert "Do not write a `FRAGILE` line on it" in prompts["wildcard"]
 
 

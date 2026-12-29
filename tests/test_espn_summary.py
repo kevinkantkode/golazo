@@ -138,15 +138,15 @@ def raw_block(raw):
     return next(play for play in plays if play.get("type", {}).get("type") == "shot-blocked")
 
 
-@pytest.mark.parametrize("x", ["missing", None, "81.5", True, 100.5, -0.1])
+@pytest.mark.parametrize("value", ["missing", None, "81.5", True, 100.5, -0.1])
 @pytest.mark.parametrize("field", ["fieldPositionX", "fieldPositionY"])
-def test_a_position_that_is_not_a_number_on_the_pitch_is_no_position(web, field, x):
+def test_a_position_that_is_not_a_number_on_the_pitch_is_no_position(web, field, value):
     def change(raw):
         play = raw_block(raw)
-        if x == "missing":
+        if value == "missing":
             del play[field]
         else:
-            play[field] = x
+            play[field] = value
 
     blocked = next(p for p in altered(web, change).plays if p.kind == "shot-blocked")
     assert (blocked.x, blocked.y) == (None, None)
