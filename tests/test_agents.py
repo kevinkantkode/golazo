@@ -244,7 +244,7 @@ def test_the_judge_checks_which_result_the_wild_cards_figure_is_for():
     assert "`CHANGED score`" in item and "first line of `wildcard.md`" in item
 
 
-def test_settings_allow_the_command_and_the_web_tools_and_guard_every_write():
+def test_settings_allow_the_command_the_web_tools_and_writing_under_runs_and_guard_every_write():
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
     guard_hook = {
         "type": "command",
@@ -253,7 +253,7 @@ def test_settings_allow_the_command_and_the_web_tools_and_guard_every_write():
         "onFailure": "block",
     }
     assert settings == {
-        "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch"]},
+        "permissions": {"allow": ["Bash(golazo *)", "WebSearch", "WebFetch", "Edit(/runs/**)"]},
         "hooks": {"PreToolUse": [{"matcher": "Write|Edit", "hooks": [guard_hook]}]},
     }
     # The hook's python3 can be the system's, which is older than the one the package needs.

@@ -13,6 +13,7 @@ def no_network(monkeypatch, tmp_path):
     monkeypatch.setattr("golazo.data.http.requests.get", refuse)
     monkeypatch.setattr("golazo.data.http.PACE_SECONDS", 0.0)
     monkeypatch.setattr("golazo.data.http.RETRY_SECONDS", 0.0)
+    monkeypatch.setattr("golazo.live.SETTLE_WAITS", (0.0, 0.0))
     monkeypatch.setenv("GOLAZO_CACHE", str(tmp_path / "cache"))
 
 
