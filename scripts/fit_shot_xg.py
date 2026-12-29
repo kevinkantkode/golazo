@@ -4,7 +4,8 @@ Usage: python scripts/fit_shot_xg.py fetch SEASON
        python scripts/fit_shot_xg.py fit
 
 fetch adds the finished matches of a season to scripts/shots/<SEASON>.jsonl.gz, where SEASON is the year it starts
-in. A whole season takes about ten minutes, and one that was fetched part-way through only asks for the rest.
+in. A whole season takes from ten minutes to an hour, as fast as the feed answers. One that was fetched part-way
+through only asks for the rest.
 fit prints the constants for golazo/shotxg.py and what they were checked against. It takes some seconds.
 """
 

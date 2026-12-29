@@ -20,7 +20,7 @@ In the winter break, or at the latest before the last months of a season. By the
    python scripts/fit_shot_xg.py fetch 2027
    ```
 
-   Each adds the matches that are missing to `scripts/shots/<year>.jsonl.gz`, at four requests a second, so a whole season takes about ten minutes. It ends with how many matches it has and how many the season files have. A season that is over has 1,752. A gap of one or two is a match that the feed dates differently, and does not matter. If some matches could not be read, it says so and keeps the rest: run the same command again.
+   Each adds the matches that are missing to `scripts/shots/<year>.jsonl.gz`, at four requests a second or fewer. A whole season takes about ten minutes when the feed answers within two seconds, and most of an hour when it takes ten, as it did once on 2026-12-29. It ends with how many matches it has and how many the season files have. A season that is over has 1,752. A gap of one or two is a match that the feed dates differently, and does not matter. If some matches could not be read, it says so and keeps the rest: run the same command again.
 
 2. Fit. This takes some seconds and changes no file.
 
