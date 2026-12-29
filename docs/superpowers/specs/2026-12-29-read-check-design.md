@@ -1,7 +1,7 @@
 # The read is checked: design
 
 **Date:** 2026-12-29
-**Status:** approved by the owner on 2026-12-29, after one review. Not built
+**Status:** approved by the owner on 2026-12-29, after one review, and built the same day. The code and the design of 2026-12-28 are the authority where they differ
 **Changes:** the design of 2026-12-28, in its sections 8, 9, 14, 15, 20, 22 and 27
 
 ## Why
