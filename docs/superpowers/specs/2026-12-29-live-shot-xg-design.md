@@ -118,7 +118,7 @@ The count is corrected here, because a penalty worth 0.78 in one column and no s
 - **`N/A`.** In the shot xG column and in the total it means that the feed gave no position, not that there were no chances. The match-reader and the judge are told so, and neither writes none or zero for it. Both are also told to pass on the line that begins `shot xG leaves out`. The match-reader says how many shots it counts, and the judge says it once, where the read gives that side's figure. The advocate does not argue few chances from such a figure or from `N/A`, and the judge rejects a proposal that does.
 - **match-reader.** In Chances by period, quote shot xG beside the counts, with its name, and give the total. `live.md` has no shot xG for the last 15 minutes, and the reader does not work one out.
 - **advocate.** An `in-play` proposal may rest on what the shots show, as it may today.
-- **judge.** In the read, give the figure by its name, with the minute of `live.md`.
+- **judge.** In the read, give each side's total under State now, by its name and with the minute of `live.md`. Not under Headline, where `golazo check` holds every figure to `priced.md`.
 - **wildcard.** A `FRAGILE` line still rests on a number of the sheet, and the route's rule does not change.
 
 ## Open, for the owner
@@ -143,7 +143,7 @@ The consistent stricter rule is wider: no `in-play` proposal rests only on what 
 
 On the branch `kevin-claude/recursing-chatelet-51379c`, from `ef7012a`. That commit was the end of `kevin-claude/deferred-items-8aecc5`, which has since been merged to `main`.
 
-`main` has moved on since, so this branch takes `main` in before it merges.
+`main` had moved on since, and was merged into this branch on 2026-12-29 (`a532dad`).
 
 ## Left to the builder
 
