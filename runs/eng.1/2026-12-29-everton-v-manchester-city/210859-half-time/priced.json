@@ -1,0 +1,98 @@
+{
+  "event_id": "401879192",
+  "state": "half-time",
+  "priced_at_utc": "2026-12-29T21:11:05+00:00",
+  "minute": 45,
+  "home_goals": 0,
+  "away_goals": 0,
+  "changed": [],
+  "baseline": {
+    "p_home": 0.19142285671540746,
+    "p_draw": 0.41590346205246653,
+    "p_away": 0.3926736812321259,
+    "p_over25": 0.20703925307817914,
+    "p_btts": 0.295566309613392,
+    "rate_home": 0.588104058048625,
+    "rate_away": 0.9397432276144532
+  },
+  "adjusted": {
+    "p_home": 0.1953675536682709,
+    "p_draw": 0.4253292700795933,
+    "p_away": 0.3793031762521356,
+    "p_over25": 0.19125250673697053,
+    "p_btts": 0.2823157677716506,
+    "rate_home": 0.5750359955650702,
+    "rate_away": 0.8911171993272885
+  },
+  "most_likely": "draw",
+  "unrated": {
+    "home": [],
+    "away": [
+      "Ger\u00f3nimo Rulli"
+    ]
+  },
+  "rulings": [
+    {
+      "verdict": "accept",
+      "target": "away_rate",
+      "size": -7.0,
+      "kind": "in-play",
+      "reason": "the figures are in live.md: 2 shots, 0 on target, 0.10 shot xG and no shot from minute 31, counted once as one fact; the figure against, 58.2% possession, also checks out, and City had the ball without turning it into shots; no line in live.md says that shot xG leaves anything out for City; inside the cap of 10",
+      "case": "case-home.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "home_rate",
+      "size": 3.0,
+      "kind": "lineup",
+      "reason": "the team sheet has Donnarumma 1.00, Khusanov 0.90 and Gvardiol 0.78 all out of the eleven and all three pass the minutes rule; the Eleven flag in wildcard.md agrees with the direction; shrunk because the two defenders are replaced by Nunes 0.46 and O'Reilly 0.33, who already have minutes behind the baseline, so the new part is mainly the goalkeeper",
+      "case": "case-home.md#2"
+    },
+    {
+      "verdict": "accept",
+      "target": "home_rate",
+      "size": -6.0,
+      "kind": "lineup",
+      "reason": "the team sheet has Barry on the bench; 0.93 of the minutes and 0.41 of the squad goals are in Players and he passes the minutes rule; the figure against, City without Donnarumma and Khusanov, is a separate fact ruled on under case-home.md#2; he can still come on, and 6 is half the cap",
+      "case": "case-away.md#1"
+    },
+    {
+      "verdict": "shrink",
+      "target": "away_rate",
+      "size": 1.0,
+      "kind": "tactics",
+      "reason": "the figures are in Scoring: 1.83 goals and 1.79 xG against in the last six, above the season 1.47 and 1.64; the home only split is 1.25 and 1.38, below even the season, so the decline does not show at this venue, and City make 1.69 xG away against 2.01 for the season",
+      "case": "case-away.md#2"
+    },
+    {
+      "verdict": "shrink",
+      "target": "tempo",
+      "size": 1.0,
+      "kind": "tactics",
+      "reason": "the counts add up from Timing, 59 of 99 goals after half-time, and cover both sides; shrunk because City have conceded only 10 of 22 after the break, the baseline from here already puts more than half of the goals after it, and the venue check runs opposite ways: Everton home only over 2.5 is 0.38 with 2.62 goals a match, City away only 0.75 with 3.12",
+      "case": "case-open.md#1"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": 2.0,
+      "kind": "context",
+      "reason": "it rests on one side's fact, City's place and gap to the leader, and the proposal itself says that Everton have less reason to open up; no figure shows either side scoring more for it",
+      "case": "case-open.md#2"
+    },
+    {
+      "verdict": "reject",
+      "target": "tempo",
+      "size": -6.0,
+      "kind": "in-play",
+      "reason": "it rests on the same first-half shots as case-home.md#1, and one fact makes one move; the shortfall is on one side, because City had 2 shots and Everton had 6 with 2 on target, so it is not a fact that lowers both sides' scoring",
+      "case": "case-tight.md#1"
+    }
+  ],
+  "fragile": 2,
+  "fit": {
+    "half_life_days": 240,
+    "goal_weight": 0.6,
+    "version": "0.1.0"
+  }
+}

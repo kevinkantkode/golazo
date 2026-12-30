@@ -1,0 +1,16 @@
+{
+  "event_id": "401879192",
+  "league": "eng.1",
+  "home": {
+    "id": "368",
+    "name": "Everton"
+  },
+  "away": {
+    "id": "382",
+    "name": "Manchester City"
+  },
+  "kickoff_utc": "2026-12-29T20:15:00+00:00",
+  "venue": "Hill Dickinson Stadium",
+  "state": "half-time",
+  "opened_utc": "2026-12-29T21:08:59+00:00"
+}
