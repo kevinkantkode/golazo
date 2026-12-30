@@ -6,7 +6,7 @@ If you were started as one of the five workers in `.claude/agents/`, your own de
 
 ## Run
 
-The owner installs with `pip install -e ".[dev]"` and starts a run with `/match <home> v <away>`. The main session is then the dispatcher and follows `.claude/skills/match/SKILL.md`.
+The owner installs the `golazo` launcher once per machine (`README.md`, Install), which runs the code of the checkout or worktree it is called in, and starts a run with `/match <home> v <away>`. The main session is then the dispatcher and follows `.claude/skills/match/SKILL.md`.
 
 ## Rules
 

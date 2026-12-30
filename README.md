@@ -6,11 +6,25 @@ It gives you a read of the match. It does not advise a bet, and the betting deci
 
 ## Install
 
-Python 3.11 or later.
+Once per machine, not once per clone or worktree. You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which also finds or downloads a Python 3.11 or later. From the root of this repository:
 
 ```bash
-pip install -e ".[dev]"
+mkdir -p ~/.local/bin && cp scripts/golazo ~/.local/bin/golazo
 ```
+
+Then `golazo --version` should print a version. The first call in a checkout, or after a dependency changes, takes a few seconds and can need the network.
+
+`scripts/golazo` is a small launcher. Each call runs the code of the checkout or git worktree you are in, so an edit or another branch needs no new install. `pip install -e` ties the command to one folder instead: installed from the main checkout, it would run that checkout's code in every worktree, without a warning.
+
+**`command not found: golazo`**: the launcher is not copied yet, or `~/.local/bin` is not on your `PATH`. For the second, add `export PATH="$HOME/.local/bin:$PATH"` to your shell's profile (`~/.zshrc` for zsh) and restart the terminal and Claude Code. If you change `scripts/golazo`, copy it again.
+
+To work on the code you also need `pytest`, `ruff` and `mypy`. Install them in a virtual environment, one for each worktree:
+
+```bash
+uv venv && . .venv/bin/activate && uv pip install -e ".[dev]"
+```
+
+While that environment is active, `golazo` is that worktree's own copy in every folder, not the launcher. Run `deactivate` before you go to another worktree or start Claude Code.
 
 ## Run
 
