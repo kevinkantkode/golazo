@@ -231,6 +231,7 @@ def test_an_away_win_to_nil_under_two_goals(web, tmp_path):
         ({"state": None}, "state"),
         ({"most_likely": "nobody"}, "most_likely"),
         ({"fragile": None}, "fragile"),
+        ({"event_id": []}, "event_id"),
         ({"priced_at_utc": None}, "priced_at_utc"),
         ({"kickoff_utc": "soon"}, "kickoff_utc"),
         ({"kickoff_utc": None}, "kickoff_utc"),
@@ -514,3 +515,23 @@ def test_a_gap_to_earlier_prices_says_so(web, tmp_path):
     a_record(tmp_path, "one", home=SUNDERLAND, away=PALACE, kickoff="2026-12-20T15:00:00+00:00")
     report = record.score_report(tmp_path, today=date(2026, 12, 28))
     assert " Sunderland 40.0 35.0 50.0 ours (earlier prices)\n" in report
+
+
+def test_the_adjusted_price_counts_for_the_order_and_the_side(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    at = "2026-12-20T15:00:00+00:00"
+    even = probs(0.78, 0.12, 0.10, 0.5, 0.5)
+    a_record(tmp_path, "one", home=ARSENAL, away=UNITED, kickoff=at, baseline=even, adjusted=even)
+    a_record(
+        tmp_path,
+        "two",
+        home=SUNDERLAND,
+        away=PALACE,
+        kickoff=at,
+        state="pre-expected",
+        baseline=probs(0.42, 0.30, 0.28, 0.5, 0.5),
+        adjusted=probs(0.35, 0.20, 0.45, 0.5, 0.5),
+    )
+    # The closing odds are 32.5 for Palace and 67.9 for Arsenal: 12.5 points by the adjusted price, and 10.1.
+    found = table(record.score_report(tmp_path, today=date(2026, 12, 28)), GAPS)
+    assert [row[-4:-1] for row in found] == [["28.0", "45.0", "32.5"], ["78.0", "78.0", "67.9"]]

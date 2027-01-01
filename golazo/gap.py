@@ -63,5 +63,7 @@ def gap_line(run_dir: Path) -> str:
 
 
 def _adjusted(record: Mapping[str, Any]) -> dict[str, Any]:
-    chances = record["adjusted"]
-    return {"chances": tuple(rundir.typed(chances[key], float, int) for key in ("p_home", "p_draw", "p_away"))}
+    chances = tuple(record["adjusted"][key] for key in ("p_home", "p_draw", "p_away"))
+    if not all(map(rundir.is_chance, chances)):
+        raise ValueError(f"'adjusted' must be chances from 0 to 1, not {chances}")
+    return {"chances": chances}

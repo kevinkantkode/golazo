@@ -10,9 +10,9 @@ ROUTE = "eng.1/summary?event=401878735"
 NO_ODDS = "GAP N/A: ESPN has no usable odds for this match\n"
 
 
-def recorded(folder, *, state="pre-confirmed", record=None):
+def recorded(folder, *, state="pre-confirmed", record=None, baseline=None):
     folder.mkdir()
-    run = write_run(folder, state=state)
+    run = write_run(folder, state=state, baseline=baseline)
     adjusted = {"p_home": 0.224, "p_draw": 0.259, "p_away": 0.517}
     (run / "record.json").write_text(json.dumps(record or {"adjusted": adjusted}))
     return run
@@ -99,9 +99,23 @@ def test_a_feed_that_cannot_be_read_leaves_the_run(web, tmp_path, capsys):
 
 
 @pytest.mark.parametrize(
-    "record", [{"x": 1}, {"adjusted": None}, {"adjusted": {"p_home": "0.2", "p_draw": 0, "p_away": 0}}]
+    "record",
+    [
+        {"x": 1},
+        {"adjusted": None},
+        {"adjusted": {"p_home": "0.2", "p_draw": 0, "p_away": 0}},
+        {"adjusted": {"p_home": 22.4, "p_draw": 25.9, "p_away": 51.7}},
+        {"adjusted": {"p_home": float("nan"), "p_draw": 0.3, "p_away": 0.5}},
+        {"adjusted": {"p_home": 10**400, "p_draw": 0.3, "p_away": 0.5}},
+    ],
 )
 def test_a_damaged_record_is_named(web, tmp_path, capsys, record):
     web.add(ROUTE, "summary_pre.json")
     assert cli.main(["gap", str(recorded(tmp_path / "run", record=record))]) == 1
     assert "record.json is not as golazo record writes it" in capsys.readouterr().err
+
+
+def test_the_baseline_has_the_low_score_correction(web, tmp_path, capsys):
+    web.add(ROUTE, "summary_pre.json")
+    assert cli.main(["gap", str(recorded(tmp_path / "run", state="half-time", baseline={"rho": -0.14}))]) == 0
+    assert capsys.readouterr().out == "GAP Arsenal: market 64.1%, baseline 53.4% (10.7 points)\n"

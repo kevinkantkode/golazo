@@ -146,7 +146,8 @@ def _read_record(path: Path) -> dict[str, Any]:
     usable = {
         "league": record["league"] in tuple(LEAGUES),
         "state": isinstance(record["state"], str) and _state(record["state"]) in STATES,
-        # Text, because the runs of one match are put in order by it.
+        # Text, because the largest gaps are found by match and by time.
+        "event_id": isinstance(record["event_id"], str),
         "priced_at_utc": isinstance(record["priced_at_utc"], str),
         "most_likely": record["most_likely"] in RESULTS,
         "fragile": isinstance(record["fragile"], int),
@@ -154,16 +155,11 @@ def _read_record(path: Path) -> dict[str, Any]:
     for side in ("home", "away"):
         usable |= {f"{side}.{key}": isinstance(value, str) for key, value in record[side].items()}
     for column in ("baseline", "adjusted"):
-        usable |= {f"{column}.{key}": _is_chance(record[column][key]) for key in CHANCES}
+        usable |= {f"{column}.{key}": rundir.is_chance(record[column][key]) for key in CHANCES}
     for field, ok in usable.items():
         if not ok:
             raise GolazoError(f"{path}: {field} is not usable")
     return record
-
-
-def _is_chance(value: object) -> bool:
-    # A market settled in play is a sum of grid cells. Before Python 3.12 it can round to a hair over one.
-    return isinstance(value, (int, float)) and 0 <= round(value, 9) <= 1
 
 
 def _day(record: Mapping[str, Any]) -> date:
