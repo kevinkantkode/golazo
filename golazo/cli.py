@@ -38,6 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("season", metavar="SEASON", type=int, help="the year it starts in")
     command.add_argument("--half-life", metavar="DAYS", type=float)
     command.add_argument("--goal-weight", metavar="W", type=float)
+    command.add_argument("--xg-weight", metavar="W", type=float)
     command.set_defaults(func=_backtest)
 
     check = commands.add_parser("check", help="check the worker files in a run folder")
@@ -94,7 +95,9 @@ def _live(args: argparse.Namespace) -> int:
 
 def _backtest(args: argparse.Namespace) -> int:
     today = datetime.now(UTC).date()
-    report = backtest.season_report(args.league, args.season, args.half_life, args.goal_weight, today=today)
+    report = backtest.season_report(
+        args.league, args.season, args.half_life, args.goal_weight, args.xg_weight, today=today
+    )
     print(report, end="")
     return 0
 

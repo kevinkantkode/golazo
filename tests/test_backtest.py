@@ -49,6 +49,7 @@ def season(start: date) -> list[MatchRow]:
 EARLIER, SEASON = season(date(2024, 8, 1)), season(date(2025, 8, 1))
 ODDS = {(r.date, r.home, r.away): Odds((2.0, 4.0, 4.0), (2.0, 2.0)) for r in SEASON}
 SETTINGS = FitSettings(365, 1.0)
+WITH_XG = [replace(r, home_xg=1.5, away_xg=0.4) for r in SEASON]
 
 
 def outcome(r):
@@ -99,16 +100,33 @@ def test_baseline_is_a_finite_log_loss():
     assert 0 < result.baseline < 5 and 0 < over.baseline < 5
 
 
+def test_the_xg_weight_moves_the_prices_and_the_matches_with_xg_are_counted():
+    off, on = (
+        backtest.run("x", WITH_XG, EARLIER, ODDS, FitSettings(365, 1.0, w), model.DEFAULT_PRIOR) for w in (0.0, 0.4)
+    )
+    assert off.lines[0].baseline != on.lines[0].baseline
+    # The last of the twelve match days is priced from the eleven before it and the season before.
+    assert (on.xg_rows, on.rows) == (off.xg_rows, off.rows) == (11, 23)
+
+
+def test_a_season_without_xg_says_so_and_the_weight_changes_nothing():
+    off, on = (
+        backtest.run("x", SEASON, EARLIER, ODDS, FitSettings(365, 1.0, w), model.DEFAULT_PRIOR) for w in (0.0, 0.4)
+    )
+    assert on == off and (on.xg_rows, on.rows) == (0, 23)
+
+
 def test_report_format():
     lines = (
         BacktestLine("result", 380, 0.9612, 0.9893, 1.0521),
         BacktestLine("over2.5", 380, 0.6712, 0.6855, 0.6921, earlier=3),
     )
-    assert backtest.report("eng.1", 2025, FitSettings(365, 0.6), backtest.Backtest(lines, fits=98, at_bound=20)) == (
-        "BACKTEST eng.1 2025 half_life=365 goal_weight=0.6\n"
+    found = backtest.Backtest(lines, fits=98, at_bound=20, xg_rows=170, rows=550)
+    assert backtest.report("eng.1", 2025, FitSettings(365, 0.6, 0.4), found) == (
+        "BACKTEST eng.1 2025 half_life=365 goal_weight=0.6 xg_weight=0.4\n"
         "result   n=380 closing=0.9612 baseline=0.9893 base_rates=1.0521 gap=+2.9%\n"
         "over2.5  n=380 closing=0.6712 (earlier prices for 3 of 380) baseline=0.6855 base_rates=0.6921 gap=+2.1%\n"
-        "fits=98 rho_at_bound=20\n"
+        "fits=98 rho_at_bound=20 xg_rows=170/550\n"
     )
 
 
@@ -117,8 +135,12 @@ def test_command(monkeypatch, capsys):
         "golazo.backtest.load_season", lambda league, year, current: {2024: EARLIER, 2025: SEASON}[year]
     )
     monkeypatch.setattr("golazo.backtest.load_odds", lambda league, year, current: ODDS)
-    assert cli.main(["backtest", "eng.1", "2025", "--half-life", "200", "--goal-weight", "0.8"]) == 0
-    assert capsys.readouterr().out.startswith("BACKTEST eng.1 2025 half_life=200 goal_weight=0.8\nresult   n=12 ")
+    assert (
+        cli.main(["backtest", "eng.1", "2025", "--half-life", "200", "--goal-weight", "0.8", "--xg-weight", "0.3"]) == 0
+    )
+    assert capsys.readouterr().out.startswith(
+        "BACKTEST eng.1 2025 half_life=200 goal_weight=0.8 xg_weight=0.3\nresult   n=12 "
+    )
 
 
 def test_command_rejects_an_unknown_league(capsys):
@@ -190,10 +212,11 @@ def test_command_uses_the_saved_settings_unless_told_otherwise(monkeypatch, caps
         "golazo.backtest.load_season", lambda league, year, current: {2024: EARLIER, 2025: SEASON}[year]
     )
     monkeypatch.setattr("golazo.backtest.load_odds", lambda league, year, current: ODDS)
-    monkeypatch.setattr("golazo.backtest.load_settings", lambda: (FitSettings(300, 0.7), (0.8, 1.2)))
+    monkeypatch.setattr("golazo.backtest.load_settings", lambda: (FitSettings(300, 0.7, 0.2), (0.8, 1.2)))
     for options, printed in (
-        ([], "half_life=300 goal_weight=0.7"),
-        (["--goal-weight", "0"], "half_life=300 goal_weight=0"),
+        ([], "half_life=300 goal_weight=0.7 xg_weight=0.2"),
+        (["--goal-weight", "0"], "half_life=300 goal_weight=0 xg_weight=0.2"),
+        (["--xg-weight", "0"], "half_life=300 goal_weight=0.7 xg_weight=0"),
     ):
         assert cli.main(["backtest", "eng.1", "2025", *options]) == 0
         assert capsys.readouterr().out.startswith(f"BACKTEST eng.1 2025 {printed}\n")
@@ -212,7 +235,7 @@ def test_only_a_completed_season_is_cached(web):
 
     def fetches(season: int, today: date) -> list[str]:
         web.calls.clear()
-        backtest.season_report("eng.1", season, None, None, today=today)
+        backtest.season_report("eng.1", season, None, None, None, today=today)
         return [url.split("/")[-2] for url in web.calls]
 
     in_season, next_season = date(2026, 12, 28), date(2027, 7, 1)
@@ -266,7 +289,7 @@ def test_an_earlier_season_still_in_progress_is_not_cached(monkeypatch):
 
     monkeypatch.setattr("golazo.backtest.load_season", load)
     monkeypatch.setattr("golazo.backtest.load_odds", lambda league, year, current: ODDS)
-    backtest.season_report("eng.1", 2025, None, None, today=date(2025, 3, 1))
+    backtest.season_report("eng.1", 2025, None, None, None, today=date(2025, 3, 1))
     assert seen == [(2025, True), (2024, True)]
 
 

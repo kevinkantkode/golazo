@@ -40,7 +40,7 @@ def test_a_working_directory_that_is_gone_is_an_error(args, monkeypatch, capsys)
 def test_the_backtest_uses_the_utc_date(monkeypatch, capsys):
     seen: list[date] = []
 
-    def report(league, season, half_life, goal_weight, *, today):
+    def report(league, season, half_life, goal_weight, xg_weight, *, today):
         seen.append(today)
         return ""
 
