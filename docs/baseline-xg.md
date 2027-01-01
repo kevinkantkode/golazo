@@ -71,6 +71,8 @@ On 2026/27 to 30 December with the file's own xG the same sides go from 68.7% to
 
 **A lead, not proven.** A stretch would undo it. Raising the three probabilities of the result to the power 1.08, chosen on the older seasons, gives 69.3% said and 69.5% won on the judged ones. It gains another -0.0006 (0.0005) there, over 3,504 matches, which is not clear of chance. Those two seasons have now been looked at, so it has to be judged on 2026/27 in full.
 
+That is with xG in the present season only. **With xG in both seasons, as prices should have it from August 2027, the best power is 1.11.** It gives 69.4% said and 69.1% won on the judged seasons, and gains -0.0009 (0.0007) there. So judge a correction with xG in both seasons. One that is fitted on `file 2026` is fitted to the smaller cost, and is probably a little too weak.
+
 ## How the weight was chosen
 
 The rule first compared 63 settings of three separate weights. It picked 0.4 goals, 0 shots on target and 0.6 xG at 120 days, which then gained -0.0021 (0.0014) on the result when judged. A near tie, 0.4, 0.2 and 0.4 at 240 days, was named before the judging and gained -0.0024 (0.0008).
@@ -114,6 +116,8 @@ python -m scripts.backtest_xg file 2026 0.2 0.3 0.4 0.5 0.6
 ```
 
 It prints, for each weight, the change against a weight of 0 on the same matches, how many matches of each league had xG, and the three lines on favourites, as `shots` does. Read those lines too before you set a weight. A league without xG adds matches that cannot change, so the figure looks smaller than it is. The errors are against 0, not between two weights. Do not move the weight for a difference far smaller than them.
+
+**`file 2026` has xG in one season of the fit only,** because the files of 2025/26 have none. Prices should have it in both from August 2027. So take from `file 2026` whether the files' own xG does as well as `shot xG`, and take the weight and its cost on favourites from the lines of `shots` with xG in both seasons, once 2026/27 is added to it as below. Over the seven seasons 0.4 is at or level with the best weight in both cases, so the choice of the weight hardly depends on this. A correction for favourites does.
 
 Once 2027/28 is over, `file 2027` reads 2026/27 as the season before, and both seasons of the fit then have xG.
 

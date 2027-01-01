@@ -48,7 +48,7 @@ All rows use the form that ships, below, with an xG weight of 0.4 and a half-lif
 
 So a favourite shown at 60% or more wins about 4 points more often than the sheet says, where it was 2. From August 2027, when both seasons in the fit should have xG, it is about 4.6: 68.2% said and 72.8% won, on 2,539 sides. This larger figure was measured after the owner had accepted the cost of about 4. The log loss still improves, because the other matches gain more. On 2026/27 with the file's own xG the same sides go from 68.7% to 68.2%, on 173 of them.
 
-A stretch would undo it. Raising the three probabilities of the result to the power 1.08, chosen on the older seasons, gives 69.3% said and 69.5% won on the judged ones. It gains another -0.0006 (0.0005) there, which is not clear of chance. It is a lead for a change of its own and not part of this one. Those two seasons have now been looked at, so it has to be judged on 2026/27 in full.
+A stretch would undo it. Raising the three probabilities of the result to the power 1.08, chosen on the older seasons, gives 69.3% said and 69.5% won on the judged ones. It gains another -0.0006 (0.0005) there, which is not clear of chance. It is a lead for a change of its own and not part of this one. Those two seasons have now been looked at, so it has to be judged on 2026/27 in full, with xG in both seasons of the fit, as prices should have it from August 2027. The best power is then 1.11.
 
 **How the weight was chosen, in full.** The rule first compared 63 settings of three separate weights. It picked 0.4 goals, 0 shots on target and 0.6 xG at 120 days, which then gained -0.0021 (0.0014) on the result when judged. A near tie, 0.4, 0.2 and 0.4 at 240 days, was named before the judging and gained -0.0024 (0.0008). The form below, with one weight, was tried after that, so its judged figures are not untouched. It gives 0.36, 0.24 and 0.40, within 0.0002 of that near tie. Any weight from 0.3 to 0.5 is as good. 0.4 is not a fine choice and need not be tuned.
 
@@ -124,7 +124,7 @@ observed = base                                        when it does not
 
   With a weight of 0 it ends `xG is not used`, as today. With a weight above 0 and no match with xG, it says `in the 0 of 550 matches`. The two seasons are counted apart, because from 2027/28 last season's xG would hide that this season's file has none. That is how a season file that stops giving xG shows itself. The run does not stop.
 - **`baseline.json`, `priced.md` and `record.json`.** `fit` gains `xg_weight`, and the Fit section of `priced.md` a line `xG weight: 0.40`. A run folder from before this change has no such key and is read as 0, which is true of it. `check`, `price` and `live` must still work on such a folder.
-- **`golazo backtest`.** A new option `--xg-weight W`, and `xg_weight=` after `goal_weight=` in the first line. The last line gains `xg_rows=170/550`: the matches with xG, out of all that the last fit read. In a past season it is 0, and the option then changes nothing, which the figure makes plain.
+- **`golazo backtest`.** A new option `--xg-weight W`, and `xg_weight=` after `goal_weight=` in the first line. The last line gains `xg_rows=170/170 xg_rows_before=0/380`: the matches with xG, out of those that the last fit read, for the season itself and for the one before it. They are counted apart for the same reason as on the sheet. In a season before 2026/27 both are 0, and the option then changes nothing, which the figures make plain.
 
 ## The workers
 
