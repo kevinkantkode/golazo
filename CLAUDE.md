@@ -21,3 +21,4 @@ The owner installs the `golazo` launcher once per machine (`README.md`, Install)
 - CI runs all four on a pull request, the tests on the oldest and the newest Python. It fails when `pytest --cov` is under 98% for `golazo/`.
 - A naive constant carries a `# ponytail:` comment with its ceiling and its upgrade.
 - `shot xG` is refitted once a season: `docs/shot-xg.md`. Read it before you change `golazo/shotxg.py`.
+- The weight of xG in the baseline is checked once 2026/27 is over: `docs/baseline-xg.md`. Read it before you change `golazo/fit_settings.json`.
