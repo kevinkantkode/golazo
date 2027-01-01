@@ -42,14 +42,15 @@ class BacktestLine:
 class Backtest:
     """The result line and the over 2.5 line, the number of fits, and how many had rho at its bound.
 
-    rows counts the matches the last fit read, and xg_rows those among them with xG.
+    Of the matches the last fit read, xg_rows has how many have xG and how many there are, for the season itself,
+    and xg_rows_before the same for the season before it.
     """
 
     lines: tuple[BacktestLine, BacktestLine]
     fits: int
     at_bound: int
-    xg_rows: int
-    rows: int
+    xg_rows: tuple[int, int]
+    xg_rows_before: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -120,8 +121,19 @@ def run(
     lines = _line(league, "result", result), _line(league, "over2.5", over)
     # `_line` has refused a season without a match day by now.
     last = max(days)
-    read = [r for r in rows if r.date < last]
-    return Backtest(lines, fits=len(days), at_bound=at_bound, xg_rows=sum(map(has_xg, read)), rows=len(read))
+
+    def with_xg(season: Sequence[MatchRow]) -> tuple[int, int]:
+        read = [r for r in season if r.date < last]
+        return sum(map(has_xg, read)), len(read)
+
+    # Each season on its own, as on the sheet, or a file that lost its xG would hide behind the season before.
+    return Backtest(
+        lines,
+        fits=len(days),
+        at_bound=at_bound,
+        xg_rows=with_xg(season_rows),
+        xg_rows_before=with_xg(earlier_rows),
+    )
 
 
 def earlier_note(earlier: int, n: int) -> str:
@@ -139,7 +151,8 @@ def report(league: str, season: int, settings: FitSettings, found: Backtest) -> 
         f" baseline={line.baseline:.4f} base_rates={line.base_rates:.4f} gap={line.gap:+.1%}\n"
         for line in found.lines
     )
-    counts = f"fits={found.fits} rho_at_bound={found.at_bound} xg_rows={found.xg_rows}/{found.rows}"
+    (xg, rows), (xg_before, before) = found.xg_rows, found.xg_rows_before
+    counts = f"fits={found.fits} rho_at_bound={found.at_bound} xg_rows={xg}/{rows} xg_rows_before={xg_before}/{before}"
     return f"{head}{lines}{counts}\n"
 
 

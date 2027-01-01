@@ -106,14 +106,22 @@ def test_the_xg_weight_moves_the_prices_and_the_matches_with_xg_are_counted():
     )
     assert off.lines[0].baseline != on.lines[0].baseline
     # The last of the twelve match days is priced from the eleven before it and the season before.
-    assert (on.xg_rows, on.rows) == (off.xg_rows, off.rows) == (11, 23)
+    assert (on.xg_rows, on.xg_rows_before) == (off.xg_rows, off.xg_rows_before) == ((11, 11), (0, 12))
 
 
 def test_a_season_without_xg_says_so_and_the_weight_changes_nothing():
     off, on = (
         backtest.run("x", SEASON, EARLIER, ODDS, FitSettings(365, 1.0, w), model.DEFAULT_PRIOR) for w in (0.0, 0.4)
     )
-    assert on == off and (on.xg_rows, on.rows) == (0, 23)
+    assert on == off and (on.xg_rows, on.xg_rows_before) == ((0, 11), (0, 12))
+
+
+def test_a_season_that_lost_its_xg_does_not_hide_behind_the_season_before():
+    before = [replace(r, home_xg=1.5, away_xg=0.4) for r in EARLIER]
+    settings = FitSettings(365, 1.0, 0.4)
+    found = backtest.run("x", SEASON, before, ODDS, settings, model.DEFAULT_PRIOR)
+    assert (found.xg_rows, found.xg_rows_before) == ((0, 11), (12, 12))
+    assert backtest.report("x", 2027, settings, found).endswith(" xg_rows=0/11 xg_rows_before=12/12\n")
 
 
 def test_report_format():
@@ -121,12 +129,12 @@ def test_report_format():
         BacktestLine("result", 380, 0.9612, 0.9893, 1.0521),
         BacktestLine("over2.5", 380, 0.6712, 0.6855, 0.6921, earlier=3),
     )
-    found = backtest.Backtest(lines, fits=98, at_bound=20, xg_rows=170, rows=550)
+    found = backtest.Backtest(lines, fits=98, at_bound=20, xg_rows=(170, 170), xg_rows_before=(0, 380))
     assert backtest.report("eng.1", 2025, FitSettings(365, 0.6, 0.4), found) == (
         "BACKTEST eng.1 2025 half_life=365 goal_weight=0.6 xg_weight=0.4\n"
         "result   n=380 closing=0.9612 baseline=0.9893 base_rates=1.0521 gap=+2.9%\n"
         "over2.5  n=380 closing=0.6712 (earlier prices for 3 of 380) baseline=0.6855 base_rates=0.6921 gap=+2.1%\n"
-        "fits=98 rho_at_bound=20 xg_rows=170/550\n"
+        "fits=98 rho_at_bound=20 xg_rows=170/170 xg_rows_before=0/380\n"
     )
 
 
