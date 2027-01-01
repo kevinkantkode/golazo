@@ -108,7 +108,7 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
         "",
         "## Baseline",
         "",
-        *_baseline(teams, clubs, strengths, fitted, rates, priced),
+        *_baseline(teams, clubs, strengths, before, rows, rates, priced),
     ]
     for team in teams:
         lines += ["", f"## {team.name}"]
@@ -243,14 +243,18 @@ def _baseline(
     teams: Sequence[_Team],
     clubs: Collection[str],
     strengths: model.Fit,
-    fitted: Sequence[MatchRow],
+    before: Sequence[MatchRow],
+    rows: Sequence[MatchRow],
     rates: tuple[float, float],
     priced: Markets,
 ) -> list[str]:
     settings = strengths.settings
+    fitted = [*before, *rows]
+    # Each season on its own, or a season file that lost its xG would hide behind the other's matches.
+    this, last = (sum(map(model.has_xg, season)) for season in (rows, before))
     xg = (
-        f"xG has {fmt(settings.xg_weight)} of the weight in the {fmt(sum(map(model.has_xg, fitted)))}"
-        f" of {fmt(len(fitted))} matches that have it"
+        f"xG has {fmt(settings.xg_weight)} of the weight in the {fmt(this + last)} of {fmt(len(fitted))} matches"
+        f" that have it: {fmt(this)} of {fmt(len(rows))} this season, {fmt(last)} of {fmt(len(before))} last season"
         if settings.xg_weight
         else "xG is not used"
     )
