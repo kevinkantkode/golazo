@@ -38,7 +38,7 @@ def test_a_match_is_read_with_its_shots_and_no_betting_keys():
     raw = json.loads((FIXTURES / "summary_post.json").read_text())
     shots = refit.shots_of(with_betting(raw))
     assert len(shots) == 15 and [side for side, *_ in shots].count(0) == 6
-    assert shots[0] == [0, "shot-blocked", 81.5, 37.2, 0]
+    assert shots[0] == [0, "shot-blocked", 81.5, 37.2, 0, "5'"]
     assert BOOKMAKER not in json.dumps(shots) and BETTING_KEYS.isdisjoint(keys_at_every_depth(shots))
 
 
@@ -46,7 +46,7 @@ def test_an_own_goal_is_left_out_and_a_header_is_marked():
     raw = json.loads((FIXTURES / "summary_post.json").read_text())
     next(each for each in raw["commentary"] if kind_of(each) == "goal")["play"]["type"]["type"] = "own-goal"
     shots = refit.shots_of(raw)
-    assert len(shots) == 14 and sum(header for *_, header in shots) == 3
+    assert len(shots) == 14 and sum(shot[4] for shot in shots) == 3
 
 
 def test_the_scale_of_earlier_seasons_becomes_todays(tmp_path):
@@ -71,6 +71,26 @@ def test_the_last_three_seasons_are_read_and_no_earlier_one(tmp_path):
     for year in (2024, 2025, 2026, 2027):
         found = saved(tmp_path, year, line([], day=f"{year}-12-01"))
     assert [date.fromordinal(match.day).year for match in found] == [2025, 2026, 2027]
+
+
+def test_a_shot_is_read_with_or_without_its_minute(tmp_path):
+    (match,) = saved(tmp_path, 2026, line([[0, "goal", 90, 50, 0], [1, "shot-blocked", 80, 40, 1, "45'+2'"]]))
+    assert [(s.side, s.x, s.header) for s in match.shots] == [(0, 90, False), (1, 80, True)]
+
+
+def test_a_match_says_its_season_its_clubs_and_its_score(tmp_path):
+    known = line([], day="2020-08-02", home="111", away="222", ft=[2, 1])
+    saved(tmp_path, 2019, known)
+    old, new = saved(tmp_path, 2020, line([], day="2020-09-12"))
+    # The season of 2019/20 ended in August, so the day alone does not tell it.
+    assert (old.season, old.home, old.away, old.score) == (2019, "111", "222", (2, 1))
+    assert (new.season, new.home, new.away, new.score) == (2020, None, None, None)
+
+
+def test_every_season_is_read_when_asked_for(tmp_path):
+    for year in (2024, 2025, 2026, 2027):
+        saved(tmp_path, year, line([], day=f"{year}-12-01"))
+    assert [match.season for match in refit.load(tmp_path, None)] == [2024, 2025, 2026, 2027]
 
 
 def test_the_same_shots_make_the_same_file(tmp_path):
@@ -116,16 +136,21 @@ def test_a_match_is_scored_by_the_formula_that_ships():
 
 def test_each_month_of_the_last_season_is_predicted_from_the_days_before_it():
     august, september = date(2026, 8, 20).toordinal(), date(2026, 9, 5).toordinal()
-    matches = [Match(day, "eng.1", (shot(80),), None) for day in (DAY - 400, august, september, september + 3)]
-    assert refit.months_of_last_season(matches) == [(august, matches[1:2]), (september, matches[2:])]
+    # The season is the file's: 2019/20 ran into August, so the day alone does not tell it.
+    july = date(2027, 7, 10).toordinal()
+    days = ((DAY - 400, 2025), (august, 2026), (september, 2026), (september + 3, 2026), (july, 2026))
+    matches = [Match(day, "eng.1", (shot(80),), None, season) for day, season in days]
+    found = refit.months_of_last_season(matches)
+    assert found == [(august, matches[1:2]), (september, matches[2:4]), (july, matches[4:])]
 
 
 def test_a_shot_of_a_team_that_is_not_named_has_no_side():
     raw = json.loads((FIXTURES / "summary_post.json").read_text())
     shots = [each["play"] for each in raw["commentary"] if (kind_of(each) or "").startswith("shot")]
     shots[0]["team"], shots[1]["team"] = None, {}
-    del shots[2]["team"]
-    assert [side for side, *_ in refit.shots_of(raw)][:3] == [None, None, None]
+    del shots[2]["team"], shots[2]["clock"]
+    found = refit.shots_of(raw)
+    assert [side for side, *_ in found][:3] == [None, None, None] and found[2][5] is None
 
 
 @pytest.fixture
@@ -135,7 +160,7 @@ def season(tmp_path, monkeypatch):
     feed = {"401878735": raw, "2": raw}
     day = date(2026, 12, 27)
     board = [
-        SimpleNamespace(event_id=event, home_id=home, away_id="359", status=espn.FULL_TIME)
+        SimpleNamespace(event_id=event, home_id=home, away_id="359", status=espn.FULL_TIME, home_goals=1, away_goals=1)
         for event, home in (("401878735", "384"), ("2", "1"))
     ]
     rows = [SimpleNamespace(home="384", away="359", date=day, home_xg=0.5, away_xg=1.1)]
@@ -161,7 +186,28 @@ def test_a_season_is_fetched_with_the_files_xg_beside_the_shots(season, capsys):
         ("eng.1", None, 15),
         ("eng.1", (0.5, 1.1), 15),
     ]
+    assert [(match.home, match.away, match.score) for match in found] == [("1", "359", (1, 1)), ("384", "359", (1, 1))]
     assert "2 matches, and the season files have 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("pair", [(1.2, None), (None, 1.2)])
+def test_xg_for_one_side_only_is_not_taken_from_the_season_file(season, monkeypatch, pair):
+    day = date(2026, 12, 27)
+    rows = [SimpleNamespace(home=home, away="359", date=day, home_xg=pair[0], away_xg=pair[1]) for home in ("384", "1")]
+    files = {"eng.1": rows}
+    monkeypatch.setattr(refit.history, "load_season", lambda league, season, current: files.get(league, []))
+    refit.SHOTS.mkdir()
+    refit.save(refit.SHOTS, 2026, [line([], event="401878735", day="2026-12-27", xg=[0.3, 0.2])])
+    refit.fetch(2026)
+    kept = refit._lines(refit.SHOTS / "2026.jsonl.gz")
+    assert (kept["401878735"]["xg"], kept["2"]["xg"]) == ([0.3, 0.2], None)
+
+
+def test_a_score_the_feed_does_not_give_is_not_written(season, monkeypatch):
+    board = refit.espn.scoreboard("eng.1", date(2026, 12, 27), cache=False)
+    board[0].away_goals = None
+    refit.fetch(2026)
+    assert [match.score for match in refit.load(refit.SHOTS)] == [(1, 1), None]
 
 
 def test_a_match_that_cannot_be_read_does_not_lose_the_others(season):
@@ -181,7 +227,10 @@ def test_a_later_fetch_keeps_the_xg_it_had_and_asks_again_for_a_match_with_no_sh
     refit.save(refit.SHOTS, 2026, kept)
     refit.fetch(2026)
     # The season file has no row for event 2. For the other one it has, and the shots are not read again.
-    assert {len(match.shots): match.xg for match in refit.load(refit.SHOTS)} == {15: (1.1, 0.4), 1: (0.5, 1.1)}
+    found = refit.load(refit.SHOTS)
+    assert {len(match.shots): match.xg for match in found} == {15: (1.1, 0.4), 1: (0.5, 1.1)}
+    # A match whose shots were kept gains its clubs and score all the same.
+    assert [(match.home, match.score) for match in found] == [("1", (1, 1)), ("384", (1, 1))]
 
 
 def test_the_constants_that_ship_come_from_the_shots_that_are_kept():
@@ -189,3 +238,19 @@ def test_the_constants_that_ship_come_from_the_shots_that_are_kept():
     matches = refit.load(refit.SHOTS)
     found = refit.rows(matches, matches[-1].day + 1, refit.HALF_LIFE)
     assert tuple(round(value, 4) for value in refit.fit(found, shotxg.CONSTANTS)) == shotxg.CONSTANTS
+
+
+def test_the_kept_seasons_say_which_side_took_every_shot():
+    no_side, no_club, events = [], [], []
+    for year in range(2018, 2026):
+        pairs = []
+        for event, found in refit._lines(refit.SHOTS / f"{year}.jsonl.gz").items():
+            events.append(event)
+            pairs.append((found.get("home"), found.get("away")))
+            no_side += [event] if any(shot[0] is None for shot in found["shots"]) else []
+            no_club += [event] if not all(found.get(key) for key in ("home", "away", "ft")) else []
+        assert len(set(pairs)) == len(pairs), year
+    # The one match that was stored and could not be fetched again.
+    assert no_side == no_club == ["746714"]
+    # A match in two seasons' files, or a play-off beside the league match of the same clubs, would take its place.
+    assert len(set(events)) == len(events)
