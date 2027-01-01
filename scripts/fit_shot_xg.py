@@ -7,6 +7,7 @@ fetch adds the finished matches of a season to scripts/shots/<SEASON>.jsonl.gz, 
 in. A whole season takes from ten minutes to an hour, as fast as the feed answers. One that was fetched part-way
 through only asks for the rest.
 fit prints the constants for golazo/shotxg.py and what they were checked against. It takes some seconds.
+It reads the last three files. The older ones are for scripts/backtest_xg.py.
 """
 
 import gzip
@@ -20,14 +21,15 @@ from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from golazo import shotxg
+from golazo import model, shotxg
 from golazo.data import espn, history
 from golazo.data.names import LEAGUES
 from golazo.errors import GolazoError
 from golazo.live import SHOTS as SHOT_KINDS
 
 SHOTS = Path(__file__).parent / "shots"
-# The present season and the two before it. An earlier one would have a fiftieth of the weight.
+# The present season and the two before it. An earlier one would have a fiftieth of the weight, so fit leaves
+# the older files to scripts/backtest_xg.py.
 SEASONS = 3
 HALF_LIFE = 180.0
 # What fit tries beside it. None counts every day the same.
@@ -51,10 +53,15 @@ class Match(NamedTuple):
     league: str
     shots: tuple[Shot, ...]
     xg: tuple[float, float] | None
+    # The year the season starts in, from the file's name. home and away are ESPN ids.
+    season: int = 0
+    home: str | None = None
+    away: str | None = None
+    score: tuple[int, int] | None = None
 
 
 def shots_of(raw: Mapping[str, Any]) -> list[list[Any]]:
-    """Side, kind, x, y and header of each shot in a match's summary, as the feed gives them."""
+    """Side, kind, x, y, header and minute of each shot in a match's summary, as the feed gives them."""
     sides = {
         espn.display_name(each["team"]): int(each["homeAway"] == "away")
         for each in raw["header"]["competitions"][0]["competitors"]
@@ -68,6 +75,7 @@ def shots_of(raw: Mapping[str, Any]) -> list[list[Any]]:
             found.append([
                 sides.get(espn.display_name(team)) if team.get("displayName") else None, kind,
                 play.get("fieldPositionX"), play.get("fieldPositionY"), int("header" in line["text"].lower()),
+                (play.get("clock") or {}).get("displayValue"),
             ])  # fmt: skip
     return found
 
@@ -101,10 +109,14 @@ def fetch(season: int) -> None:
         before = kept.get(event, {})
         rows = [row for row in results[league] if history.same_match(row, match.home_id, match.away_id, day)]
         # The file of a finished season no longer finds the clubs that went down, so what was there stays.
-        xg = [rows[0].home_xg, rows[0].away_xg] if rows and rows[0].home_xg is not None else before.get("xg")
+        xg = [rows[0].home_xg, rows[0].away_xg] if rows and model.has_xg(rows[0]) else before.get("xg")
+        score = [match.home_goals, match.away_goals]
         url = f"{espn.BASE}/{league}/summary?event={event}"
         shots = before.get("shots") or espn.read(f"ESPN summary {event}", url, shots_of)
-        return {"league": league, "event": event, "day": day.isoformat(), "xg": xg, "shots": shots}
+        return {
+            "league": league, "event": event, "day": day.isoformat(), "xg": xg,
+            "home": match.home_id, "away": match.away_id, "ft": None if None in score else score, "shots": shots,
+        }  # fmt: skip
 
     failed = []
     with ThreadPoolExecutor(8) as pool:
@@ -125,20 +137,22 @@ def fetch(season: int) -> None:
         raise GolazoError(f"{len(failed)} matches could not be read; {again}. The first: {failed[0]}")
 
 
-def load(folder: Path) -> list[Match]:
-    """The matches of the last SEASONS files, in order of day."""
+def load(folder: Path, seasons: int | None = SEASONS) -> list[Match]:
+    """The matches of the last `seasons` files, or of every file for None, in order of day."""
     matches = []
-    for path in sorted(folder.glob("*.jsonl.gz"))[-SEASONS:]:
+    paths = sorted(folder.glob("*.jsonl.gz"))
+    for path in paths if seasons is None else paths[-seasons:]:
+        season = int(path.name.removesuffix(".jsonl.gz"))
         lines = _lines(path)
         every: Counter[str] = Counter()
         placed: Counter[str] = Counter()
         read = []
         for line in lines.values():
-            positions = [value for _, _, x, y, _ in line["shots"] for value in (x, y) if value is not None]
+            positions = [value for shot in line["shots"] for value in shot[2:4] if value is not None]
             # Until 2025/26 x was the share of half the pitch from the goal line, and 0, 0 was no position.
             old = max(positions, default=100) <= 1
             shots = []
-            for side, kind, x, y, header in line["shots"]:
+            for side, kind, x, y, header, *_ in line["shots"]:
                 if x is None or y is None or (x, y) == (0, 0):
                     x = y = None
                 elif old:
@@ -152,7 +166,10 @@ def load(folder: Path) -> list[Match]:
             # season would seem to have scored from more of its shots than it did.
             weighed = tuple(Shot(*shot, 0.0 if shot[2] is None else every[shot[1]] / placed[shot[1]]) for shot in shots)
             xg = tuple(line["xg"]) if line["xg"] else None
-            matches.append(Match(date.fromisoformat(line["day"]).toordinal(), line["league"], weighed, xg))
+            score = tuple(line["ft"]) if line.get("ft") else None
+            day = date.fromisoformat(line["day"]).toordinal()
+            clubs = line.get("home"), line.get("away")
+            matches.append(Match(day, line["league"], weighed, xg, season, *clubs, score))
     return sorted(matches, key=lambda match: match.day)
 
 
@@ -234,11 +251,11 @@ def totals(constants: Sequence[float], match: Match) -> tuple[float, float]:
 
 def months_of_last_season(matches: Sequence[Match]) -> list[tuple[int, list[Match]]]:
     """The first day and the matches of each month of the season of the last match."""
-    season = history.current_season(date.fromordinal(max(match.day for match in matches)))
+    season = max(match.season for match in matches)
     months: dict[tuple[int, int], list[Match]] = defaultdict(list)
     for match in matches:
-        day = date.fromordinal(match.day)
-        if history.current_season(day) == season:
+        if match.season == season:
+            day = date.fromordinal(match.day)
             months[day.year, day.month].append(match)
     return [(min(match.day for match in found), found) for _, found in sorted(months.items())]
 

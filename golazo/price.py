@@ -161,6 +161,7 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
         "Fit": [
             f"half-life in days: {fmt(baseline['fit']['half_life_days'])}",
             f"goal weight: {fmt(baseline['fit']['goal_weight'])}",
+            f"xG weight: {fmt(baseline['fit']['xg_weight'])}",
             f"version: {baseline['fit']['version']}",
         ],
     }

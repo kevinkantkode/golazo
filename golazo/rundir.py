@@ -348,6 +348,8 @@ def _baseline(found: Mapping[str, Any]) -> dict[str, Any]:
         "fit": {
             "half_life_days": _number(found["fit"]["half_life_days"]),
             "goal_weight": _number(found["fit"]["goal_weight"]),
+            # A folder from before xG was used has no key, and 0 is what its fit did.
+            "xg_weight": _number(found["fit"].get("xg_weight", 0.0)),
             "version": typed(found["fit"]["version"], str),
         },
     }

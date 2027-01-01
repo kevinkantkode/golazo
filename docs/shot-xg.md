@@ -22,9 +22,9 @@ In the winter break, or at the latest before the last months of a season. By the
    python scripts/fit_shot_xg.py fetch 2027
    ```
 
-   Each adds the matches that are missing to `scripts/shots/<year>.jsonl.gz`, at four requests a second or fewer. A whole season takes about ten minutes when the feed answers within two seconds, and most of an hour when it takes ten, as it did once on 2026-12-29. It ends with how many matches it has and how many the season files have. A season that is over has 1,752. A gap of one or two is a match that the feed dates differently, and does not matter. If some matches could not be read, it says so and keeps the rest: run the same command again.
+   Each adds the matches that are missing to `scripts/shots/<year>.jsonl.gz`, at four requests a second or fewer. A whole season takes about ten minutes when the feed answers within two seconds, and most of an hour when it takes ten, as it did once on 2026-12-29. In January 2027 seven whole seasons took about eight minutes each. It ends with how many matches it has and how many the season files have. A season from 2023/24 on that is over has 1,752, and the ones before have 1,725 to 1,830. A gap of one or two is a match that the feed dates differently, and does not matter. If some matches could not be read, it says so and keeps the rest: run the same command again.
 
-   Then delete the oldest file, so that three are left. `fit` reads the last three in any case.
+   Keep the older files. `fit` reads the last three, and `scripts/backtest_xg.py` reads them all. The weight of xG in the baseline is chosen on them, and the gain is too small to see on a few seasons.
 
 2. Fit. This takes some seconds and changes no file.
 
@@ -60,7 +60,7 @@ The known weak spots are the best lead. On shots it had not seen, the present fo
 
 The aim was the lowest error that holds on matches the fit has not seen. Every month was predicted from the days before it. Choices were made on 2024/25 and 2025/26 and checked on 2026/27. Two forms with a lower loss were refused for their shape. 2026/27 had been looked at before, in the first fit and in the comparison of leagues, so it is a check and not an untouched test.
 
-The tests also used 2023/24, which is no longer kept. To repeat them, set `SEASONS` in the script to 4 and bring the file back with `git show 2f43cd9:scripts/shots/2023.jsonl.gz > scripts/shots/2023.jsonl.gz`. If that commit is gone, `fetch 2023` should get it again, which has not been tried.
+The tests also used 2023/24, which is in the folder again. To repeat them, set `SEASONS` in the script to 4, and point `SHOTS` at a folder without the files after 2026, as under To try another form.
 
 The figures are the change in log loss a match, with one standard error. Below zero is better.
 
@@ -103,7 +103,7 @@ Two other ways to count the past for less were tried:
 
 ## What does not work
 
-- **It has not been shown to predict.** On 160 matches the first half's shot xG said nothing about the second half's goals: a correlation of 0.01, give or take 0.11. Neither did shots, shots on target or goals. So Python prices nothing from it. Before it may move a price, back-test whether a half-time figure improves the price of the second half, over the five leagues.
+- **It has not been shown to predict.** On 160 matches the first half's shot xG said nothing about the second half's goals: a correlation of 0.01, give or take 0.11. Neither did shots, shots on target or goals. A back-test of a half-time figure on the price of the second half, on 743 matches of 2026/27, found this. Allowing for which side is leading, a side whose first-half `shot xG` is one standard deviation above what its rate implies scores 5.5% (2.7) more in the second half, and 2.6% (2.8) more when the market's rates are the start. Added to the forecast, it made the log loss of second-half goals worse on leagues left out of the fit, by 0.0054 (0.0020) a side. So Python still prices nothing from it.
 - **The words `direct free kick` give the answer away.** The commentary writes them only on a miss, so a fit that reads them learns that a free kick never scores. `header` is safe: it is written whatever the outcome.
 - **More words look like a large gain and are not.** With `fast break`, `cross`, `through ball` and set pieces read as well, the log loss fell by about 0.24 a match, more than anything in the table above. Agreement with the season file's xG did not get better: a correlation of 0.900 against 0.902, and a miss of 0.290 against 0.279. A better log loss that brings the figure no nearer to real xG is the sign of words that depend on the outcome.
 - **Buying live xG** starts at about EUR 199 a month. Understat, FotMob, Sofascore and FBref refuse a plain request.
@@ -125,6 +125,6 @@ Two other ways to count the past for less were tried:
 |---|---|
 | The formula and its constants | `golazo/shotxg.py` |
 | The refit, and its tests | `scripts/fit_shot_xg.py`, `tests/test_fit_shot_xg.py` |
-| The shots of the last three seasons | `scripts/shots/`. A shot is `[side, kind, x, y, header]`, as the feed gave it. Side is 0 for home, 1 for away, and empty before 2026/27 |
+| The shots of every season from 2018/19 on | `scripts/shots/`. A shot is `[side, kind, x, y, header]`, as the feed gave it, with the minute after it up to 2025/26. Ten shots have an empty minute. Side is 0 for home and 1 for away. Only event 746714 has no side and no minute. The stored shots of 2024/25 and 2025/26 kept their values and gained the side and the minute |
 | What `live.md` prints and the workers are told | `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md` |
 | What it still cannot know | Defenders, the goalkeeper and the kind of chance. A direct free kick is valued as open play |

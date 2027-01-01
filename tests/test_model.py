@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -207,7 +208,7 @@ def test_a_goal_weight_must_be_a_share(goal_weight):
         FitSettings(365, goal_weight)
 
 
-WHOLE = {"half_life_days": 240, "goal_weight": 0.6, "promoted_prior": [0.8, 1.2]}
+WHOLE = {"half_life_days": 240, "goal_weight": 0.6, "xg_weight": 0.3, "promoted_prior": [0.8, 1.2]}
 
 
 @pytest.mark.parametrize(
@@ -222,6 +223,7 @@ WHOLE = {"half_life_days": 240, "goal_weight": 0.6, "promoted_prior": [0.8, 1.2]
         (json.dumps(WHOLE | {"half_life_days": "240"}), "'half_life_days' must be a number, not '240'"),
         (json.dumps(WHOLE | {"goal_weight": None}), "'goal_weight' must be a number, not None"),
         (json.dumps(WHOLE | {"goal_weight": True}), "'goal_weight' must be a number, not True"),
+        (json.dumps(WHOLE | {"xg_weight": "0.4"}), "'xg_weight' must be a number, not '0.4'"),
         (
             json.dumps(WHOLE | {"promoted_prior": 0.8}),
             "'promoted_prior' must be a list of two numbers above 0, not 0.8",
@@ -239,9 +241,62 @@ def test_a_settings_file_that_cannot_be_used_is_named(monkeypatch, tmp_path, tex
     with pytest.raises(GolazoError, match=rf"^golazo/fit_settings\.json: {reason}"):
         model.load_settings()
     (tmp_path / "fit_settings.json").write_text(json.dumps(WHOLE))
-    assert model.load_settings() == (FitSettings(240, 0.6), (0.8, 1.2))
+    assert model.load_settings() == (FitSettings(240, 0.6, 0.3), (0.8, 1.2))
 
 
 def test_the_search_for_rho_stops_at_its_bound():
     assert model.fit_rho([(1, 1, 1.2, 1.0, 1.0)]) == -model.RHO_BOUND
     assert model.fit_rho([(1, 0, 1.2, 1.0, 1.0)]) == model.RHO_BOUND == 0.2
+
+
+def strengths(f):
+    return f.attack, f.defence, f.home_advantage, f.rho
+
+
+def test_xg_takes_its_share_of_the_blend():
+    f = model.fit("eng.1", ROWS, AS_OF, FitSettings(NO_DECAY, 0.5, 0.4))
+    xg = sum(r.home_xg for r in ROWS if r.home == "359") + sum(r.away_xg for r in ROWS if r.away == "359")
+    goals_and_shots = 0.5 * 28 + 0.5 * 81 * 453 / 1423
+    assert fitted_for(f, "359") == pytest.approx(0.6 * goals_and_shots + 0.4 * xg, abs=1e-6)
+
+
+def test_matches_with_and_without_xg_are_fitted_together():
+    mixed = [replace(r, home_xg=None, away_xg=None) if i % 2 else r for i, r in enumerate(ROWS)]
+    f = model.fit("eng.1", mixed, AS_OF, FitSettings(NO_DECAY, 1.0, 0.4))
+    wanted = 0.0
+    for r in mixed:
+        if "359" in (r.home, r.away):
+            goals, xg = (r.home_goals, r.home_xg) if r.home == "359" else (r.away_goals, r.away_xg)
+            wanted += goals if xg is None else 0.6 * goals + 0.4 * xg
+    assert fitted_for(f, "359") == pytest.approx(wanted, abs=1e-6)
+
+
+@pytest.mark.parametrize("xg", [(None, None), (1.2, None), (None, 0.7)])
+def test_a_match_without_xg_for_both_sides_is_fitted_as_before(xg):
+    bare = [replace(r, home_xg=xg[0], away_xg=xg[1]) for r in ROWS]
+    before = model.fit("eng.1", bare, AS_OF, FitSettings(365, 0.6))
+    assert strengths(model.fit("eng.1", bare, AS_OF, FitSettings(365, 0.6, 0.4))) == strengths(before)
+
+
+def test_a_weight_of_zero_is_the_fit_without_xg():
+    bare = [replace(r, home_xg=None, away_xg=None) for r in ROWS]
+    assert strengths(model.fit("eng.1", ROWS, AS_OF, FitSettings(365, 0.6, 0.0))) == strengths(
+        model.fit("eng.1", bare, AS_OF, FitSettings(365, 0.6))
+    )
+
+
+def test_an_xg_of_zero_is_an_xg():
+    nil = replace(ROWS[0], home_xg=0.0, away_xg=0.0)
+    assert model.has_xg(nil) and not model.has_xg(replace(nil, away_xg=None))
+
+
+def test_an_xg_of_zero_counts_in_the_fit():
+    nil = [replace(r, home_xg=0.0) for r in ROWS]
+    f = model.fit("eng.1", nil, AS_OF, FitSettings(NO_DECAY, 1.0, 0.4))
+    assert sum(f.rates(r.home, r.away)[0] for r in ROWS) == pytest.approx(0.6 * 253, abs=1e-6)
+
+
+@pytest.mark.parametrize("xg_weight", [-0.1, 1.1, float("nan")])
+def test_an_xg_weight_must_be_a_share(xg_weight):
+    with pytest.raises(GolazoError, match="^xG weight must be between 0 and 1$"):
+        FitSettings(365, 0.6, xg_weight)

@@ -19,7 +19,7 @@ from golazo.data.history import (
 from golazo.data.names import LEAGUES
 from golazo.errors import GolazoError
 from golazo.grid import markets, score_grid
-from golazo.model import RHO_BOUND, FitSettings, fit, load_settings
+from golazo.model import RHO_BOUND, FitSettings, fit, has_xg, load_settings
 
 
 @dataclass(frozen=True)
@@ -40,11 +40,17 @@ class BacktestLine:
 
 @dataclass(frozen=True)
 class Backtest:
-    """The result line and the over 2.5 line, the number of fits, and how many had rho at its bound."""
+    """The result line and the over 2.5 line, the number of fits, and how many had rho at its bound.
+
+    Of the matches the last fit read, xg_rows has how many have xG and how many there are, for the season itself,
+    and xg_rows_before the same for the season before it.
+    """
 
     lines: tuple[BacktestLine, BacktestLine]
     fits: int
     at_bound: int
+    xg_rows: tuple[int, int]
+    xg_rows_before: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -113,7 +119,21 @@ def run(
                     )
                 )
     lines = _line(league, "result", result), _line(league, "over2.5", over)
-    return Backtest(lines, fits=len(days), at_bound=at_bound)
+    # `_line` has refused a season without a match day by now.
+    last = max(days)
+
+    def with_xg(season: Sequence[MatchRow]) -> tuple[int, int]:
+        read = [r for r in season if r.date < last]
+        return sum(map(has_xg, read)), len(read)
+
+    # Each season on its own, as on the sheet, or a file that lost its xG would hide behind the season before.
+    return Backtest(
+        lines,
+        fits=len(days),
+        at_bound=at_bound,
+        xg_rows=with_xg(season_rows),
+        xg_rows_before=with_xg(earlier_rows),
+    )
 
 
 def earlier_note(earlier: int, n: int) -> str:
@@ -122,13 +142,18 @@ def earlier_note(earlier: int, n: int) -> str:
 
 
 def report(league: str, season: int, settings: FitSettings, found: Backtest) -> str:
-    head = f"BACKTEST {league} {season} half_life={settings.half_life_days:g} goal_weight={settings.goal_weight:g}\n"
+    head = (
+        f"BACKTEST {league} {season} half_life={settings.half_life_days:g}"
+        f" goal_weight={settings.goal_weight:g} xg_weight={settings.xg_weight:g}\n"
+    )
     lines = "".join(
         f"{line.market:<8} n={line.n} closing={line.closing:.4f}{earlier_note(line.earlier, line.n)}"
         f" baseline={line.baseline:.4f} base_rates={line.base_rates:.4f} gap={line.gap:+.1%}\n"
         for line in found.lines
     )
-    return f"{head}{lines}fits={found.fits} rho_at_bound={found.at_bound}\n"
+    (xg, rows), (xg_before, before) = found.xg_rows, found.xg_rows_before
+    counts = f"fits={found.fits} rho_at_bound={found.at_bound} xg_rows={xg}/{rows} xg_rows_before={xg_before}/{before}"
+    return f"{head}{lines}{counts}\n"
 
 
 def season_report(
@@ -136,6 +161,7 @@ def season_report(
     season: int,
     half_life_days: float | None,
     goal_weight: float | None,
+    xg_weight: float | None,
     *,
     today: date,
 ) -> str:
@@ -147,6 +173,8 @@ def season_report(
         settings = replace(settings, half_life_days=half_life_days)
     if goal_weight is not None:
         settings = replace(settings, goal_weight=goal_weight)
+    if xg_weight is not None:
+        settings = replace(settings, xg_weight=xg_weight)
     if season == FIRST_SEASON:
         raise GolazoError(
             f"season {season} cannot be backtested: the fit needs the season before it, and the files"

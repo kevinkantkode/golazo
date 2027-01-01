@@ -287,3 +287,22 @@ def test_a_refused_season_file_is_named(monkeypatch):
     refused(monkeypatch, 403)
     with pytest.raises(GolazoError, match="^eng.1: season file 2026/27: https://.*: HTTP 403; the site refuses"):
         history.load_season("eng.1", 2026, current=True)
+
+
+@pytest.mark.parametrize(
+    "cell, xg",
+    [("nan", None), ("inf", None), ("-inf", None), ("-0.1", None), ("0", 0.0), ("0.00", 0.0), ("1.77", 1.77)],
+)
+def test_an_impossible_xg_counts_as_missing(cell, xg):
+    head = HEAD.rstrip("\n") + ",HxG,AxG\n"
+    match = "E0,15/08/2026,20:00,Chelsea,Arsenal,0,1,A,"
+    home = history.parse_season("eng.1", f"{head}{match}{cell},0.5\n", strict=True)[0]
+    assert (home.home_xg, home.away_xg) == (xg, 0.5)
+    away = history.parse_season("eng.1", f"{head}{match}0.5,{cell}\n", strict=True)[0]
+    assert (away.home_xg, away.away_xg) == (0.5, xg)
+
+
+def test_an_xg_that_is_not_a_number_is_an_error():
+    text = HEAD.rstrip("\n") + ",HxG,AxG\nE0,15/08/2026,20:00,Chelsea,Arsenal,0,1,A,n/a,0.5\n"
+    with pytest.raises(GolazoError, match="season file line 2"):
+        history.parse_season("eng.1", text, strict=True)

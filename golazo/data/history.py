@@ -1,5 +1,6 @@
 import csv
 import io
+import math
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -88,8 +89,8 @@ def parse_season(league: str, text: str, *, strict: bool) -> list[MatchRow]:
             away_corners=_int(row, "AC"),
             home_reds=_int(row, "HR"),
             away_reds=_int(row, "AR"),
-            home_xg=_float(row, "HxG"),
-            away_xg=_float(row, "AxG"),
+            home_xg=_xg(row, "HxG"),
+            away_xg=_xg(row, "AxG"),
         )
 
     return _parse(league, text, match_row)
@@ -261,6 +262,12 @@ def _int(row: dict[str, str], column: str) -> int | None:
 def _float(row: dict[str, str], column: str) -> float | None:
     cell = row.get(column)
     return float(cell) if cell else None
+
+
+def _xg(row: dict[str, str], column: str) -> float | None:
+    # float() takes "nan" and "inf", and one of them stops the fit at any xG weight.
+    xg = _float(row, column)
+    return xg if xg is not None and math.isfinite(xg) and xg >= 0 else None
 
 
 def _price(row: dict[str, str], column: str) -> float | None:

@@ -108,7 +108,7 @@ BASELINE = {
     },
     "probabilities": {"home": 0.2098, "draw": 0.24, "away": 0.5502, "over25": 0.494, "btts": 0.501},
     "most_likely": "away",
-    "fit": {"half_life_days": 365, "goal_weight": 0.6, "version": "0.1.0"},
+    "fit": {"half_life_days": 365, "goal_weight": 0.6, "xg_weight": 0.4, "version": "0.1.0"},
 }
 # One missing key and one wrong type, each inside a part of the baseline.
 DEEP_DAMAGE = [

@@ -39,6 +39,7 @@ TOLERANCE = 1e-10
 class FitSettings:
     half_life_days: float
     goal_weight: float
+    xg_weight: float = 0.0
 
     def __post_init__(self) -> None:
         # Written as "not in range" so that nan, which fails every comparison, is refused too.
@@ -46,6 +47,8 @@ class FitSettings:
             raise GolazoError("half-life must be above 0 days")
         if not 0 <= self.goal_weight <= 1:
             raise GolazoError("goal weight must be between 0 and 1")
+        if not 0 <= self.xg_weight <= 1:
+            raise GolazoError("xG weight must be between 0 and 1")
 
 
 @dataclass(frozen=True)
@@ -83,6 +86,10 @@ def weight(days_ago: float, half_life_days: float) -> float:
     return share
 
 
+def has_xg(row: MatchRow) -> bool:
+    return row.home_xg is not None and row.away_xg is not None
+
+
 def fit(
     league: str,
     rows: Sequence[MatchRow],
@@ -95,15 +102,21 @@ def fit(
     kept = [(r, weight((as_of - r.date).days, settings.half_life_days)) for r in rows if r.date < as_of]
     goals_per_sot = _goals_per_sot(kept)
 
-    # ponytail: the fit sees goals and shots on target, not xG, so it is slower to see a real change
-    # in chance creation. Upgrade: add xG to the blend once a full season of it can be back-tested.
-    def observed(goals: int, sot: int | None) -> float:
-        if sot is None:
-            return goals
-        return settings.goal_weight * goals + (1 - settings.goal_weight) * goals_per_sot * sot
+    # ponytail: one xG weight for the five leagues, chosen on shot xG, because the season files have xG
+    # from 2026/27 on only. docs/baseline-xg.md has the measurement. Upgrade: choose it again on the
+    # files' own xG, with scripts/backtest_xg.py, once two seasons of them have it.
+    def observed(goals: int, sot: int | None, xg: float | None) -> float:
+        base = goals if sot is None else settings.goal_weight * goals + (1 - settings.goal_weight) * goals_per_sot * sot
+        return base if xg is None else (1 - settings.xg_weight) * base + settings.xg_weight * xg
 
     games = [
-        _Game(r.home, r.away, observed(r.home_goals, r.home_sot), observed(r.away_goals, r.away_sot), w)
+        _Game(
+            r.home,
+            r.away,
+            observed(r.home_goals, r.home_sot, r.home_xg if has_xg(r) else None),
+            observed(r.away_goals, r.away_sot, r.away_xg if has_xg(r) else None),
+            w,
+        )
         for r, w in kept
     ]
     # Without a single goal every strength is zero, and the scale between them is undefined.
@@ -189,13 +202,14 @@ def load_settings() -> tuple[FitSettings, tuple[float, float]]:
 
     half_life_days = setting("half_life_days", "a number", _is_number)
     goal_weight = setting("goal_weight", "a number", _is_number)
+    xg_weight = setting("xg_weight", "a number", _is_number)
     attack, defence = setting(
         "promoted_prior",
         "a list of two numbers above 0",
         lambda pair: isinstance(pair, list) and len(pair) == 2 and all(_is_number(one) and one > 0 for one in pair),
     )
     try:
-        return FitSettings(half_life_days, goal_weight), (attack, defence)
+        return FitSettings(half_life_days, goal_weight, xg_weight), (attack, defence)
     except GolazoError as exc:
         raise _bad_settings(str(exc)) from exc
 

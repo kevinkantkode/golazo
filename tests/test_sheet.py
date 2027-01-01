@@ -319,7 +319,7 @@ def test_the_fit_uses_both_seasons_the_promoted_teams_and_the_saved_settings(run
     baseline = json.loads((run / "baseline.json").read_text())
     assert (baseline["rates"]["home"], baseline["rates"]["away"]) == pytest.approx(fit.rates("384", "359"))
     assert baseline["rho"] == fit.rho and baseline["goals_per_sot"] == pytest.approx(fit.goals_per_sot)
-    assert baseline["fit"] == {"half_life_days": 100.0, "goal_weight": 0.5, "version": "0.1.0"}
+    assert baseline["fit"] == {"half_life_days": 100.0, "goal_weight": 0.5, "xg_weight": 0.0, "version": "0.1.0"}
     # Defence is on a goals scale, not around 1, so a figure means nothing without the league's mean.
     attack, defence = (
         fmean(strengths[team.espn_id] for team in names.teams("eng.1")) for strengths in (fit.attack, fit.defence)
@@ -823,11 +823,53 @@ def test_the_players_sent_off_are_named(run, web):
 
 def test_the_baseline_says_what_the_fit_uses(run, monkeypatch):
     lines = section_of_the_baseline(run)
-    assert "fitted on goals (0.60) and shots on target (0.40), half-life 240 days; xG is not used" in lines
+    assert (
+        "fitted on goals (0.60) and shots on target (0.40), half-life 240 days;"
+        " xG has 0.40 of the weight in the 160 of 200 matches that have it: 160 of 160 this season, 0 of 40 last season"
+    ) in lines
     monkeypatch.setattr(model, "load_settings", lambda: (FitSettings(97.5, 0.25), (0.7, 1.4)))
     sheet.build_sheet(run, today=DAY)
     lines = section_of_the_baseline(run)
     assert "fitted on goals (0.25) and shots on target (0.75), half-life 97.5 days; xG is not used" in lines
+
+
+def test_the_baseline_says_how_many_matches_had_xg(run, monkeypatch):
+    monkeypatch.setattr(model, "load_settings", lambda: (FitSettings(240, 0.6, 0.4), (0.7, 1.4)))
+    sheet.build_sheet(run, today=DAY)
+    assert (
+        "fitted on goals (0.60) and shots on target (0.40), half-life 240 days;"
+        " xG has 0.40 of the weight in the 160 of 200 matches that have it: 160 of 160 this season, 0 of 40 last season"
+    ) in section_of_the_baseline(run)
+    assert json.loads((run / "baseline.json").read_text())["fit"]["xg_weight"] == 0.4
+
+
+def test_the_baseline_shows_when_no_match_has_xg(run, web, monkeypatch):
+    web.add("mmz4281/2627/E0.csv", (FIXTURES / "E0_2627.csv").read_bytes().replace(b"HxG", b"Gone"))
+    monkeypatch.setattr(model, "load_settings", lambda: (FitSettings(240, 0.6, 0.4), (0.7, 1.4)))
+    sheet.build_sheet(run, today=DAY)
+    assert any(
+        line.endswith(
+            "; xG has 0.40 of the weight in the 0 of 200 matches that have it: 0 of 160 this season, 0 of 40 last season"
+        )
+        for line in section_of_the_baseline(run)
+    )
+
+
+def test_the_baseline_shows_which_season_has_the_xg(run, web, monkeypatch):
+    web.add("mmz4281/2627/E0.csv", (FIXTURES / "E0_2627.csv").read_bytes().replace(b"HxG", b"Gone"))
+    head, *games = (FIXTURES / "E0_2526_head.csv").read_bytes().splitlines()
+    web.add("mmz4281/2526/E0.csv", b"\n".join([head + b",HxG,AxG", *(game + b",1.2,0.8" for game in games)]))
+    # A finished season's file is in the cache from the first sheet.
+    http.forget(next(url for url in web.calls if url.endswith("2526/E0.csv")))
+    monkeypatch.setattr(model, "load_settings", lambda: (FitSettings(240, 0.6, 0.4), (0.7, 1.4)))
+    sheet.build_sheet(run, today=DAY)
+    assert any(
+        line.endswith(
+            "; xG has 0.40 of the weight in the 40 of 200 matches that have it:"
+            " 0 of 160 this season, 40 of 40 last season"
+        )
+        for line in section_of_the_baseline(run)
+    )
 
 
 def section_of_the_baseline(run_dir) -> list[str]:
