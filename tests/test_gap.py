@@ -105,6 +105,7 @@ def test_a_feed_that_cannot_be_read_leaves_the_run(web, tmp_path, capsys):
         {"adjusted": None},
         {"adjusted": {"p_home": "0.2", "p_draw": 0, "p_away": 0}},
         {"adjusted": {"p_home": 22.4, "p_draw": 25.9, "p_away": 51.7}},
+        {"adjusted": {"p_home": -0.1, "p_draw": 0.5, "p_away": 0.6}},
         {"adjusted": {"p_home": float("nan"), "p_draw": 0.3, "p_away": 0.5}},
         {"adjusted": {"p_home": 10**400, "p_draw": 0.3, "p_away": 0.5}},
     ],

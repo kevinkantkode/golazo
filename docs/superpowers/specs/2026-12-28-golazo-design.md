@@ -1499,7 +1499,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 - `sheet` refuses a folder with a file that rests on the sheet.
 - `live` refuses a folder that has a live file, and `live.json` has its seven keys and no other.
 - The labels of the sheet and of the live files that the definitions cite are the ones the code prints.
-- No file written into a run folder contains a betting key, and nothing is read from one, on feeds that have all five keys in every object.
+- No file written into a run folder contains a betting key, and no command but `gap` reads one from ESPN, on feeds that have all five keys in every object.
 
 **Check, record, score, backtest**
 
@@ -1523,7 +1523,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 Done means:
 
-- A fresh install exposes `golazo`, and the eight commands behave as specified under the tests.
+- A fresh install exposes `golazo`, and the commands behave as specified under the tests.
 - `backtest` output for each league is in the README beside the closing odds' figure, and each is within the mark.
 - The status names ESPN uses during play and at half-time have been confirmed against a live match.
 - The worker definitions, the skill, the settings file and `CLAUDE.md` are in the tree.
