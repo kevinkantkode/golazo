@@ -73,7 +73,7 @@ def branches_recombine(text, names):
     return [sum(row[0] * row[n] / 100 for row in rows) for n in (1, 2, 3)] == pytest.approx(headline, abs=0.2)
 
 
-def test_a_run_before_kickoff(feed, tmp_path):
+def test_a_run_before_kickoff(feed, tmp_path, capsys):
     feed("pre", "STATUS_SCHEDULED")
     opened = datetime(2026, 12, 27, 17, 40, tzinfo=UTC)
     run = rundir.open_run("palace", "arsenal", on=None, now=opened, root=tmp_path)
@@ -122,6 +122,12 @@ def test_a_run_before_kickoff(feed, tmp_path):
     report = record.score_report(tmp_path, today=date(2026, 12, 28))
     assert report.startswith("SCORE runs=1 scored=0 pending=1\n")
     assert "eng.1 2026-12-27 Crystal Palace v Arsenal pre-confirmed 1\n" in report
+
+    kept = {path.name: path.read_bytes() for path in run.iterdir()}
+    capsys.readouterr()
+    command("gap", run)
+    assert capsys.readouterr().out == "GAP N/A: ESPN has no usable odds for this match\n"
+    assert {path.name: path.read_bytes() for path in run.iterdir()} == kept
 
 
 def test_players_the_feed_gives_no_position(feed, web, tmp_path):

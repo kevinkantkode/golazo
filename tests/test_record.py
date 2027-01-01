@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from golazo import cli, price, record
+from golazo.data import history, names
 from golazo.errors import GolazoError
 from tests.conftest import FIXTURES
 from tests.factory import write_run
@@ -196,6 +197,7 @@ SUNDERLAND = {"id": "366", "name": "Sunderland"}
 PALACE = {"id": "384", "name": "Crystal Palace"}
 ARSENAL = {"id": "359", "name": "Arsenal"}
 UNITED = {"id": "360", "name": "Manchester United"}
+GAPS = "Largest gaps"
 
 
 def test_an_away_win_to_nil_under_two_goals(web, tmp_path):
@@ -229,6 +231,8 @@ def test_an_away_win_to_nil_under_two_goals(web, tmp_path):
         ({"state": None}, "state"),
         ({"most_likely": "nobody"}, "most_likely"),
         ({"fragile": None}, "fragile"),
+        ({"event_id": []}, "event_id"),
+        ({"priced_at_utc": None}, "priced_at_utc"),
         ({"kickoff_utc": "soon"}, "kickoff_utc"),
         ({"kickoff_utc": None}, "kickoff_utc"),
         # In UTC this is in the year 0, which has no date.
@@ -379,6 +383,7 @@ def test_commands(tmp_path, capsys, monkeypatch):
     assert capsys.readouterr().out == (
         "SCORE runs=0 scored=0 pending=0\n\n"
         "By state\nstate n market baseline adjusted closing\n\n"
+        "Largest gaps\nleague date match score side baseline adjusted closing closer\n\n"
         "Wild card\nfragile n adjusted failed expected\nyes 0 N/A N/A N/A\nno 0 N/A N/A N/A\n\n"
         "Pending\nleague date match state days_since_kickoff\n"
     )
@@ -404,3 +409,129 @@ def test_every_committed_record_can_still_be_read():
     assert paths
     for path in paths:
         record._read_record(path)
+
+
+def test_score_largest_gaps(scored):
+    # Sunderland 2-2 Crystal Palace. The draw had 35.0% from us and 30.7% from the market.
+    assert table(scored, GAPS) == [
+        [
+            "eng.1",
+            "2026-12-20",
+            "Sunderland",
+            "v",
+            "Crystal",
+            "Palace",
+            "2-2",
+            "Sunderland",
+            "40.0",
+            "35.0",
+            "36.8",
+            "ours",
+        ]
+    ]
+
+
+def test_the_largest_gap_can_be_the_away_side(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(
+        tmp_path,
+        "forest-v-arsenal",
+        home={"id": "393", "name": "Nottingham Forest"},
+        away=ARSENAL,
+        kickoff="2026-10-18T15:30:00+00:00",
+        baseline=probs(0.20, 0.25, 0.55, 0.38, 0.42),
+        adjusted=probs(0.15, 0.25, 0.60, 0.30, 0.35),
+    )
+    assert table(record.score_report(tmp_path, today=date(2026, 12, 28)), GAPS) == [
+        [
+            "eng.1",
+            "2026-10-18",
+            "Nottingham",
+            "Forest",
+            "v",
+            "Arsenal",
+            "0-1",
+            "Arsenal",
+            "55.0",
+            "60.0",
+            "63.1",
+            "market",
+        ]
+    ]
+
+
+def test_a_match_has_one_gap_from_its_last_run_before_kickoff(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    teams = {"home": SUNDERLAND, "away": PALACE, "kickoff": "2026-12-20T15:00:00+00:00", "event_id": "1"}
+    # The folders sort the other way round from the times.
+    for name, at, state, home in (
+        ("a", "2026-12-20T14:00:00+00:00", "pre-confirmed", 0.50),
+        ("b", "2026-12-20T09:00:00+00:00", "pre-expected", 0.60),
+        ("c", "2026-12-20T16:00:00+00:00", "live-60", 0.90),
+    ):
+        chances = probs(home, 0.05, 0.95 - home, 0.5, 0.5)
+        a_record(tmp_path, name, **teams, state=state, priced_at_utc=at, baseline=chances, adjusted=chances)
+    [row] = table(record.score_report(tmp_path, today=date(2026, 12, 28)), GAPS)
+    assert row[-4:] == ["50.0", "50.0", "36.8", "market"]
+
+
+def test_equal_chances_are_a_tie(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    a_record(
+        tmp_path,
+        "sunderland-v-palace",
+        home=SUNDERLAND,
+        away=PALACE,
+        kickoff="2026-12-20T15:00:00+00:00",
+        adjusted=probs(0.34, 0.307, 0.353, 0.5, 0.5),
+    )
+    assert table(record.score_report(tmp_path, today=date(2026, 12, 28)), GAPS)[0][-1] == "tie"
+
+
+def test_the_ten_largest_gaps_come_largest_first(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    played = history.load_season("eng.1", 2026, current=True)[:11]
+    odds = history.load_odds("eng.1", 2026, current=True)
+    for points, row in enumerate(played, start=1):
+        home, draw, away = history.devig(odds[row.date, row.home, row.away].result)
+        chances = probs(home + points / 100, draw - points / 100, away, 0.5, 0.5)
+        teams = [{"id": one, "name": names.by_espn_id("eng.1", one).name} for one in (row.home, row.away)]
+        kickoff = f"{row.date}T15:00:00+00:00"
+        a_record(
+            tmp_path, f"m{points}", home=teams[0], away=teams[1], kickoff=kickoff, baseline=chances, adjusted=chances
+        )
+    found = table(record.score_report(tmp_path, today=date(2026, 12, 28)), GAPS)
+    gaps = [float(row[-4]) - float(row[-2]) for row in found]
+    assert gaps == pytest.approx(list(range(11, 1, -1)), abs=0.11)
+
+
+def test_a_match_without_closing_odds_has_no_gap(no_odds):
+    assert table(record.score_report(no_odds, today=date(2026, 12, 28)), GAPS) == []
+
+
+def test_a_gap_to_earlier_prices_says_so(web, tmp_path):
+    cells = {"AvgCH": "", "AvgH": "2.0", "AvgD": "4.0", "AvgA": "4.0"}
+    web.add("mmz4281/2627/E0.csv", season_file("Sunderland", "Crystal Palace", cells))
+    a_record(tmp_path, "one", home=SUNDERLAND, away=PALACE, kickoff="2026-12-20T15:00:00+00:00")
+    report = record.score_report(tmp_path, today=date(2026, 12, 28))
+    assert " Sunderland 40.0 35.0 50.0 ours (earlier prices)\n" in report
+
+
+def test_the_adjusted_price_counts_for_the_order_and_the_side(web, tmp_path):
+    web.add("mmz4281/2627/E0.csv", "E0_2627.csv")
+    at = "2026-12-20T15:00:00+00:00"
+    even = probs(0.78, 0.12, 0.10, 0.5, 0.5)
+    a_record(tmp_path, "one", home=ARSENAL, away=UNITED, kickoff=at, baseline=even, adjusted=even)
+    a_record(
+        tmp_path,
+        "two",
+        home=SUNDERLAND,
+        away=PALACE,
+        kickoff=at,
+        state="pre-expected",
+        baseline=probs(0.42, 0.30, 0.28, 0.5, 0.5),
+        adjusted=probs(0.35, 0.20, 0.45, 0.5, 0.5),
+    )
+    # The closing odds are 32.5 for Palace and 67.9 for Arsenal: 12.5 points by the adjusted price, and 10.1.
+    found = table(record.score_report(tmp_path, today=date(2026, 12, 28)), GAPS)
+    assert [row[-4:-1] for row in found] == [["28.0", "45.0", "32.5"], ["78.0", "78.0", "67.9"]]

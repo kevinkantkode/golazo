@@ -525,3 +525,30 @@ def test_no_worker_argues_from_goals_against_xg():
     assert "say with it that the baseline already allows for this" in prompts["judge"]
     (example,) = re.findall(r"`(FRAGILE Scoring \|[^`]*)`", prompts["wildcard"])
     assert "xG" not in example
+
+
+def test_the_skill_ends_with_the_gap_and_keeps_it_from_the_workers():
+    text = (ROOT / ".claude" / "skills" / "match" / "SKILL.md").read_text()
+    before, finish = text.split("\n## Finish\n")
+    steps = (
+        "Run `golazo record <run>`",
+        "git push origin HEAD",
+        "Run `golazo gap <run>`",
+        "Tell the owner the first line",
+    )
+    places = [finish.index(step) for step in steps]
+    assert places == sorted(places)
+    assert "Run `golazo gap" not in before
+    assert (
+        "- Give a worker the line that `golazo gap` printed, or anything from it, in this run or a later one." in before
+    )
+    assert "If it exits with an error, the run still stands" in finish
+    assert "any `CHANGED` lines, the line from step 5 word for word, and the path to `read.md`" in finish
+    # A push that fails must not stop the run before the gap.
+    assert "If one of these fails, the run still stands." in finish
+    assert (
+        "never end the run: the check of an earlier run's folder in Live step 2, and `golazo gap` at Finish." in finish
+    )
+    # On main the commit is skipped and the gap is not. The lines of check are kept for the step that shows them.
+    assert "and go to step 5. Otherwise commit" in finish and "Keep its lines for step 6." in finish
+    assert 'f"GAP ' in (ROOT / "golazo" / "gap.py").read_text()

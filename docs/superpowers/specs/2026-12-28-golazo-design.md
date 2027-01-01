@@ -70,7 +70,7 @@ A run happens on demand at one of three moments: before kickoff, at half-time, o
 
 | Decision | Detail |
 |---|---|
-| Purpose | Reading the match better. He bets on it. Betting decisions are his. The tool does not need the bookmaker's price at run time. |
+| Purpose | Reading the match better. He bets on it. Betting decisions are his. The tool does not need the bookmaker's price at run time. Since 2027-01-01 a finished run is compared with that price, for him only. |
 | Where the numbers come from | A model in Python. Subagents adjust its inputs. |
 | Scope | The top five European leagues. Champions League ties next. National sides are also wanted, and he accepts they have fewer matches. |
 | National sides | The rating may draw on each player's club performance, even though the system differs. |
@@ -96,7 +96,7 @@ A run happens on demand at one of three moments: before kickoff, at half-time, o
 
 ### Not in this version
 
-- Bookmaker prices inside a run, stake sizing, and placing bets.
+- Bookmaker prices inside a run, stake sizing, and placing bets. They are read only once the run is recorded.
 - Continuous live tracking, alerts, or a run that refreshes itself.
 - Leagues outside England, Spain, Germany, Italy and France.
 - Champions League and national sides. See Phases.
@@ -110,7 +110,7 @@ A run happens on demand at one of three moments: before kickoff, at half-time, o
 - A desk tilted toward favourites, or toward upsets, on principle.
 - Markets that contradict each other in one report.
 - An adjustment nobody can trace to a fact.
-- A run that reads an earlier run's score, or a worker that sees bookmaker odds.
+- A run that reads an earlier run's score, or a worker that sees bookmaker odds or the line of `golazo gap`.
 - A missing value printed as zero.
 
 ## 4. Evidence behind the design
@@ -206,7 +206,8 @@ Findings that shape the build:
 - **The `injuries` field on the roster was empty for every player.** It is not relied on.
 - **The roster's `coach` field named a manager who left the club years ago.** It is not used. A manager is a `gatherer` fact.
 - **No referee is listed before the match.**
-- **The payload carries bookmaker odds and news** in `odds`, `pickcenter`, `news`, `article` and `videos`. A summary has them at more than one depth. `espn.summary` drops them at every depth before anything is read, and `scripts/capture_live.py` drops them from the summary it saves. The scoreboard and the team feeds are not stripped: their parsers read named fields only, and none of those is a betting key. The cache keeps each body as it was fetched, with its betting keys. It is git-ignored, and no worker is given its path. No betting key is written into a run folder.
+- **The payload carries bookmaker odds and news** in `odds`, `pickcenter`, `news`, `article` and `videos`. A summary has them at more than one depth. `espn.summary` drops them at every depth before anything is read, and `scripts/capture_live.py` drops them from the summary it saves. The scoreboard and the team feeds are not stripped: their parsers read named fields only, and none of those is a betting key. The cache keeps each body as it was fetched, with its betting keys. It is git-ignored, and no worker is given its path. No betting key is written into a run folder. `espn.result_odds` is the one reader of a betting key, the result prices in `pickcenter`, and only `golazo gap` uses it.
+- **The result prices stay after kickoff.** On 2027-01-01 every match looked at had them: upcoming, in play and finished. They come from one bookmaker, in American odds. The one match seen in play still had its closing price at minute 89, with the live odds marked `OFF`. Over 22 finished matches they were 0.5 points from the average closing odds of football-data on average, and 1.6 at most.
 
 ### football-data.co.uk
 
@@ -302,6 +303,7 @@ BEFORE KICKOFF
   judge           rulings.md, then runs price, then read.md, then runs check on it
   check           what is left wrong in read.md is shown to the owner
   record          record.json
+  gap             the distance to the market's price, shown to the owner
 
 LIVE (half-time or a minute in play)
   open
@@ -314,6 +316,7 @@ LIVE (half-time or a minute in play)
   judge           rulings.md, then runs price, then read.md, then runs check on it
   check           what is left wrong in read.md is shown to the owner
   record
+  gap             the baseline against the last price before kickoff, shown to the owner
 ```
 
 ### The run folder
@@ -333,7 +336,7 @@ All runs of one match share the match folder, so a live run can find the earlier
 |---|---|---|---|
 | `match.json` | `open` | Every command that takes a run folder, and the dispatcher | |
 | `sheet.md` | `sheet` | Every worker | `SHEET` |
-| `baseline.json` | `sheet` | `live`, `check`, `price` | |
+| `baseline.json` | `sheet` | `live`, `check`, `price`, `gap` | |
 | `live.md` | `live` | `match-reader`, advocates, `wildcard`, `judge` | `LIVE` |
 | `live.json` | `live` | `check`, `price` | |
 | `notes-home.md`, `notes-away.md` | `gatherer` | `check`, advocates, `wildcard`, `judge`, and `match-reader` in a later live run | `NOTES` |
@@ -344,7 +347,7 @@ All runs of one match share the match folder, so a live run can find the earlier
 | `priced.md` | `price` | `judge`, `check`, and the dispatcher for its first lines | `PRICED` |
 | `priced.json` | `price` | `record` | |
 | `read.md` | `judge` | `check`, and the owner | |
-| `record.json` | `record` | `score` | |
+| `record.json` | `record` | `gap`, `score` | |
 
 In every machine line the field separator is space, vertical bar, space. A field never contains that sequence.
 
@@ -528,6 +531,18 @@ A sending-off is matched by team and player, and a substitution by team and both
 ### `golazo record RUN_DIR`
 
 Writes `record.json` into the run folder, atomically. It exits 1 if the file exists. It reads `match.json` and `priced.json`, not `rulings.md`. It exits 1 unless `priced.md` and `read.md` exist. Section 17 has the fields.
+
+### `golazo gap RUN_DIR`
+
+Compares a recorded run with the market's price for the result, and prints one line. It writes nothing. It exits 1 without `record.json`, before it asks for the odds, and when the feed cannot be read.
+
+```text
+GAP WARNING Leeds United: market 54.0%, baseline 35.2% (18.8 points), adjusted 38.7% (15.3 points)
+GAP Liverpool: market 37.5%, baseline 32.8% (4.7 points), adjusted 33.0% (4.5 points)
+GAP N/A: ESPN has no usable odds for this match
+```
+
+The side is the one, home or away, where either of our prices is furthest from the market's. From 12 points the line is a warning. In a live run the line has the baseline only, from the full-match rates, against the last price before kickoff: the adjusted price is for the rest of the match. That price knows the line-ups and the baseline does not. The design is `docs/superpowers/specs/2027-01-01-market-gap-design.md`.
 
 ### `golazo score`
 
@@ -1041,7 +1056,7 @@ Claude Code allows a subagent to start further subagents. This design does not u
 
 ### What the dispatcher may do
 
-- Run `golazo open`, `sheet`, `live`, `check` and `record`.
+- Run `golazo open`, `sheet`, `live`, `check` and `record`, and `gap` as the last command of a run.
 - Start the workers named for the current step, with their input paths and their output path.
 - Start a batch in one message, one call per worker, so the workers run together. The same definition is started more than once with a different brief or team.
 - Wait for every worker in a batch to finish before the next step.
@@ -1057,6 +1072,7 @@ Claude Code allows a subagent to start further subagents. This design does not u
 - Ask one worker to cover for another that failed.
 - Run `golazo price`, `score` or `backtest`.
 - Give a worker a path outside its own match folder.
+- Give a worker the line of `golazo gap`, or anything from it.
 - Record a run that failed.
 
 ### Before kickoff
@@ -1067,7 +1083,7 @@ Claude Code allows a subagent to start further subagents. This design does not u
 4. Four `advocate` runs and `wildcard` together.
 5. `golazo check`.
 6. `judge`.
-7. Confirm that `priced.md` begins with `PRICED` and that `read.md` exists. Run `golazo check`, then `golazo record`. Commit the run folder and push. Tell the owner the `PRICED` line, the `PRICED_LATE` line if there is one, any `CHANGED` lines, the path to `read.md`, and every problem that `check` printed. Do not recap the argument.
+7. Confirm that `priced.md` begins with `PRICED` and that `read.md` exists. Run `golazo check`, then `golazo record`. Commit the run folder and push. Run `golazo gap`. Tell the owner the `PRICED` line, the `PRICED_LATE` line if there is one, any `CHANGED` lines, the `GAP` line, the path to `read.md`, and every problem that `check` printed. Do not recap the argument.
 
 ### Live
 
@@ -1077,15 +1093,16 @@ Claude Code allows a subagent to start further subagents. This design does not u
 4. Four `advocate` runs and `wildcard` together.
 5. `golazo check`.
 6. `judge`.
-7. The same confirmation, check, record, commit and push.
+7. The same confirmation, check, record, commit, push and gap.
 
 ### Failure
 
 - A failed `check` sends that worker back once with the bad lines. A second failure ends the run.
 - A line from `check` that is not about a worker's file ends the run, because no worker can fix it: one about `baseline.json`, `live.json` or `match.json`.
 - Neither holds for the last `check`, after the judge. Nothing it prints ends the run or sends a worker back.
+- An error from `golazo gap` does not end the run. It is shown to the owner in place of the line.
 - A worker that errors ends the run.
-- Any other command that exits 1 ends the run, and its stderr is shown to the owner. When the message says to run the command again in a minute, he is told to start `/match` again in a minute: the run itself is not continued.
+- Any other command that exits 1 ends the run, apart from the check of an earlier run's folder, and its stderr is shown to the owner. When the message says to run the command again in a minute, he is told to start `/match` again in a minute: the run itself is not continued.
 - A run that ends early is not recorded. Its folder is left in place.
 
 ### Time
@@ -1152,19 +1169,20 @@ For each record whose match appears in a season file, `score` computes the log l
 The report has these sections, in the order below, apart from the last, which prints second:
 
 - **By state** (`pre-expected`, `pre-confirmed`, `half-time`, live): the count, and baseline, adjusted and market log loss for each market.
+- **Largest gaps**: the ten matches where the baseline or the adjusted price was furthest from the closing odds, one row per match, from its last run before kickoff. It names the side, its chance in all three, the score, and who gave the actual result the higher chance.
 - **Wild card**: runs with a `FRAGILE` line against runs without. The count, the adjusted log loss, the share of runs where the most likely result failed, and the share the model expected.
 - **Pending**: recorded matches not yet in a season file, with the days since kickoff, `N/A` before it. A match moved by more than a day after its run is not recognised in the season file and stays here.
 - **No closing odds**, printed only when there are some: runs left out of a market's comparison because the season file has no usable prices for it.
 
-In every table `n` counts runs, not matches: a match priced more than once appears more than once in a row. In the wild card table, read `failed` against `expected` within a row and not `adjusted` across rows, because the rows mix runs from different stages of a match and a late live run has a low log loss whatever was flagged.
+In every table with an `n` it counts runs, not matches: a match priced more than once appears more than once in a row. In the wild card table, read `failed` against `expected` within a row and not `adjusted` across rows, because the rows mix runs from different stages of a match and a late live run has a low log loss whatever was flagged.
 
-Every table shows its count. Differences over a few dozen matches are noise. A season of regular use gives a few hundred records, which is enough to see a large effect and not a small one.
+Every table but Largest gaps and Pending shows its count. Differences over a few dozen matches are noise. A season of regular use gives a few hundred records, which is enough to see a large effect and not a small one.
 
 ### Rules
 
 - No worker is given a path outside its own match folder.
-- Bookmaker odds appear only in `score` and `backtest`.
-- `score` and `backtest` are run by the owner, never by the dispatcher.
+- Bookmaker odds appear only in `score`, `backtest` and `gap`.
+- `score` and `backtest` are run by the owner, never by the dispatcher. `gap` is run by the dispatcher, once the run is recorded, and by the owner.
 
 ## 18. Worked example
 
@@ -1334,6 +1352,7 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | Nothing tests that a paragraph of the read opens with its point | It can open with a figure | Refuse a figure in a first sentence, if a run shows the need |
 | The judgement rules for the read are held by the judge's definition alone | About 2,900 words of its Step 3, and everything that the audit of the third real run found wrong in the read | A writer of its own, Python writing the copied sections, or a second reader. Decide after a real run under the check |
 | The wait for a feed to settle is 20 seconds, twice (`live.SETTLE_WAITS`) | A guess. No real feed has shown an unsettled card yet | Set it from the first one that is seen |
+| `golazo gap` warns from 12 points in every league, however long before kickoff (`gap.WARN_FROM`) | Measured on closing odds. Prices from hours before are less settled | A threshold measured on prices from hours before |
 | ESPN is undocumented | It can change without notice | The keyed fallback behind the same module |
 | The gatherer relies on web search | It can miss a late injury | A structured injury source |
 
@@ -1482,7 +1501,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 - `sheet` refuses a folder with a file that rests on the sheet.
 - `live` refuses a folder that has a live file, and `live.json` has its seven keys and no other.
 - The labels of the sheet and of the live files that the definitions cite are the ones the code prints.
-- No file written into a run folder contains a betting key, and nothing is read from one, on feeds that have all five keys in every object.
+- No file written into a run folder contains a betting key, and no command but `gap` reads one from ESPN, on feeds that have all five keys in every object.
 
 **Check, record, score, backtest**
 
@@ -1506,7 +1525,7 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 Done means:
 
-- A fresh install exposes `golazo`, and the eight commands behave as specified under the tests.
+- A fresh install exposes `golazo`, and the commands behave as specified under the tests.
 - `backtest` output for each league is in the README beside the closing odds' figure, and each is within the mark.
 - The status names ESPN uses during play and at half-time have been confirmed against a live match.
 - The worker definitions, the skill, the settings file and `CLAUDE.md` are in the tree.
@@ -1541,7 +1560,7 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - **Records.** One `record.json` per run. No shared ledger.
 - **Caps.** 12, 8, 4 and 10 percent by kind. 20 percent net on a rate and 10 percent net on tempo.
 - **Machine checks.** `price` enforces that every ruling answers a real proposal and never enlarges it. `check` validates worker files after each batch, and the read after the judge.
-- **Odds.** Only in `score` and `backtest`, never in a run. The data module strips them from ESPN's match summary, and reads named fields only from the other feeds.
+- **Odds.** Only in `score`, `backtest` and `gap`, and never before the run is recorded. The data module strips them from ESPN's match summary, and reads named fields only from the other feeds.
 - **Live runs.** No gatherers. Workers may reuse an earlier run's notes. Only the judge sees its rulings. A state change during the run is flagged, not rerun.
 - **Dispatch.** The main session dispatches. Nested subagents are possible and not used.
 - **Models.** Sonnet at medium effort for the gatherer, the match reader, the advocates and the wild card. Opus at high effort for the judge.
@@ -1631,3 +1650,4 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - The rules for the read hold for a correction too, and the judge is told so. A reviewer took the judge's place and corrected the third real read by the fourth step. One round of edits made it pass, with 58 figures for 70. It also brought in "hard to beat at Villa Park", which no file says, and split a paragraph so that the note on the matches without xG stood only with the second side's figures.
 - What the last `check` prints ends no run. `price` has read the cases, the rulings and the wild card again before it prices, so ending the run there would lose a priced run and guard very little.
 - `live.md` gives each side a `shot xG`, golazo's own figure from where each shot was taken, and `price` works out no price from it: it can move a price only through an `in-play` proposal that cites it and that the judge accepts. Over the matches of 2026/27 in the five leagues, per side and match, it had a correlation of 0.91 with the season file's xG. A fit for each league did no better on matches it had not seen, and past seasons count for less the older they are. It has to be refitted once a season: `docs/shot-xg.md` says how, and what was tried. The design is `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md`.
+- A run ends by showing the owner how far its price is from the market's. For Hull City v Leeds United on 2026-12-29 the baseline was 18.8 points under the market on Leeds, and only the owner's own look at the odds showed it. He chose a command of its own, which the run starts by itself, over a part of `record`. The odds are read after the judge has finished and are written nowhere. The judge could still run the command on an earlier run, as it could run `score`: only its instructions keep it from both. The design is `docs/superpowers/specs/2027-01-01-market-gap-design.md`.
