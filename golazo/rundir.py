@@ -253,6 +253,11 @@ def typed(value: Any, *types: type) -> Any:
     return value
 
 
+def is_chance(value: object) -> bool:
+    # A market settled in play is a sum of grid cells. Before Python 3.12 it can round to a hair over one.
+    return isinstance(value, (int, float)) and 0 <= round(value, 9) <= 1
+
+
 def _number(value: Any) -> float:
     number: float = typed(value, float, int)
     if not math.isfinite(number):

@@ -1,3 +1,4 @@
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -175,6 +176,14 @@ def summary(league: str, event_id: str, *, cache: bool = False) -> Summary:
     return read(f"ESPN summary {event_id}", url, lambda raw: _summary(clean(raw)), cache=cache)
 
 
+def result_odds(league: str, event_id: str) -> tuple[float, float, float] | None:
+    """One bookmaker's decimal odds for home, draw and away, or None without three usable prices.
+
+    The one reader of a betting key, for golazo gap alone: no worker may see what it returns.
+    """
+    return read(f"ESPN odds {event_id}", f"{BASE}/{league}/summary?event={event_id}", _result_odds)
+
+
 def read(source: str, url: str, parse: Callable[[Any], T], *, cache: bool = False) -> T:
     """Fetch and parse one body. One of the wrong shape is an error naming its source, and is not kept."""
     try:
@@ -272,6 +281,26 @@ def clean(raw: Any) -> Any:
     if isinstance(raw, dict):
         return {key: clean(value) for key, value in raw.items() if key not in BETTING_KEYS}
     return [clean(value) for value in raw] if isinstance(raw, list) else raw
+
+
+def _result_odds(raw: dict[str, Any]) -> tuple[float, float, float] | None:
+    # A body that is no match summary must not pass for a match without odds.
+    if "header" not in raw:
+        raise KeyError("header")
+    for offer in raw.get("pickcenter") or []:
+        home, draw, away = (_decimal(offer.get(key)) for key in ("homeTeamOdds", "drawOdds", "awayTeamOdds"))
+        if home is not None and draw is not None and away is not None:
+            return home, draw, away
+    return None
+
+
+def _decimal(side: Any) -> float | None:
+    """The decimal form of a side's American price: 150 wins 150 on 100, and -150 wins 100 on 150."""
+    price = side.get("moneyLine") if isinstance(side, dict) else None
+    # A bool is an int to Python, and no price.
+    if isinstance(price, bool) or not isinstance(price, int | float) or not math.isfinite(price) or abs(price) < 100:
+        return None
+    return 1 + (price / 100 if price > 0 else 100 / -price)
 
 
 def _summary(d: dict[str, Any]) -> Summary:
