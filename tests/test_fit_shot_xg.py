@@ -240,17 +240,18 @@ def test_the_constants_that_ship_come_from_the_shots_that_are_kept():
     assert tuple(round(value, 4) for value in refit.fit(found, shotxg.CONSTANTS)) == shotxg.CONSTANTS
 
 
-def test_the_kept_seasons_say_which_side_took_every_shot():
-    no_side, no_club, events = [], [], []
+def test_the_kept_seasons_say_which_side_took_every_shot_and_when():
+    no_side, no_minute, no_club, events = [], [], [], []
     for year in range(2018, 2026):
         pairs = []
         for event, found in refit._lines(refit.SHOTS / f"{year}.jsonl.gz").items():
             events.append(event)
             pairs.append((found.get("home"), found.get("away")))
             no_side += [event] if any(shot[0] is None for shot in found["shots"]) else []
+            no_minute += [event] if any(len(shot) < 6 for shot in found["shots"]) else []
             no_club += [event] if not all(found.get(key) for key in ("home", "away", "ft")) else []
         assert len(set(pairs)) == len(pairs), year
     # The one match that was stored and could not be fetched again.
-    assert no_side == no_club == ["746714"]
+    assert no_side == no_minute == no_club == ["746714"]
     # A match in two seasons' files, or a play-off beside the league match of the same clubs, would take its place.
     assert len(set(events)) == len(events)

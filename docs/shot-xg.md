@@ -125,6 +125,6 @@ Two other ways to count the past for less were tried:
 |---|---|
 | The formula and its constants | `golazo/shotxg.py` |
 | The refit, and its tests | `scripts/fit_shot_xg.py`, `tests/test_fit_shot_xg.py` |
-| The shots of every season from 2018/19 on | `scripts/shots/`. A shot is `[side, kind, x, y, header]`, as the feed gave it, in most seasons with the minute after it. Side is 0 for home and 1 for away. Only event 746714 has no side. The stored shots of 2024/25 and 2025/26 kept their values and gained the side |
+| The shots of every season from 2018/19 on | `scripts/shots/`. A shot is `[side, kind, x, y, header]`, as the feed gave it, with the minute after it up to 2025/26. Ten shots have an empty minute. Side is 0 for home and 1 for away. Only event 746714 has no side and no minute. The stored shots of 2024/25 and 2025/26 kept their values and gained the side and the minute |
 | What `live.md` prints and the workers are told | `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md` |
 | What it still cannot know | Defenders, the goalkeeper and the kind of chance. A direct free kick is valued as open play |

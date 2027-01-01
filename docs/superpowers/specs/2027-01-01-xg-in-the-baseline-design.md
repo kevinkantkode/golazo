@@ -149,7 +149,7 @@ These rules hold at any point of the season, also for the few matches whose xG i
 - One stored match of 2025/26, event 746714, was not in the fetch. It stays as it is, without a side, ids or score.
 - 2026/27 already has sides and is left alone. It gains the ids below at the next refit. Fetching it now would add matches and move the constants.
 - Each match line of the other seasons gains the two clubs' ESPN ids and the final score, `home`, `away` and `ft` in the fetched files. The join needs all three.
-- A shot may have a sixth value, the minute. The fetched files have it, so 2018/19 to 2023/24 keep it. The stored shots of 2024/25 to 2026/27 have five values and stay so. Nothing reads the minute yet. It is kept for the half-time question in the issue, and would take an hour to fetch again.
+- A shot may have a sixth value, the minute. The fetched files have it, so 2018/19 to 2025/26 have it: the stored shots of 2024/25 and 2025/26 gained it on 2027-01-02, in the same way as the side. Those of 2026/27 have five values. Nothing reads the minute yet. It is kept for the half-time question, now issue 14, and would take an hour to fetch again.
 - `scripts/fit_shot_xg.py` must read both lengths, write the ids, the score and the minute when it fetches, and still fit on the last three files only.
 
 **One script, `scripts/backtest_xg.py`.** It prices every match day of the five leagues from earlier matches, for a list of xG weights, and prints the change in log loss against a weight of 0 with its standard error, for the result and over 2.5. It has two sources of xG:

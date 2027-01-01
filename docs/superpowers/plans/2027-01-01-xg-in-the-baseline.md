@@ -620,4 +620,5 @@ The review of the whole branch added these, and the spec has them: the sheet cou
 - The workers' new rules cannot be tried in a desktop worktree session before they are on `main`. The pull request says so, and asks the owner for one real run after the merge.
 - The pull request says that the gain is small, that Italy has none on the result, and that favourites come out lower than they win.
 - The pull request closes issue 8 only if the owner agrees: the half-time questions in its comment stay open.
+- Task 4 left the shots of 2024/25 and 2025/26 without their minute. It was added on 2027-01-02, before the merge, for issue 14.
 - `.cache/issue-8/` in the main checkout can go once the shots are on `main`. That is the owner's to delete.
