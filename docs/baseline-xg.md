@@ -59,7 +59,15 @@ xG pulls the sides of a league closer together, and the baseline was already a l
 | The same sides, priced with xG | 2,876 | 67.6 | 70.9 (0.8) |
 | Put at 60% or more with xG | 2,659 | 68.5 | 72.5 (0.9) |
 
-**So a favourite shown at 60% or more wins about 4 points more often than the sheet says, where it was 2.** The log loss still improves, because the other matches gain more. On 2026/27 to 30 December with the file's own xG the same sides go from 68.7% to 68.2%, on 173 of them, and 75.1% (3.3) of them won. The owner accepted this for now and left it to a change of its own.
+**So a favourite shown at 60% or more wins about 4 points more often than the sheet says, where it was 2.** The log loss still improves, because the other matches gain more. That is with xG in the present season only. With xG in both seasons of the fit, as from August 2027, the cost is larger, about 4.6 points:
+
+| Sides, with xG in both seasons | n | Said | Won |
+|---|---|---|---|
+| Put at 60% or more without xG, priced without xG | 2,876 | 68.8 | 70.9 (0.8) |
+| The same sides, priced with xG | 2,876 | 67.0 | 70.9 (0.8) |
+| Put at 60% or more with xG | 2,539 | 68.2 | 72.8 (0.9) |
+
+On 2026/27 to 30 December with the file's own xG the same sides go from 68.7% to 68.2%, on 173 of them, and 75.1% (3.3) of them won. The owner accepted the cost of about 4 points for now, and left it to a change of its own. The larger one was measured after that.
 
 **A lead, not proven.** A stretch would undo it. Raising the three probabilities of the result to the power 1.08, chosen on the older seasons, gives 69.3% said and 69.5% won on the judged ones. It gains another -0.0006 (0.0005) there, over 3,504 matches, which is not clear of chance. Those two seasons have now been looked at, so it has to be judged on 2026/27 in full.
 
@@ -115,13 +123,28 @@ The long test runs with:
 python -m scripts.backtest_xg shots 0.4
 ```
 
-It takes under a minute on ten cores. The first time, it fetches the season files from 2018/19 to 2025/26 into golazo's cache. Its seasons are fixed: to add 2026/27, change `SEASONS` and `GROUPS` in the script.
+It takes under a minute on ten cores. The first time, it fetches the season files from 2018/19 to 2025/26 into golazo's cache. Its seasons are fixed. To add 2026/27, first fetch its shots again:
+
+```bash
+python scripts/fit_shot_xg.py fetch 2026
+```
+
+The 743 matches stored for it have no clubs and no score until then, so they get no figure and the weight looks weaker than it is. Then change `SEASONS` and `GROUPS` in the script. Nearly every row priced must have a figure, and the first line `shots` prints gives the count. It stops when a whole season has none, and not when only a part lacks them. The fetch also adds matches, which moves the `shot xG` constants, so finish the refit in `docs/shot-xg.md` before `pytest` passes again.
 
 Its figures do not depend on the constants in `golazo/shotxg.py`, which it fits again for each month. They do move with the form of `shot xG`, with `PENALTY`, and with the half-life, goal weight and promoted prior in `golazo/fit_settings.json`.
 
+### When the weight changes
+
+- `xg_weight` in `golazo/fit_settings.json`.
+- `test_the_baseline_says_what_the_fit_uses` in `tests/test_sheet.py`, the only test that fails.
+- `README.md`, Baseline check, in two places.
+- The main design, `docs/superpowers/specs/2026-12-28-golazo-design.md`, section 11, in two places.
+- The answer at the top of this page, and The cost.
+- `WEIGHT` and the module docstring in `scripts/backtest_xg.py`.
+
 ### Which figures the script prints again
 
-- `shots` prints the first four rows of the first table, the count of matches with a `shot xG`, and the table on favourites.
+- `shots` prints the first four rows of the first table, the count of matches with a `shot xG`, and both tables on favourites.
 - `file 2026` prints the fifth row and the favourites of 2026/27. The file grows, so on a later day it has more matches.
 - Goals per xG of 0.97 comes from the test of issue 8. The correlation of 0.91 comes from the refit of `shot xG` on 2026-12-29, in `docs/shot-xg.md`.
 - **All other figures on this page were measured once, on 2027-01-01, with scripts that were not kept.** That covers the gap to the closing odds, Hull v Leeds, the seasons and leagues, that last season's xG adds nearly all it adds in August to October, the market, promoted sides, sides ahead of their xG, the stretch, the choice among 63 settings, the two slopes, xG alone, and the two checks under Limits on the share and the floor.

@@ -1,9 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from golazo import backtest, model, shotxg
+from golazo.errors import GolazoError
 from golazo.model import FitSettings
 from scripts import backtest_xg as evidence
 from scripts import fit_shot_xg as refit
@@ -101,3 +103,15 @@ def test_favourites_are_counted_on_the_sides_the_first_prices_choose():
     second = [evidence.Priced(won, (0.5, 0.3, 0.2), 0.5), evidence.Priced(lost, (0.1, 0.2, 0.7), 0.5)]
     # A home side that won and an away side that lost.
     assert evidence.favourites(first, second) == (2, pytest.approx(0.6), 0.5)
+
+
+def test_a_season_without_any_figure_stops_the_run_and_names_the_fetch(monkeypatch):
+    # Stored shots without clubs give no figure, and a run over them would make xG look weaker than it is.
+    monkeypatch.setattr(evidence, "SEASONS", range(2025, 2026))
+    files = {2024: EARLIER, 2025: SEASON}
+    monkeypatch.setattr(evidence, "_load", lambda season: dict.fromkeys(evidence.LEAGUES, files[season]))
+    monkeypatch.setattr(evidence, "_shots", list)
+    monkeypatch.setattr(evidence, "_month", lambda season, month: {})
+    monkeypatch.setattr(evidence, "ProcessPoolExecutor", ThreadPoolExecutor)
+    with pytest.raises(GolazoError, match=r"2025/26.*python scripts/fit_shot_xg\.py fetch 2025"):
+        evidence.shots_report([0.4])

@@ -244,6 +244,14 @@ def shots_report(weights: Sequence[float]) -> None:
         }
         done = {key: job.result() for key, job in jobs.items()}
 
+    for season in SEASONS:
+        # A figure for some seasons and none for another would print, and make xG look weaker than it is.
+        if not any(done[league, season][0] for league in LEAGUES):
+            raise GolazoError(
+                f"no match of {_name(season)} has a shot xG: its stored shots are missing, or lack the clubs or the"
+                f" score; run python scripts/fit_shot_xg.py fetch {season}, then run this again"
+            )
+
     def pooled(seasons: range, key: tuple[float, bool] | None) -> list[Priced]:
         return [
             each
@@ -264,8 +272,10 @@ def shots_report(weights: Sequence[float]) -> None:
                 label = f"{group} {_name(seasons[0])} to {_name(seasons[-1])}, xG in {known}"
                 print(f"   {label:52s} {change(pooled(seasons, (weight, both)), pooled(seasons, None))}")
     for weight in weights:
-        when = "in the present season only, all seasons"
-        _print_favourites(f"xG weight {weight:g} {when}", everything, pooled(SEASONS, (weight, False)))
+        # The files have xG in one season until August 2027 and in both from then on, and the cost differs.
+        for both, known in ((False, "the present season only"), (True, "both seasons")):
+            which = f"xG weight {weight:g} in {known}, all seasons"
+            _print_favourites(which, everything, pooled(SEASONS, (weight, both)))
 
 
 def _print_favourites(which: str, without: Sequence[Priced], with_xg: Sequence[Priced]) -> None:
