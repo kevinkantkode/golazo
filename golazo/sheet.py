@@ -142,6 +142,7 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
         "fit": {
             "half_life_days": settings.half_life_days,
             "goal_weight": settings.goal_weight,
+            "xg_weight": settings.xg_weight,
             "version": __version__,
         },
     }
@@ -247,9 +248,15 @@ def _baseline(
     priced: Markets,
 ) -> list[str]:
     settings = strengths.settings
+    xg = (
+        f"xG has {fmt(settings.xg_weight)} of the weight in the {fmt(sum(map(model.has_xg, fitted)))}"
+        f" of {fmt(len(fitted))} matches that have it"
+        if settings.xg_weight
+        else "xG is not used"
+    )
     return [
         f"fitted on goals ({fmt(settings.goal_weight)}) and shots on target"
-        f" ({fmt(1 - settings.goal_weight)}), half-life {settings.half_life_days:g} days; xG is not used",
+        f" ({fmt(1 - settings.goal_weight)}), half-life {settings.half_life_days:g} days; {xg}",
         f"league average goals: home {fmt(fmean(r.home_goals for r in fitted))},"
         f" away {fmt(fmean(r.away_goals for r in fitted))}"
         f" (the {fmt(len(fitted))} matches in the fit, this season and last)",

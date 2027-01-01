@@ -362,6 +362,7 @@ CORNERS, PLAYER = BASELINE["corners"]["home"], BASELINE["players"]["home"][0]
         {"corners": dict.fromkeys(SIDES, {key: CORNERS[key] for key in CORNERS if key != "flag"})},
         {"fit": {**BASELINE["fit"], "half_life_days": "365"}},
         {"fit": {**BASELINE["fit"], "version": None}},
+        {"fit": {**BASELINE["fit"], "xg_weight": "0.4"}},
     ],
 )
 def test_a_baseline_with_a_wrong_value_at_any_depth_is_refused(tmp_path, damage):
@@ -392,6 +393,12 @@ def test_what_the_sheet_does_not_know_is_no_fault_of_the_baseline(tmp_path):
     }
     read = rundir.read_baseline(write_run(tmp_path, baseline=parts), "401878735")
     assert {name: read[name] for name in parts} == parts
+
+
+def test_a_baseline_from_before_xg_was_used_reads_as_a_weight_of_zero(tmp_path):
+    old = {key: value for key, value in BASELINE["fit"].items() if key != "xg_weight"}
+    run = write_run(tmp_path, baseline={"fit": old})
+    assert rundir.read_baseline(run, "401878735")["fit"] == old | {"xg_weight": 0.0}
 
 
 def test_a_missing_baseline_needs_only_the_sheet(tmp_path):

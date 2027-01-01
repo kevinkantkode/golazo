@@ -123,6 +123,16 @@ def test_the_worked_example(tmp_path):
         "case": "case-home.md#1",
     }
     assert data["fit"] == BASELINE["fit"]
+    assert "goal weight: 0.60\nxG weight: 0.40\n" in section(priced(run)[0], "Fit")
+
+
+def test_a_run_from_before_xg_was_used_is_priced_with_a_weight_of_zero(tmp_path):
+    old = {key: value for key, value in BASELINE["fit"].items() if key != "xg_weight"}
+    run = write_run(tmp_path, baseline={"fit": old})
+    price.price_run(run, now=NOW)
+    text, data = priced(run)
+    assert "xG weight: 0.00" in section(text, "Fit").splitlines()
+    assert data["fit"] == old | {"xg_weight": 0.0}
 
 
 def test_the_markets_table_and_sections(tmp_path):
