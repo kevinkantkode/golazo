@@ -128,7 +128,7 @@ What the design takes from them:
 - Workers that read the same sources agree. Disagreement by persona is manufactured. Workers are split by information and by assigned direction.
 - The market is the hardest benchmark. It is the yardstick in scoring. It is never an input.
 
-On upsets. The owner's instinct is that the unexpected is where the money is. A bet on an upset pays when his probability for it is higher than the price implies. A tool that argues for the upset in every match adds the same push to every match, and a number tilted that way cannot tell him when the price is wrong. Betting markets are known to overprice long shots because the public over-believes in them. So the wild card is built to find where the baseline is thin, and it earns the right to move numbers only if the records later show it was right.
+On upsets. The owner's instinct is that the unexpected is where the money is. A bet on an upset pays when his probability for it is higher than the price implies. A tool that argues for the upset in every match adds the same push to every match, and a number tilted that way cannot tell him when the price is wrong. Betting markets are known to overprice long shots because the public over-believes in them. So the wild card is built to find where a number on the sheet is thin, and it earns the right to move numbers only if the records later show it was right.
 
 ## 5. What carries over from the trading desk
 
@@ -283,7 +283,7 @@ The result is five definitions, eight runs before kickoff and seven in a live ru
 ### The wild card's power
 
 1. **It argues for the upset and can move the numbers.** This is the owner's first description. It tilts every match the same way.
-2. **It writes how the most likely result fails, flags where the baseline is thin, and cannot move a number.** Its flags can cause the judge to shrink someone else's proposal.
+2. **It writes how the most likely result fails, flags where a number on the sheet is thin, and cannot move a number.** Its flags can cause the judge to shrink someone else's proposal.
 3. **No wild card.** The advocates for the weaker side and for a tight match already carry the upset as a matter of rates. What they do not carry is the route.
 
 The design uses 2. It is a call made here and listed for the owner at the end.
@@ -399,7 +399,7 @@ Section 10 lists the contents. `baseline.json` is the machine copy. It has these
 | `eleven` | For each side, the confirmed eleven, or null | Yes |
 | `corners` | For each side, `won`, `conceded`, `rank_won`, `rank_conceded` and `flag`. Too few matches for a flag is `false` here | Yes |
 | `most_likely` | `home`, `draw` or `away` | Yes |
-| `fit` | `half_life_days`, `goal_weight` and `version` | Yes |
+| `fit` | `half_life_days`, `goal_weight`, `xg_weight` and `version` | Yes |
 | `league`, `state`, `as_of` | The league, the run's state and the date the sheet was written | No |
 | `home`, `away` | Each side's `id` and `name` | No |
 | `goals_per_sot` | The league's goals per shot on target, from the fit | No |
@@ -535,7 +535,7 @@ Reads every `runs/**/record.json` and the season files, and prints a report. It 
 
 ### `golazo backtest LEAGUE SEASON`
 
-`golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]`. Walks one past season in date order. For each match day it fits the baseline on earlier matches only, prices that day's matches, and accumulates the log loss. It prints one line for the result market and one for over 2.5. Each has the number of matches, three figures (the closing odds, the baseline, and the league's base rates as a floor) and the gap between the first two. When some matches had no closing prices, `(earlier prices for 3 of 380)` stands after the closing figure. The last line, `fits=98 rho_at_bound=20`, has the number of match days fitted and how many of those fits had `rho` at the end of its search range. The season before is needed for the fit, so the first season of the files, 1993/94, is refused. A season before 2019/20 is refused too, because its file does not have the odds columns of section 6. Both messages name 2019/20. Section 11 has the pass mark.
+`golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W] [--xg-weight W]`. Walks one past season in date order. For each match day it fits the baseline on earlier matches only, prices that day's matches, and accumulates the log loss. It prints one line for the result market and one for over 2.5. Each has the number of matches, three figures (the closing odds, the baseline, and the league's base rates as a floor) and the gap between the first two. When some matches had no closing prices, `(earlier prices for 3 of 380)` stands after the closing figure. The last line, `fits=98 rho_at_bound=20 xg_rows=170/550`, has the number of match days fitted, how many of those fits had `rho` at the end of its search range, and how many of the matches behind the last fit have xG. In a past season that is none, and `--xg-weight` then changes nothing. The season before is needed for the fit, so the first season of the files, 1993/94, is refused. A season before 2019/20 is refused too, because its file does not have the odds columns of section 6. Both messages name 2019/20. Section 11 has the pass mark.
 
 ## 10. The sheet
 
@@ -544,7 +544,7 @@ The sheet is the shared fact file. Every section has a fixed heading, so a worke
 | Section | Contents | Source |
 |---|---|---|
 | Match | Competition, kickoff in UTC, venue, state, the size of the minutes window. | ESPN summary |
-| Baseline | What the fit uses: the weights of goals and shots on target, the half-life, and that xG is not used. League average goals home and away. Each team's attack and defence strength. Home advantage. The two rates. Baseline probabilities for the result, over 2.5 and both teams to score. | The fit |
+| Baseline | What the fit uses: the weights of goals and shots on target, the half-life, and the weight of xG and how many of the matches have it. League average goals home and away. Each team's attack and defence strength. Home advantage. The two rates. Baseline probabilities for the result, over 2.5 and both teams to score. | The fit |
 | Scoring | Matches played. Per match, for and against: goals, shots, shots on target, xG. Each for the season, the last six, and home or away only. Goals minus xG, for and against. The number of matches behind the xG figures, and a line `no xG for: <date> v <opponent>` for each match they leave out. Penalties scored and conceded. | Season file, scoreboards |
 | Timing | Goals for and against in bands: 0 to 15, 16 to 30, 31 to 45 with added time, 46 to 60, 61 to 75, 76 to 90 with added time. Share of goals for and against after minute 75. | Scoreboards |
 | Game state | Record after scoring first. Record after conceding first. Record by half-time position: leading, level, trailing. Matches where a lead was not converted into a win. `sent off`: the team's own players sent off this season, with the match and the minute. `opponent sent off`: the same for its opponents, without the player. Two lines under them say which matches they cover, and that the feed does not say whether a carded player was on the pitch, so a card shown on the bench or after a substitution is in them too. | Scoreboards, season file |
@@ -616,8 +616,8 @@ away rate = attack[j] x defence[i]
 
 - **Data.** This season and last season from the season files, topped up from ESPN.
 - **Weighting.** Recent matches count more, by an exponential decay in days. The half-life is chosen by `backtest`.
-- **What is fitted.** Goals and shots on target, which is what `backtest` can test over full seasons. A match's observation is a blend of its goals and its shots on target scaled by the league's goals per shot on target. The blend weight is chosen by `backtest`.
-- **xG.** Printed on the sheet as a fact the advocates and the wild card argue from. It enters the fit only if a backtest over this season's matches shows it does no worse. A full back-test of xG has to wait for a second season of it.
+- **What is fitted.** Goals, shots on target and xG. A match's base is a blend of its goals and its shots on target scaled by the league's goals per shot on target, and its goals alone when the shots on target are missing. The blend weight is chosen by `backtest`. When the row has xG for both sides, what the fit observes is `(1 - xg_weight) x base + xg_weight x xG`. When it does not, it is the base.
+- **xG.** The season file's figure, not scaled to goals. A cell that is not a finite number from 0 up is read as missing. Its weight, 0.4, was chosen and judged on golazo's own `shot xG` over seven seasons, because the season files have xG from 2026/27 on only (`docs/baseline-xg.md`).
 - **Promoted teams.** They start from the average strengths of promoted teams in earlier seasons and move with this season's matches.
 - **Low scores.** The grid uses the Dixon and Coles correction for 0-0, 1-0, 0-1 and 1-1, with one parameter per league, `rho`, fitted on actual goals. It is searched from -0.20 to 0.20 in steps of 0.01.
 
@@ -631,13 +631,15 @@ The baseline and `backtest` are built first. The decay and the blend weight are 
 
 Measured on 2026-12-29 over 12,459 matches: the five leagues, 2019/20 to 2025/26, at the stored settings. The baseline's result log loss is 0.9882 and the closing odds' 0.9705, so the baseline is 1.8% behind. The scripts were not kept.
 
-- **The baseline knows less. It does not lean.** Take the favourites that the market puts at 60% or more, 3,350 matches: the baseline says 65.6%, the market 69.9%, and 72.2% won. Take the favourites that the baseline itself puts at 60% or more, 2,876 matches: it says 68.8%, and 70.9% won. Choosing the matches by one forecaster's view makes the other look timid, so the first comparison overstates the fault.
-- **One band is low.** Where the baseline gives a favourite 60 to 70%, 1,808 matches, it says 64.3% and 67.8% won. Above 70% it is right: 74.1% against 73.8%, and 84.2% against 84.1%.
-- **No setting corrects that band.** Widening the gap between the two rates by 5% is worth 0.0003, with an error of 0.0002. It makes `ger.1` worse, and it takes the favourites above 70% too high, 75.7% against 73.8%. Fitting goals alone is worse, 0.9926, and too sure: where it says 74.4%, 71.6% won. The shots on target in the blend hold the strengths together. The low-score correction is worth 0.0005 on the result, and a wider search for `rho` is worth less than nothing: with the bound at 0.40, `rho` changes in 324 matches, to -0.24 at the lowest, and there the result is worse by 0.0005, both teams to score by 0.0004 and the exact score by 0.0023.
-- **Who starts explains a little.** Over 1,509 matches of 2025/26, each side's eleven was set against its last ten league line-ups, as the share of the usual eleven's minutes that today's eleven holds. The difference between the sides explains 13% of where the market and the baseline disagree. A weight of 0.6 on that difference was the best by goals and by the market's prices alike: one regular starter replaced by a fringe player takes about 2.5% off his side's rate and adds 2.5% to the opponent's. On leagues the weight was not chosen on, the result log loss moves by -0.0012, with an error of 0.0015, and the market's strong favourites move from 65.2% to 65.4% against 68.9%. It is not built. The gain cannot be told from zero on one season, and it exists only once a team sheet is out.
+Every figure in this part is of the fit without xG. With xG the baseline does lean about 4 points low on favourites: on `shot xG` over the same seven seasons, the sides it puts at 60% or more won 72.5% against the 68.5% it gave them (`docs/baseline-xg.md`).
+
+- **Without xG, the baseline knew less. It did not lean.** Take the favourites that the market puts at 60% or more, 3,350 matches: the baseline says 65.6%, the market 69.9%, and 72.2% won. Take the favourites that the baseline itself puts at 60% or more, 2,876 matches: it says 68.8%, and 70.9% won. Choosing the matches by one forecaster's view makes the other look timid, so the first comparison overstates the fault.
+- **One band was low.** Where the baseline gives a favourite 60 to 70%, 1,808 matches, it says 64.3% and 67.8% won. Above 70% it is right: 74.1% against 73.8%, and 84.2% against 84.1%.
+- **No setting corrected that band.** Widening the gap between the two rates by 5% is worth 0.0003, with an error of 0.0002. It makes `ger.1` worse, and it takes the favourites above 70% too high, 75.7% against 73.8%. Fitting goals alone is worse, 0.9926, and too sure: where it says 74.4%, 71.6% won. The shots on target in the blend hold the strengths together. The low-score correction is worth 0.0005 on the result, and a wider search for `rho` is worth less than nothing: with the bound at 0.40, `rho` changes in 324 matches, to -0.24 at the lowest, and there the result is worse by 0.0005, both teams to score by 0.0004 and the exact score by 0.0023.
+- **Who starts explained a little.** Over 1,509 matches of 2025/26, each side's eleven was set against its last ten league line-ups, as the share of the usual eleven's minutes that today's eleven holds. The difference between the sides explains 13% of where the market and the baseline disagree. A weight of 0.6 on that difference was the best by goals and by the market's prices alike: one regular starter replaced by a fringe player takes about 2.5% off his side's rate and adds 2.5% to the opponent's. On leagues the weight was not chosen on, the result log loss moves by -0.0012, with an error of 0.0015, and the market's strong favourites move from 65.2% to 65.4% against 68.9%. It is not built. The gain cannot be told from zero on one season, and it exists only once a team sheet is out.
 - **The yardstick is low on favourites as well.** Normalising the inverse odds puts a side at 64.7% where 68.0% won, and a long shot at 13.7% where 12.5% won. Shin's method gives 65.8% and 13.0%. It moves the closing odds' log loss by 0.0003, and the sign changes from season to season, so `score` and `backtest` use the simpler one.
 
-A read that sits well under the market on a favourite is therefore missing information, not miscounting.
+Without xG, a read well under the market on a favourite was therefore missing information, not miscounting. With xG, part of the distance is the lean above.
 
 ## 12. Pricing
 
@@ -734,7 +736,7 @@ The weights of "home scores first", "away scores first" and "no goals" add up to
 | Kind | Cap on one adjustment | Covers | Allowed in |
 |---|---|---|---|
 | `lineup` | 12% | Who plays: who starts, who is missing, who returns | Every run |
-| `tactics` | 8% | How a side plays, and what its numbers say about its scoring or conceding: shape, style match-up, finishing against xG, recent form | Every run |
+| `tactics` | 8% | How a side plays, and what its numbers say about its scoring or conceding: shape, style match-up, recent form | Every run |
 | `context` | 4% | The schedule, the table and the occasion: rest days, rotation intent, stakes | Every run |
 | `in-play` | 10% | What has happened in this match: momentum, substitutions, bookings. Not a sending-off, which `price` already applies | Live runs only |
 
@@ -906,7 +908,7 @@ Argues one brief. It does not see the other three cases or the wild card.
 |---|---|
 | Given | Its brief, the sheet, the notes when they exist, and in a live run `live.md` and `match-so-far.md`, and its output path. It is never given an earlier run's rulings. |
 | Must | Propose at most three adjustments in its allowed direction. Tie each to a fact with its source. For an absence or a return, give the player, his minutes share, and whether the news is `confirmed` or `reported`. End a fact from the sheet with the strongest figure against the proposal in the same section, from either team's block, in one clause and without answering it. In Scoring and Scoreline profile, look for it first in the venue column beside the figure quoted. When a proposal rests on recent results, give in the prose the `league rank` of the opponents that Schedule lists, and any sending-off in those matches. Name the strongest objection the facts support, and say why it does not win. End with the fact that would kill the case, in a thin case too. |
-| Must not | Add a fact that is not in its inputs. Count two measures of the same thing as two reasons, such as the shots, the shots on target and `shot xG` for one period, or for periods that overlap. Compare `shot xG` with the sheet's xG, subtract one from the other, or set this match's goals against it as a sign of what comes next. Argue few chances from a figure that a `shot xG leaves out` line says is incomplete, or from `N/A`. Upgrade a `reported` fact to `confirmed`, or a `QUIET` topic to a fact. Call an absence from this match confirmed on a quote about an earlier one. Write that a side was a man short because of a `sent off` line. Argue from an added-time line that the result or the half is settled. Propose on a notes fact that the published team sheet or `live.md` contradicts. Say that a figure covers more than the sheet says it does. Search the web. Run `golazo`. State a probability or a result. |
+| Must not | Add a fact that is not in its inputs. Count two measures of the same thing as two reasons, such as the shots, the shots on target and `shot xG` for one period, or for periods that overlap. Compare `shot xG` with the sheet's xG, subtract one from the other, or set this match's goals against it as a sign of what comes next. Argue few chances from a figure that a `shot xG leaves out` line says is incomplete, or from `N/A`. Upgrade a `reported` fact to `confirmed`, or a `QUIET` topic to a fact. Call an absence from this match confirmed on a quote about an earlier one. Write that a side was a man short because of a `sent off` line. Argue from an added-time line that the result or the half is settled. Propose on a notes fact that the published team sheet or `live.md` contradicts. Say that a figure covers more than the sheet says it does. Search the web. Run `golazo`. State a probability or a result. Propose a change because goals run ahead of or behind xG, for a side, for both sides together, for a split of their matches or for their scorers, or because season xG differs from the baseline's goal rate. |
 
 If the facts do not support the brief, it says the case is thin and proposes nothing. It does not manufacture a case.
 
@@ -914,7 +916,7 @@ In a live run an `in-play` proposal may rest on the shots, the shots on target o
 
 Each brief has its own guidance in the one definition:
 
-- **`home` and `away`**: lineup (who is missing or back, against the minutes rule), recent scoring and conceding against the season, goals against xG, the style match-up, and schedule facts that touch one side.
+- **`home` and `away`**: lineup (who is missing or back, against the minutes rule), recent scoring and conceding against the season, the style match-up, and schedule facts that touch one side.
 - **`open`**: both sides' scoring and conceding, timing, both-teams-to-score and over 2.5 shares, a game state that forces a side forward, attacking changes.
 - **`tight`**: draw and 0-0 shares, clean sheets, a low block, a side that protects a lead, defensive changes, stakes that make both sides careful.
 
@@ -944,7 +946,7 @@ The one voice that assumes the consensus is wrong. It writes how the most likely
 | Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. The second field ends with `likely to rise`, `likely to fall` or `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. Give both sides' figure in every step. When a step runs against its figure, say so in the step and give the figure. In added time, take the route through what is still to be played. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
 | Must not | Write a `FRAGILE` line with no sheet number behind it, or one on `shot xG`. Compare `shot xG` with the sheet's xG, or set this match's goals against it as a sign of what comes next. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Write as settled an absence that the notes report, doubt, or take from a quote about an earlier match. Write that a side was a man short because of a `sent off` line. Call a side weak that has no `league rank` on the sheet. Propose an adjustment or a size. State a probability. Search the web. Run `golazo`. |
 
-What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents by their `league rank`, a key player just back.
+What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents by their `league rank`, a key player just back. On goals far from xG: the baseline is fitted on both and already allows for the gap. Such a line says that a number on the sheet may not last. It is no comment on the goal rate. Its last field ends with: the baseline already allows for this.
 
 Output:
 
@@ -964,7 +966,7 @@ Rules, prices, and writes the read.
 |---|---|
 | Given | Every file in the run folder, and an earlier run's notes and rulings for the same match when they exist. |
 | Rulings | One per proposal: accept, shrink or reject. It cannot originate one. |
-| Must check | Every figure the fact quotes, each in the file it comes from. For an absence or a return, the player's minutes share in the Players section too. The minutes rule. That no proposal rests on a notes fact that the published team sheet or `live.md` contradicts. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no proposal, whatever its kind, rests on a sending-off in this match. That shots, shots on target and `shot xG` for one period, or for periods that overlap, count as one fact. That no proposal's fact compares `shot xG` with the sheet's xG, subtracts one from the other, or sets this match's goals against it as a sign of what comes next. That no proposal argues few chances from a figure that a `shot xG leaves out` line says is incomplete, or from `N/A`. The figure against that the advocate gives, or one it finds itself when the fact has none. Every proposal with the same kind of evidence by the same test, whichever side it helps: a last-six figure against the season and against that side's split at this venue, and a `tempo` figure against the home side's home split and the away side's away split. When two proposals fail the same test by about the same share, they are cut by about the same share. The reason says what the check showed. |
+| Must check | Every figure the fact quotes, each in the file it comes from. For an absence or a return, the player's minutes share in the Players section too. The minutes rule. That no proposal rests on a notes fact that the published team sheet or `live.md` contradicts. That a `tempo` proposal rests on a fact that moves both sides' scoring. That no proposal, whatever its kind, rests on a sending-off in this match. That shots, shots on target and `shot xG` for one period, or for periods that overlap, count as one fact. That no proposal's fact compares `shot xG` with the sheet's xG, subtracts one from the other, or sets this match's goals against it as a sign of what comes next. That no proposal argues few chances from a figure that a `shot xG leaves out` line says is incomplete, or from `N/A`. The figure against that the advocate gives, or one it finds itself when the fact has none. Every proposal with the same kind of evidence by the same test, whichever side it helps: a last-six figure against the season and against that side's split at this venue, and a `tempo` figure against the home side's home split and the away side's away split. When two proposals fail the same test by about the same share, they are cut by about the same share. The reason says what the check showed. That no proposal's reason is that goals run ahead of or behind xG, for a side, for both sides together, for a split of their matches or for their scorers, or that season xG differs from the baseline's goal rate, because the baseline is fitted on both. A last-six or a venue xG figure set against the season's is recent form, and is tested as goals are. A flag on goals against xG is never support for a proposal. |
 | Must shrink | While the team sheet is not out, a proposal that rests on a `reported` selection. A proposal that relies on a number a `FRAGILE` line flags staying as it is. A flag is cited only against a proposal that rests on the flagged number. |
 | Order | Write `rulings.md`. Run `golazo price` once. Write `read.md` from `priced.md`. Run `golazo check`, and correct `read.md` once. |
 | Must not | Add a fact. Edit `rulings.md` after pricing. Put a probability or a goal rate for this match in `read.md` that is not in `priced.md`. Compute a new figure: no sum, difference, average, rate, share or percentage. It may count the rows a list shows. A figure quoted from the sheet, the notes or the live files is quoted as its file has it. Advise a bet, a stake or a price. Search the web. Run any command but `golazo price` and `golazo check`. |
@@ -983,9 +985,9 @@ A `FRAGILE` line is a reason to shrink or reject a proposal only when the propos
 4. **How it plays out.** The script in a few sentences, then the branches as a table, then which way the result and the total goals moved from the baseline. A live run begins with who is likelier to score next.
 5. **The match.** Five topics, each under its heading: Who is in and who is out, Where they stand and how they come in, How each side scores and concedes, What is around this match, and Style when there is a clear contrast.
 6. **Scorers and corners.** The scorers as `priced.md` has them, or that they wait for the team sheets. The corners line, or that neither side is flagged for corners. A side with too few matches for a flag is said to have too few.
-7. **The wild card.** The route, the probability that the most likely result does not happen, and the `FRAGILE` lines.
+7. **The wild card.** The route, the probability that the most likely result does not happen, and the `FRAGILE` lines. When one is about goals against xG, say with it that the baseline already allows for this.
 8. **What would change this read.** Facts, such as the team sheet in a `pre-expected` run, a named substitution, or the first goal.
-9. **What the numbers do with that.** One sentence for each applied ruling, one for the rejections together, one for the players who are not in the numbers, and at most one for a figure on the sheet that no case used.
+9. **What the numbers do with that.** One sentence for each applied ruling, one for the rejections together, one for the players who are not in the numbers, and at most one for a figure on the sheet that no case used. The gap between goals and xG is never that figure.
 
 The order lets the owner stop at any point. The answer comes first, the football next, and the arithmetic of the rulings last. The match is the longest section.
 
@@ -1304,7 +1306,7 @@ Each one that lives in the code is marked there with a `ponytail:` comment namin
 | Under the low-score correction the order and timing of goals within a match are an assumption: every order of a given final count is equally likely, and both sides share one timing shape | The "scores first", "next goal" and "0-0 at 60" figures rest on it, and so does "no goal in the next 15 minutes" | A model of goal times |
 | League runs are counted within this season | A run that began last season is cut at the first match | Pass both seasons' rows, and say so in the label |
 | The last two elevens are from league matches | The eleven of a cup match in between is not seen | Fetch the summaries of the other competitions too |
-| The fit ignores xG | Slower to see a real change in chance creation | Add it after a full season can be back-tested |
+| One xG weight for the five leagues, chosen on `shot xG` | The season files' own xG has been tested on half a season only | Choose it again on two seasons of them |
 | `shot xG` is one logistic fit for the five leagues, on the shots of the present season and the two before it, to 2026-12-21, with a penalty at 0.78 | What a shot is worth moves from season to season. The fit knows nothing of defenders, the goalkeeper or the kind of chance, and values a direct free kick as open play | Refit it once a season (`docs/shot-xg.md`), and back-test whether a half-time figure improves the price of the second half |
 | The baseline does not know who starts | The market does. Line-ups explain 13% of its disagreement with the baseline, and are worth about 0.001 of result log loss, which one season cannot tell from zero (section 11) | Print each side's share of its usual eleven on the sheet once a team sheet is out, or apply it in `price` |
 | A favourite that the baseline puts at 60 to 70% has won 3.5 points more often than it says | No setting corrects one band (section 11) | More information in the fit |
@@ -1343,7 +1345,7 @@ A suggested layout. The module split is the builder's.
 golazo/                 the package: cli, model, pricing, sheet, rulings, record, rundir
 golazo/data/            the only place that makes a network request
 golazo/names/           one mapping file per league
-scripts/                   golazo (the launcher), build_names.py, capture_live.py for the test fixtures, and fit_shot_xg.py with the shots it reads
+scripts/                   golazo (the launcher), build_names.py, capture_live.py for the test fixtures, fit_shot_xg.py with the shots it reads, and backtest_xg.py
 .claude/agents/            gatherer.md, match-reader.md, advocate.md, wildcard.md, judge.md
 .claude/skills/match/      SKILL.md
 .claude/settings.json      pre-approved commands, and the hook that runs the write guard
@@ -1533,7 +1535,7 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - **Numbers.** They reach the advocates as Python's own file. The gatherer adds to it and never retypes it.
 - **Gatherer.** One definition, run once per team.
 - **Wild card.** It always writes its route and cannot move a number. It can only cause a proposal to shrink. The records track whether the matches it flagged were less predictable. If they were, a later design gives it weight.
-- **The fit.** It starts on goals and shots on target, the model that can be back-tested. xG is on the sheet as a fact to argue from.
+- **The fit.** It starts on goals and shots on target, the model that can be back-tested. From 2027-01 on xG is in it too (`docs/superpowers/specs/2027-01-01-xg-in-the-baseline-design.md`).
 - **The mark.** The baseline must come within 5% of the closing odds' log loss on 2025/26, with its settings chosen on 2024/25, before any worker is built.
 - **Scorers.** Only once the eleven is confirmed.
 - **Records.** One `record.json` per run. No shared ledger.

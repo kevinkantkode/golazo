@@ -63,7 +63,7 @@ The skill runs these, except `price`, which the judge runs, and `score` and `bac
 | `golazo price RUN_DIR` | Checks the rulings, applies them and prices every market, once per run. A run opened before kickoff and priced after it gets a `PRICED_LATE` line. In a live run it fetches the match again, prices the rest of it from that minute and score, and writes a `CHANGED` line for each difference from `live.md` in the score, the players sent off and the substitutions |
 | `golazo record RUN_DIR` | Writes `record.json` for a run that has been priced and read |
 | `golazo score` | Compares every recorded run with the results and prints a report |
-| `golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]` | Scores the baseline on a past season against the closing odds. `SEASON` is the year it starts in, from 2019 on: the season files before that do not have the odds columns it reads. The last line, `fits=98 rho_at_bound=20`, has the number of match days fitted and how many of those fits had the low-score correction at the end of its search range |
+| `golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W] [--xg-weight W]` | Scores the baseline on a past season against the closing odds. `SEASON` is the year it starts in, from 2019 on: the season files before that do not have the odds columns it reads. The last line, `fits=98 rho_at_bound=20 xg_rows=170/550`, has the number of match days fitted, how many of those fits had the low-score correction at the end of its search range, and how many of the matches behind the last fit have xG |
 
 A command that fails prints the reason to stderr, writes no file and exits 1. A usage error, such as a date in another form, exits 2. A value that cannot be had is `N/A`, never zero.
 
@@ -113,6 +113,8 @@ A few dozen records are noise. A season of regular use gives a few hundred, whic
 
 The goal-rate fit uses a half-life of 240 days and a goal weight of 0.6. The pair was chosen on 2024/25, as the lowest average result log loss over the five leagues out of 16 pairs. The prior for promoted teams comes from seasons up to 2024/25. It was computed after the pair was chosen, so the choice was made with an interim prior of 0.85 and 1.15. With the final prior, 0.773 and 1.274, a half-life of 120 days and a goal weight of 0.4 is ahead by 0.0002, so the choice between the two is close to a tie. A new tuning should compute the prior first, with `model.promoted_prior`, and write it into `golazo/fit_settings.json` before it compares the pairs. The table is `golazo backtest` on 2025/26 with 240 days, 0.6 and the final prior.
 
+xG has 0.4 of the weight in a match whose season file has it, which the files do from 2026/27 on. The weight was chosen and judged on golazo's own `shot xG` over seven seasons, as `docs/baseline-xg.md` describes. The table below is on 2025/26, whose files have no xG, so its figures are the same at any xG weight.
+
 The figures are log loss, so lower is better. `closing` is the bookmakers' average closing odds with the margin removed. When some matches had only prices from before the close, `golazo backtest` prints how many after that figure. `base_rates` gives every match the league's own shares for that season. `gap` is how much worse the baseline is than the closing odds. The mark is a result gap of at most 5% in every league, and all five are within it.
 
 | League | Market | `closing` | `baseline` | `base_rates` | `gap` |
@@ -130,7 +132,7 @@ The figures are log loss, so lower is better. `closing` is the bookmakers' avera
 
 Over 2.5 has no mark. There the baseline is worse than the base rates in `eng.1`, `ger.1` and `ita.1`: on that season it did no better than the league's average, which the base rates know in hindsight.
 
-The baseline is behind the closing odds because it knows less, not because it leans. Over 12,459 matches from 2019/20 to 2025/26, the favourites that the baseline itself puts at 60% or more won 70.9% of the time, against the 68.8% it gave them. Only the band from 60 to 70% is low, by 3.5 points, and no setting corrects it. Who starts explains about 7% of the gap, and only once a team sheet is out. The figures are in the design, section 11, under The gap to the market.
+Without xG, the baseline is behind the closing odds because it knows less, not because it leans. Over 12,459 matches from 2019/20 to 2025/26, the favourites that the baseline itself puts at 60% or more won 70.9% of the time, against the 68.8% it gave them. Only the band from 60 to 70% is low, by 3.5 points, and no setting corrects it. Who starts explains about 7% of the gap, and only once a team sheet is out. The figures are in the design, section 11, under The gap to the market. With xG, the sides it puts at 60% or more won 72.5% against the 68.5% it gave them, on `shot xG` over the same seven seasons, so it now leans about 4 points low on favourites, and `docs/baseline-xg.md` has the figures.
 
 ## Data sources
 
