@@ -69,9 +69,14 @@ xG pulls the sides of a league closer together, and the baseline was already a l
 
 On 2026/27 to 30 December with the file's own xG the same sides go from 68.7% to 68.2%, on 173 of them, and 75.1% (3.3) of them won. The owner accepted the cost of about 4 points for now, and left it to a change of its own. The larger one was measured after that.
 
-**A lead, not proven.** A stretch would undo it. Raising the three probabilities of the result to the power 1.08, chosen on the older seasons, gives 69.3% said and 69.5% won on the judged ones. It gains another -0.0006 (0.0005) there, over 3,504 matches, which is not clear of chance. Those two seasons have now been looked at, so it has to be judged on 2026/27 in full.
+**A lead, not proven.** A stretch would undo it. Raising the three probabilities of the result to the power 1.08, chosen on the older seasons, gives 69.3% said and 69.5% won on the judged ones. It gains another -0.0006 (0.0005) there, over 3,504 matches, which is not clear of chance. Those two seasons have now been looked at, so it has to be judged on later ones.
 
-That is with xG in the present season only. **With xG in both seasons, as prices should have it from August 2027, the best power is 1.11.** It gives 69.4% said and 69.1% won on the judged seasons, and gains -0.0009 (0.0007) there. So judge a correction with xG in both seasons. One that is fitted on `file 2026` is fitted to the smaller cost, and is probably a little too weak.
+That is with xG in the present season only. With xG in both seasons, as prices should have it from August 2027, the best power is about 1.11. It gives 69.4% said and 69.1% won on the judged seasons, and gains -0.0009 (0.0007) there, which is not clear of chance either. Either power is known to about 0.03, and with xG in both seasons 1.11 beats 1.08 by only 0.00005 (0.0002) on the judged seasons. So which of the two hardly matters. Whether to correct at all is the question.
+
+**To judge it on 2026/27:**
+
+- No command applies a power. Add 2026/27 to `shots` as below, and raise the result's probabilities in `priced[weight, True]`, which are those with xG in both seasons, to the power, and divide them by their sum. Compare with the same prices before that, not with a weight of 0. That is on `shot xG`. `file 2026` has xG in one season only.
+- One season cannot settle it. The gain to look for is about 0.0009, and its error on 1,752 matches is about 0.0011. 2026/27 can speak against a correction and hardly prove one.
 
 ## How the weight was chosen
 
@@ -79,7 +84,7 @@ The rule first compared 63 settings of three separate weights. It picked 0.4 goa
 
 The form that ships, with one xG weight on top of the blend of goals and shots on target, was tried after that. **So its judged figures are not untouched.** At 0.4 it gives 0.36 goals, 0.24 shots on target and 0.40 xG, within 0.0002 of that near tie.
 
-Any weight from 0.3 to 0.5 is as good. 0.4 is not a fine choice and need not be tuned.
+Any weight from 0.3 to 0.5 is as good on the result. 0.4 is not a fine choice and need not be tuned.
 
 ## Why goals minus xG is no longer an argument
 
@@ -117,7 +122,13 @@ python -m scripts.backtest_xg file 2026 0.2 0.3 0.4 0.5 0.6
 
 It prints, for each weight, the change against a weight of 0 on the same matches, how many matches of each league had xG, and the three lines on favourites, as `shots` does. Read those lines too before you set a weight. A league without xG adds matches that cannot change, so the figure looks smaller than it is. The errors are against 0, not between two weights. Do not move the weight for a difference far smaller than them.
 
-**`file 2026` has xG in one season of the fit only,** because the files of 2025/26 have none. Prices should have it in both from August 2027. So take from `file 2026` whether the files' own xG does as well as `shot xG`, and take the weight and its cost on favourites from the lines of `shots` with xG in both seasons, once 2026/27 is added to it as below. Over the seven seasons 0.4 is at or level with the best weight in both cases, so the choice of the weight hardly depends on this. A correction for favourites does.
+**`file 2026` has xG in one season of the fit only,** because the files of 2025/26 have none. Prices should have it in both from August 2027. So take from `file 2026` whether the files' own xG does as well as `shot xG`, and take the weight and its cost on favourites from the lines of `shots` with xG in both seasons, once 2026/27 is added to it as below. Give it the same weights:
+
+```bash
+python -m scripts.backtest_xg shots 0.2 0.3 0.4 0.5 0.6
+```
+
+Over the seven seasons 0.4 is at or level with the best weight on the result in both cases, so the choice hardly depends on this. On over 2.5, with xG in the present season only, 0.5 is better by 0.0003 (0.0001). With xG in both seasons that is gone.
 
 Once 2027/28 is over, `file 2027` reads 2026/27 as the season before, and both seasons of the fit then have xG.
 
@@ -127,7 +138,7 @@ The long test runs with:
 python -m scripts.backtest_xg shots 0.4
 ```
 
-It takes under a minute on ten cores. The first time, it fetches the season files from 2018/19 to 2025/26 into golazo's cache. Its seasons are fixed. To add 2026/27, first fetch its shots again:
+With one weight it takes under a minute on ten cores. The first time, it fetches the season files from 2018/19 to 2025/26 into golazo's cache. Its seasons are fixed. To add 2026/27, first fetch its shots again:
 
 ```bash
 python scripts/fit_shot_xg.py fetch 2026
@@ -151,7 +162,7 @@ Its figures do not depend on the constants in `golazo/shotxg.py`, which it fits 
 - `shots` prints the first four rows of the first table, the count of matches with a `shot xG`, and both tables on favourites.
 - `file 2026` prints the fifth row and the favourites of 2026/27. The file grows, so on a later day it has more matches.
 - Goals per xG of 0.97 comes from the test of issue 8. The correlation of 0.91 comes from the refit of `shot xG` on 2026-12-29, in `docs/shot-xg.md`.
-- **All other figures on this page were measured once, on 2027-01-01, with scripts that were not kept.** That covers the gap to the closing odds, Hull v Leeds, the seasons and leagues, that last season's xG adds nearly all it adds in August to October, the market, promoted sides, sides ahead of their xG, the stretch, the choice among 63 settings, the two slopes, xG alone, and the two checks under Limits on the share and the floor.
+- **All other figures on this page were measured once, on 2027-01-01, with scripts that were not kept.** That covers the gap to the closing odds, Hull v Leeds, the seasons and leagues, that last season's xG adds nearly all it adds in August to October, the market, promoted sides, sides ahead of their xG, the stretch, 0.5 against 0.4 on over 2.5, the choice among 63 settings, the two slopes, xG alone, and the two checks under Limits on the share and the floor.
 
 ## Where things are
 
