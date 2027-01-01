@@ -23,6 +23,8 @@ from golazo.data.history import (
 )
 from golazo.data.names import LEAGUES
 from golazo.errors import GolazoError
+from golazo.gap import widest
+from golazo.live import percent
 from golazo.rundir import MatchTeam
 from golazo.sheet import fmt
 
@@ -42,15 +44,19 @@ PRICED_KEYS = (
 )
 STATES = ("pre-expected", "pre-confirmed", "half-time", "live")
 RESULTS = ("home", "draw", "away")
+MOST_GAPS = 10
 CHANCES = ("p_home", "p_draw", "p_away", "p_over25", "p_btts")
 
 
 @dataclass(frozen=True)
 class _Scored:
     """One run's log loss by market. `closing` has no key for a market without closing odds, and
-    `earlier` holds the markets for which it is over prices from before the close."""
+    `earlier` holds the markets for which it is over prices from before the close. `market` is the
+    chances of the result in those odds, without the margin."""
 
     record: Mapping[str, Any]
+    row: MatchRow
+    market: tuple[float, ...] | None
     result: str
     baseline: Mapping[str, float]
     adjusted: Mapping[str, float]
@@ -110,6 +116,7 @@ def score_report(root: Path, *, today: date) -> str:
     sections = [
         ["By state", "state n market baseline adjusted closing", *by_state],
         *([["No closing odds", "state n market", *without_odds]] if without_odds else []),
+        ["Largest gaps", "league date match score side baseline adjusted closing closer", *_gaps(scored)],
         ["Wild card", "fragile n adjusted failed expected", *_wild_card(scored)],
         [
             "Pending",
@@ -139,6 +146,8 @@ def _read_record(path: Path) -> dict[str, Any]:
     usable = {
         "league": record["league"] in tuple(LEAGUES),
         "state": isinstance(record["state"], str) and _state(record["state"]) in STATES,
+        # Text, because the runs of one match are put in order by it.
+        "priced_at_utc": isinstance(record["priced_at_utc"], str),
         "most_likely": record["most_likely"] in RESULTS,
         "fragile": isinstance(record["fragile"], int),
     }
@@ -184,6 +193,8 @@ def _score(record: Mapping[str, Any], row: MatchRow, odds: Odds | None) -> _Scor
     prices = {"result": odds.result, "over2.5": odds.over25} if odds else {}
     return _Scored(
         record=record,
+        row=row,
+        market=devig(odds.result) if odds and odds.result else None,
         result=RESULTS[outcomes["result"]],
         baseline=losses(_chances(record["baseline"])),
         adjusted=losses(_chances(record["adjusted"])),
@@ -223,6 +234,30 @@ def _by_state(scored: Sequence[_Scored]) -> tuple[list[str], list[str]]:
             if len(kept) < len(runs):
                 left_out.append(f"{state} {len(runs) - len(kept)} {market}")
     return rows, left_out
+
+
+def _gaps(scored: Sequence[_Scored]) -> list[str]:
+    """The matches where our price was furthest from the closing odds, each from its last run before kickoff."""
+    # A live run's prices are for the rest of the match, and the closing odds are not.
+    before = [run for run in scored if run.record["state"].startswith("pre-")]
+    last = {run.record["event_id"]: run for run in sorted(before, key=lambda run: run.record["priced_at_utc"])}
+    found: list[tuple[float, str]] = []
+    for run in last.values():
+        if run.market is None:
+            continue
+        record, row = run.record, run.row
+        baseline, adjusted = (_chances(record[column])["result"] for column in ("baseline", "adjusted"))
+        side, size = widest(run.market, (baseline, adjusted))
+        ours, theirs = (float(percent(each[RESULTS.index(run.result)])) for each in (adjusted, run.market))
+        closer = "tie" if ours == theirs else "ours" if ours > theirs else "market"
+        home, away = record["home"]["name"], record["away"]["name"]
+        line = (
+            f"{record['league']} {_day(record)} {home} v {away} {row.home_goals}-{row.away_goals}"
+            f" {away if side else home} {' '.join(percent(each[side]) for each in (baseline, adjusted, run.market))}"
+            f" {closer}{' (earlier prices)' if 'result' in run.earlier else ''}"
+        )
+        found.append((size, line))
+    return [line for _, line in sorted(found, key=lambda gap: gap[0], reverse=True)[:MOST_GAPS]]
 
 
 def _state(state: str) -> str:
