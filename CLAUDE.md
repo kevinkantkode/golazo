@@ -12,7 +12,7 @@ The owner installs the `golazo` launcher once per machine (`README.md`, Install)
 
 - The dispatcher only routes. It never writes a note, a case, a ruling, a number or the read.
 - Every probability comes from a `golazo` command. No worker computes one. The judge quotes them from `priced.md`.
-- No worker sees bookmaker odds or the `golazo score` report. `golazo score` and `golazo backtest` are for the owner.
+- No worker sees bookmaker odds, the line of `golazo gap` or the `golazo score` report. `golazo score` and `golazo backtest` are for the owner. The dispatcher runs `golazo gap` once the run is recorded, and only shows the owner its line.
 - Nothing is committed to `main` without the owner. After a run, the dispatcher commits that run's folder, on the working branch, and nothing else. No worker commits.
 
 ## Working on the code

@@ -62,6 +62,7 @@ The skill runs these, except `price`, which the judge runs, and `score` and `bac
 | `golazo check RUN_DIR` | Checks the workers' files against their formats, and the score, the minute, the substitutions and the most likely result they repeat against the run's own files. In `read.md` it tests the headings, that the prices in the Headline and the branch table are those of `priced.md`, and before kickoff how many figures it has: at most 4 in a paragraph and 60 in all, team news and the schedule not counted. Prints `OK checked` and the files it read, or `OK no worker file in the folder yet, so nothing was checked`, or every bad line |
 | `golazo price RUN_DIR` | Checks the rulings, applies them and prices every market, once per run. A run opened before kickoff and priced after it gets a `PRICED_LATE` line. In a live run it fetches the match again, prices the rest of it from that minute and score, and writes a `CHANGED` line for each difference from `live.md` in the score, the players sent off and the substitutions |
 | `golazo record RUN_DIR` | Writes `record.json` for a run that has been priced and read |
+| `golazo gap RUN_DIR` | Prints one line: how far a recorded run's price is from the market's, for the side, home or away, where the gap is largest. It is a `GAP WARNING` from 12 points. In a live run only the baseline is compared, with the last price before kickoff. `GAP N/A` means that ESPN has no usable odds for the match. Refused until the run is recorded. It writes nothing, so you can run it again near kickoff, when the prices have settled |
 | `golazo score` | Compares every recorded run with the results and prints a report |
 | `golazo backtest LEAGUE SEASON [--half-life DAYS] [--goal-weight W]` | Scores the baseline on a past season against the closing odds. `SEASON` is the year it starts in, from 2019 on: the season files before that do not have the odds columns it reads. The last line, `fits=98 rho_at_bound=20`, has the number of match days fitted and how many of those fits had the low-score correction at the end of its search range |
 
@@ -79,7 +80,7 @@ The date is the kickoff date and the time is when the run was opened, both in UT
 |---|---|---|---|
 | `match.json` | `open` | Every command that takes a run folder, and the skill | |
 | `sheet.md` | `sheet` | Every worker | `SHEET` |
-| `baseline.json` | `sheet` | `live`, `check`, `price` | |
+| `baseline.json` | `sheet` | `live`, `check`, `price`, `gap` | |
 | `live.md` | `live` | `match-reader`, advocates, `wildcard`, `judge` | `LIVE` |
 | `live.json` | `live` | `check`, `price` | |
 | `notes-home.md`, `notes-away.md` | `gatherer` | `check`, advocates, `wildcard`, `judge`, and `match-reader` in a later live run | `NOTES` |
@@ -90,7 +91,7 @@ The date is the kickoff date and the time is when the run was opened, both in UT
 | `priced.md` | `price` | `judge`, `check`, and the skill for its first lines | `PRICED` |
 | `priced.json` | `price` | `record` | |
 | `read.md` | `judge` | `check`, and you | |
-| `record.json` | `record` | `score` | |
+| `record.json` | `record` | `gap`, `score` | |
 
 A run before kickoff has no `live.md`, `live.json` or `match-so-far.md`.
 
@@ -98,14 +99,15 @@ The three committed runs were made before `check` read `read.md`, and `golazo ch
 
 ## Scoring
 
-`golazo score` reads every `record.json` and the season files, and writes nothing. Its figures are log loss, so lower is better. It prints three tables, and a fourth when a run had to be left out of a comparison:
+`golazo score` reads every `record.json` and the season files, and writes nothing. Its figures are log loss, so lower is better, except in Largest gaps. It prints four tables, and a fifth when a run had to be left out of a comparison:
 
 - **By state**: for each state, the log loss of the baseline, of the adjusted numbers and, before kickoff, of the closing odds, for the result, over 2.5 and both teams to score. Adjusted below baseline means the workers' adjustments helped. There are no closing odds for both teams to score. `(earlier prices for 1 of 2)` after the last figure means that the season file had no closing prices for that many of the runs, and that average prices from before the close stand in for them.
 - **No closing odds**: runs left out of a market's row in the table above because the season file has no usable prices for the match. It is printed only when there are some.
+- **Largest gaps**: the ten matches where our price was furthest from the closing odds, largest first. Each match has one row, from its last run before kickoff, for the side where the gap was largest: the chance of that side winning in the baseline, in the adjusted numbers and in the closing odds, in percent. `closer` says who gave the actual result the higher chance, `ours` (the adjusted numbers) or `market`. `(earlier prices)` after it means that the season file had no closing prices for the match.
 - **Wild card**: runs where the wild card flagged a fragile number against runs where it did not, with how often the most likely result failed and how often the model expected it to.
 - **Pending**: recorded matches that are not in a season file yet, with the days since kickoff (`N/A` before it). A match moved by more than a day after its run is not recognised in the season file and stays here.
 
-`n` counts runs, not matches, so a match priced more than once can appear more than once in a row. In the Wild card table, read `failed` against `expected` within a row, not `adjusted` across the two rows: the rows mix runs from different stages of a match, and a late live run has a low log loss whether or not it was flagged.
+Outside Largest gaps, `n` counts runs, not matches, so a match priced more than once can appear more than once in a row. In the Wild card table, read `failed` against `expected` within a row, not `adjusted` across the two rows: the rows mix runs from different stages of a match, and a late live run has a low log loss whether or not it was flagged.
 
 A few dozen records are noise. A season of regular use gives a few hundred, which is enough to see a large effect and not a small one.
 
@@ -134,7 +136,7 @@ The baseline is behind the closing odds because it knows less, not because it le
 
 ## Data sources
 
-- **ESPN's site feed**: fixtures, team sheets, events, squads and the table. It is undocumented and can change without notice, so only the modules in `golazo/data/` read it. A missing field is an error that names it, except a position. A player's position is then unknown, and a shot that is not a penalty then has no value in `shot xG`. In play, one match was watched, on 2026-12-28, up to minute 48. Its status names were `STATUS_FIRST_HALF` (`STATUS_IN_PROGRESS` in two early captures), `STATUS_HALFTIME` and `STATUS_SECOND_HALF`. `displayClock` was present throughout, frozen at `45'+2'` during the interval, and a `halftime` key event marked the interval. No substitution or red card happened while it was watched, so how the feed shows them in play has not been seen.
+- **ESPN's site feed**: fixtures, team sheets, events, squads and the table. It is undocumented and can change without notice, so only the modules in `golazo/data/` read it. A missing field is an error that names it, except a position. A player's position is then unknown, and a shot that is not a penalty then has no value in `shot xG`. In play, one match was watched, on 2026-12-28, up to minute 48. Its status names were `STATUS_FIRST_HALF` (`STATUS_IN_PROGRESS` in two early captures), `STATUS_HALFTIME` and `STATUS_SECOND_HALF`. `displayClock` was present throughout, frozen at `45'+2'` during the interval, and a `halftime` key event marked the interval. No substitution or red card happened while it was watched, so how the feed shows them in play has not been seen. A match also carries one bookmaker's odds. Only `gap` reads them, after the read is written.
 - **football-data.co.uk**: season files with results, shots, corners and closing odds. The odds are read only by `score` and `backtest`, never in a run. The tool turns to the new season on 1 July, and until football-data publishes that season's file `sheet` stops and says so. After promotions a run stops with `season file team '<name>' has no mapping`, because the new clubs are not in `golazo/names/`. Then run `python scripts/build_names.py LEAGUE` from the repository once for each league, and compare the result with git before you keep it, because the script overwrites the aliases written by hand.
 
 Neither needs a key. The `gatherer` finds team news by web search. A request that fails for a reason that can pass, such as a dropped connection, is tried three times.

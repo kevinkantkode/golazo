@@ -13,7 +13,7 @@ You are the dispatcher. You run commands, start workers, and pass paths. You do 
 
 ## What you may do
 
-- Run `golazo open`, `golazo sheet`, `golazo live`, `golazo check` and `golazo record`, each on its own, never piped, from the root of this repository.
+- Run `golazo open`, `golazo sheet`, `golazo live`, `golazo check`, `golazo record` and, at Finish only, `golazo gap`, each on its own, never piped, from the root of this repository.
 - Read a run's `match.json` and the lines at the top of its `priced.md` that begin with `PRICED`, `PRICED_AT`, `PRICED_LATE` or `CHANGED`. Of every other file, check only that it exists.
 - Start the workers named for the current step with the Agent tool, by name, each with its input paths and its output path, and nothing else. A worker does not see this conversation or these instructions, so its message must carry everything the step lists for it.
 - Start a batch in one message, one call per worker, so they run together. Wait until every worker in the batch has finished before the next step. A worker may run in the background: the call then returns at once and the worker's result arrives later. Wait for that result, for a single worker as much as for a batch.
@@ -30,6 +30,7 @@ You are the dispatcher. You run commands, start workers, and pass paths. You do 
 - Run `golazo price`, `golazo score` or `golazo backtest`. The judge prices. The owner scores.
 - Give a worker a path outside this match's folder.
 - Tell a worker what another worker was given, wrote or got wrong.
+- Give a worker the line that `golazo gap` printed, or anything from it, in this run or a later one.
 - Record a run that failed.
 - Commit to `main`, or add any file outside the run folder.
 
@@ -78,7 +79,7 @@ Read `<run>/match.json`. Take these from it, not from what the owner typed or fr
 ## Finish
 
 1. If the judge replied with an error from `golazo price`, the run failed. Otherwise confirm that the first line of `<run>/priced.md` begins with `PRICED` and that `<run>/rulings.md` and `<run>/read.md` exist. If any of these fails, the run failed.
-2. Run `golazo check <run>`. The judge has already corrected its read once, so nothing this prints ends the run, and no worker is sent back for it. Keep its lines for step 5.
+2. Run `golazo check <run>`. The judge has already corrected its read once, so nothing this prints ends the run, and no worker is sent back for it. Keep its lines for step 6.
 3. Run `golazo record <run>`. Confirm that `<run>/record.json` exists.
 4. Run `git branch --show-current`. If it prints `main` or nothing, do not commit. Tell the owner the run is recorded and uncommitted, and why, and go to step 5. Otherwise commit and push the run folder alone, with the names and the state from `match.json`:
 
@@ -89,7 +90,8 @@ Read `<run>/match.json`. Take these from it, not from what the owner typed or fr
    ```
 
    If one of these fails, the run still stands. Tell the owner what git printed, and do not try another way.
-5. Tell the owner the first line of `priced.md`, the `PRICED_LATE` line if there is one, any `CHANGED` lines, and the path to `read.md`. When `golazo check` printed problems in step 2, give him every line after that path, word for word. Do not recap the argument.
+5. Run `golazo gap <run>`. It prints one line that begins with `GAP`: how far the run's price is from the market's. If it exits with an error, the run still stands: keep the error in place of the line.
+6. Tell the owner the first line of `priced.md`, the `PRICED_LATE` line if there is one, any `CHANGED` lines, the line from step 5 word for word, and the path to `read.md`. When `golazo check` printed problems in step 2, give him every line after that path, word for word. Do not recap the argument, and do not explain the gap.
 
 ## When something fails
 
@@ -103,6 +105,6 @@ A worker can be sent back once in a run, whatever the reason. To send it back, s
 - `golazo check <run>` prints a line that does not begin with a worker's file name, such as one that begins with `baseline.json` or `live.json`, or one about `match.json`, which begins with the run folder: no worker can fix that. The run ends, even when there are lines about a worker's file beside it.
 - The judge is never sent back. It has had its corrections, one for the rulings and one for the read, and a run is priced once. If it stops, the run ends.
 - A worker stops with an error instead of finishing: the run ends.
-- Any other `golazo` command exits with an error, a network error included: the run ends. The check of an earlier run's folder in Live step 2 is the exception: it never ends the run.
+- Any other `golazo` command exits with an error, a network error included: the run ends. Two commands are exceptions and never end the run: the check of an earlier run's folder in Live step 2, and `golazo gap` at Finish.
 
 When a run ends early, show the owner the message that ended it, word for word, and tell him at which step it stopped. When the message ends with `run the command again in a minute`, tell him to start `/match` for this fixture again in a minute, because this run is not continued. Do not record it and do not commit it. Leave its folder in place.
