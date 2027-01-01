@@ -489,3 +489,47 @@ def test_a_real_match_in_play(web, fixture, status, clock, half_time, last):
 def test_the_saved_matches_in_play_hold_no_betting_keys(fixture):
     raw = json.loads((FIXTURES / fixture).read_text())
     assert BETTING_KEYS.isdisjoint(keys_at_every_depth(raw))
+
+
+def offer(home, draw, away):
+    return {"homeTeamOdds": {"moneyLine": home}, "drawOdds": {"moneyLine": draw}, "awayTeamOdds": {"moneyLine": away}}
+
+
+def test_result_odds_are_read_from_a_saved_summary(web):
+    web.add("eng.1/summary?event=401879191", "summary_pre.json")
+    # 550, 350 and -205 in the feed.
+    assert espn.result_odds("eng.1", "401879191") == pytest.approx((6.5, 4.5, 1.4878), abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("pickcenter", "expected"),
+    [
+        ([offer(100, 250, -100)], (2.0, 3.5, 2.0)),
+        ([offer(100, None, -100), offer(200, 300, -200)], (3.0, 4.0, 1.5)),
+        ([offer(150, 0, -150)], None),
+        ([offer(150, 99, -150)], None),
+        ([offer("+150", 250, -150)], None),
+        ([offer(True, 250, -150)], None),
+        ([offer(float("inf"), 250, -150)], None),
+        ([offer(float("nan"), 250, -150)], None),
+        ([{"homeTeamOdds": None, "drawOdds": "OFF"}], None),
+        ([], None),
+        (None, None),
+    ],
+)
+def test_result_odds_need_three_usable_prices(web, pickcenter, expected):
+    raw = json.loads((FIXTURES / "summary_pre.json").read_text()) | {"pickcenter": pickcenter}
+    web.add("eng.1/summary?event=1", json.dumps(raw).encode())
+    assert espn.result_odds("eng.1", "1") == expected
+
+
+def test_a_summary_without_an_odds_block_has_no_odds(web):
+    web.add("eng.1/summary?event=1", "summary_post.json")
+    assert espn.result_odds("eng.1", "1") is None
+
+
+@pytest.mark.parametrize("body", [b"{}", b"[]", b'{"code": 404}'])
+def test_a_body_that_is_no_summary_is_not_a_match_without_odds(web, body):
+    web.add("eng.1/summary?event=1", body)
+    with pytest.raises(GolazoError, match="ESPN odds 1: "):
+        espn.result_odds("eng.1", "1")

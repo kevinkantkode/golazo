@@ -21,3 +21,9 @@ def test_only_backtest_and_record_read_odds():
         if path.name not in ("history.py", "backtest.py", "record.py") and "load_odds" in path.read_text()
     ]
     assert offenders == []
+
+
+def test_only_the_gap_command_reads_the_odds_of_a_match():
+    # Not history._result_odds, which reads the season file.
+    users = sorted(path.name for path in PACKAGE.rglob("*.py") if re.search(r"(?<!_)result_odds\b", path.read_text()))
+    assert users == ["espn.py", "gap.py"]
