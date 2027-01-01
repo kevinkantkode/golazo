@@ -505,3 +505,23 @@ def test_the_skill_describes_what_the_commands_print():
     assert "`note:`" in text and 'f"note: {' in cli_source
     failing = text.split("\n## When something fails\n")[1]
     assert "begins with `baseline.json` or `live.json`" in failing and f"ends with `{TRY_AGAIN}`" in failing
+
+
+def test_no_worker_argues_from_goals_against_xg():
+    prompts = {name: frontmatter(name)[1] for name in ("advocate", "judge", "wildcard", "gatherer")}
+    assert "Do not propose a change because goals run ahead of or behind xG" in prompts["advocate"]
+    assert "**Goals against xG.**" in prompts["judge"] and "goals run ahead of or behind xG" in prompts["judge"]
+    assert "The gap is no figure for the last section of the read either" in prompts["judge"]
+    assert "already allows for the gap" in prompts["wildcard"]
+    for gone in ("fair material", "finishing against xG", "goals against xG, ", "Finishing and recent form"):
+        assert gone not in prompts["advocate"], gone
+    # An example the new check would reject.
+    assert "sit well below its xG" not in prompts["judge"]
+    assert "tells the later workers the most" not in prompts["gatherer"]
+    for name in ("advocate", "judge"):
+        assert "for both sides together" in prompts[name], name
+    assert "never support for a proposal" in prompts["judge"] and "is never that figure" in prompts["judge"]
+    assert "the baseline already allows for this" in prompts["wildcard"]
+    assert "say with it that the baseline already allows for this" in prompts["judge"]
+    (example,) = re.findall(r"`(FRAGILE Scoring \|[^`]*)`", prompts["wildcard"])
+    assert "xG" not in example

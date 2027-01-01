@@ -823,7 +823,10 @@ def test_the_players_sent_off_are_named(run, web):
 
 def test_the_baseline_says_what_the_fit_uses(run, monkeypatch):
     lines = section_of_the_baseline(run)
-    assert "fitted on goals (0.60) and shots on target (0.40), half-life 240 days; xG is not used" in lines
+    assert (
+        "fitted on goals (0.60) and shots on target (0.40), half-life 240 days;"
+        " xG has 0.40 of the weight in the 160 of 200 matches that have it"
+    ) in lines
     monkeypatch.setattr(model, "load_settings", lambda: (FitSettings(97.5, 0.25), (0.7, 1.4)))
     sheet.build_sheet(run, today=DAY)
     lines = section_of_the_baseline(run)

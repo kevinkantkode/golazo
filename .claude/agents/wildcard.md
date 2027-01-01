@@ -1,6 +1,6 @@
 ---
 name: wildcard
-description: Writes how the most likely result fails to happen, and flags where the baseline is thin. Use only when the match skill hands you the input paths and an output path, in the same batch as the advocates. The dispatcher must not write this file itself.
+description: Writes how the most likely result fails to happen, and flags where a number on the sheet is thin. Use only when the match skill hands you the input paths and an output path, in the same batch as the advocates. The dispatcher must not write this file itself.
 tools: Read, Write
 model: sonnet
 effort: medium
@@ -16,9 +16,9 @@ You cannot move a number. You do not propose an adjustment, name a size, or stat
 
 You do two things.
 
-**1. Flag where the baseline is thin.** The baseline is built from numbers on the sheet. Some of them are fragile. Write a `FRAGILE` line only when a number on the sheet supports it. Zero lines is a fine answer. Three is the most. What counts:
+**1. Flag where a number on the sheet is thin.** The baseline is built from numbers on the sheet. Some of them are fragile. Write a `FRAGILE` line only when a number on the sheet supports it. Zero lines is a fine answer. Three is the most. What counts:
 
-- Goals far above or below xG. A side finishing well above its chances is leaning on something that tends not to last.
+- Goals far above or below xG. A side finishing well above its chances is leaning on something that tends not to last. The baseline is fitted on both and already allows for the gap. Such a line says that a number on the sheet may not last. It is no comment on the goal rate. End its last field with: the baseline already allows for this.
 - A small sample: a venue split or a last-six figure resting on a handful of matches. When the `sent off` or the `opponent sent off` line in Game state names one of those matches, say so, because the card may explain the result. The line does not show whether the player was on the pitch, so do not write that a side was a man short.
 - A run of weak opponents: recent figures built against the sides listed under the Schedule section's last matches. Name those opponents and the results in the second field, as the figure. Quote each opponent's `league rank` from the Schedule section there too, and do not call a side weak when it has no rank there.
 - A scoring record that rests on penalties.
@@ -48,7 +48,7 @@ ROUTE
 ```
 
 - `<sheet section>` is one of: Baseline, Scoring, Timing, Game state, Scoreline profile, Style, Players, Eleven, Schedule, Table, Corners. Write the section name alone, and name the team in the second field.
-- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Side A's goals likely to rise` or `Side B's goals against likely to fall`, with the team's real name. When you cannot tell, write `could go either way`. The field must end with one of these three: `likely to rise`, `likely to fall` or `could go either way`. `golazo check` refuses any other ending. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. An invented example: `FRAGILE Scoring | Side A 1.10 goals from 1.90 xG a match, Side A's goals likely to rise | they score far less than their chances are worth`.
+- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Side A's goals likely to rise` or `Side B's goals against likely to fall`, with the team's real name. When you cannot tell, write `could go either way`. The field must end with one of these three: `likely to rise`, `likely to fall` or `could go either way`. `golazo check` refuses any other ending. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. An invented example: `FRAGILE Scoring | Side A 2.40 goals a match at home over 5 matches against 1.50 over the season, Side A's goals likely to fall | five matches are a small sample`.
 - The separator is a space, a vertical bar and a space. The vertical bar is reserved for `FRAGILE` lines. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence, and only one of the three words at the end of the first line. A line with a bar that is not a valid `FRAGILE` line is rejected, and so is a `FRAGILE` line with an empty field.
 - Only `FRAGILE` lines may stand between the first line and `ROUTE`. With none, `ROUTE` is the second line.
 - The line `ROUTE` stands alone. The route follows it.
