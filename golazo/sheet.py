@@ -291,6 +291,37 @@ def _baseline(
             (f"{teams[0].name} win", "draw", f"{teams[1].name} win", "over 2.5", "both teams score"),
             [[fmt(p, 3) for p in (priced.home, priced.draw, priced.away, priced.over25, priced.btts)]],
         ),
+        "",
+        *_in_the_rates(strengths, fitted),
+    ]
+
+
+def _in_the_rates(strengths: model.Fit, fitted: Sequence[MatchRow]) -> list[str]:
+    """What the goal rates already contain, so that nothing is argued into them a second time."""
+    settings = strengths.settings
+    measures = ["goals"]
+    if settings.goal_weight < 1 and any(r.home_sot is not None or r.away_sot is not None for r in fitted):
+        measures.append("shots on target")
+    if settings.xg_weight > 0 and any(map(model.has_xg, fitted)):
+        measures.append("xG")
+    *others, last = measures
+    named = f"{', '.join(others)} and {last}" if others else last
+    gap = "any gap between them or between one of them and" if others else "any gap between them and"
+    factor = strengths.home_advantage
+    # ponytail: the two figures for one venue hold for a side with as many matches at home as away. The ceiling
+    # is a side early in the season with most of its matches at one venue. Upgrade: use its own matches at each.
+    home, away = 2 * factor / (1 + factor), 2 / (1 + factor)
+    return [
+        "already in the goal rates, so no reason to move them:",
+        f"- {named} over the season: how high or low they are, the totals and shares in Scoreline profile, such as"
+        f" over 2.5, and {gap} the goal rates above. A gap counts for a side, for both sides together, for a split or"
+        " for a scorer, in the last six and at this venue too."
+        " Still open: the last six against the season, and a side's own level at this venue, totals and shares included,"
+        " beyond what the last entry gives",
+        "- how strong the opponents were",
+        f"- playing at home or away, by the same factor for every side: {fmt(factor)} home against away."
+        f" So a side scores about {fmt(home)} times its season figure at home and {fmt(away)} times away, and concedes"
+        " the other way round. Still open: a side whose own figures differ from that",
     ]
 
 

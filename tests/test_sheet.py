@@ -1,7 +1,9 @@
 import json
 import re
 from collections import Counter
+from dataclasses import fields
 from datetime import UTC, date, datetime
+from inspect import signature
 from pathlib import Path
 from statistics import fmean
 
@@ -11,7 +13,8 @@ from golazo import cli, model, sheet
 from golazo.data import espn, history, http, names
 from golazo.data.espn import BoardMatch, Goal
 from golazo.errors import GolazoError
-from golazo.model import FitSettings
+from golazo.grid import markets, score_grid
+from golazo.model import Fit, FitSettings
 from tests.conftest import FIXTURES
 from tests.factory import BETTING_KEYS, BOOKMAKER, with_betting
 
@@ -874,6 +877,128 @@ def test_the_baseline_shows_which_season_has_the_xg(run, web, monkeypatch):
 
 def section_of_the_baseline(run_dir) -> list[str]:
     return (run_dir / "sheet.md").read_text().split("## Baseline\n")[1].split("\n## ")[0].splitlines()
+
+
+def what_the_rates_hold(run_dir) -> list[str]:
+    lines = section_of_the_baseline(run_dir)
+    start = lines.index("already in the goal rates, so no reason to move them:")
+    assert lines[start - 1] == ""
+    return lines[start + 1 :]
+
+
+def first_entry(measures, gap="any gap between them or between one of them and"):
+    return (
+        f"- {measures} over the season: how high or low they are, the totals and shares in Scoreline profile, such as"
+        f" over 2.5, and {gap} the goal rates above. A gap counts for a side, for both sides together, for a split or"
+        " for a scorer, in the last six and at this venue too."
+        " Still open: the last six against the season, and a side's own level at this venue, totals and shares included,"
+        " beyond what the last entry gives"
+    )
+
+
+def test_the_baseline_ends_with_what_the_rates_hold(run):
+    (factor,) = re.findall(r"^home advantage: (\S+) ", "\n".join(section_of_the_baseline(run)), re.M)
+    assert what_the_rates_hold(run) == [
+        first_entry("goals, shots on target and xG"),
+        "- how strong the opponents were",
+        f"- playing at home or away, by the same factor for every side: {factor} home against away."
+        " So a side scores about 1.10 times its season figure at home and 0.90 times away, and concedes the other way"
+        " round. Still open: a side whose own figures differ from that",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("settings", "gone", "entry"),
+    [
+        (FitSettings(240, 0.6, 0.0), (), first_entry("goals and shots on target")),
+        (FitSettings(240, 0.6, 0.4), (b"HxG",), first_entry("goals and shots on target")),
+        (FitSettings(240, 0.6, 0.4), (b"HST", b"AST"), first_entry("goals and xG")),
+        (FitSettings(240, 1.0, 0.4), (), first_entry("goals and xG")),
+        (FitSettings(240, 1.0, 0.0), (), first_entry("goals", "any gap between them and")),
+    ],
+)
+def test_the_list_names_only_what_the_fit_had(run, web, monkeypatch, settings, gone, entry):
+    for url, name in (("mmz4281/2627/E0.csv", "E0_2627.csv"), ("mmz4281/2526/E0.csv", "E0_2526_head.csv")):
+        body = (FIXTURES / name).read_bytes()
+        for column in gone:
+            body = body.replace(column, b"Gone" + column[:1])
+        web.add(url, body)
+    # A finished season's file is in the cache from the first sheet.
+    http.forget(next(url for url in web.calls if url.endswith("2526/E0.csv")))
+    monkeypatch.setattr(model, "load_settings", lambda: (settings, (0.7, 1.4)))
+    sheet.build_sheet(run, today=DAY)
+    assert what_the_rates_hold(run)[0] == entry
+
+
+# Every part of the fit is on the sheet's list, or is left out of it for a reason. Something new in the fit
+# needs a row here, and an entry in `_in_the_rates` unless no worker could argue from it. Without the entry
+# a fact can move a price twice.
+HELD = {
+    "FitSettings.goal_weight": "- goals, shots on target",
+    "FitSettings.xg_weight": "and xG over the season",
+    "Fit.attack": "- how strong the opponents were",
+    "Fit.defence": "- how strong the opponents were",
+    "Fit.home_advantage": "- playing at home or away",
+    "fit.rows": "over the season",
+}
+LEFT_OUT = {
+    "FitSettings.half_life_days": "no worker has argued from it, and the section's first line gives it",
+    "Fit.league": "names the fit",
+    "Fit.as_of": "names the fit",
+    "Fit.settings": "its fields have their own rows",
+    "Fit.rho": "moves the chances of four low scores, the same for every match of the league, and no rate",
+    "Fit.goals_per_sot": "a scale for shots on target, which are on the list",
+    "fit.league": "names the fit",
+    "fit.as_of": "names the fit",
+    "fit.settings": "its fields have their own rows",
+    "fit.promoted": "a start for sides with few matches, and no worker has argued from it",
+    "fit.prior": "a start for sides with few matches, and no worker has argued from it",
+}
+
+
+def test_everything_in_the_fit_is_on_the_list_or_left_out_for_a_reason(run):
+    parts = {f"{part.__name__}.{field.name}" for part in (FitSettings, Fit) for field in fields(part)}
+    parts |= {f"fit.{name}" for name in signature(model.fit).parameters}
+    assert parts == HELD.keys() | LEFT_OUT.keys() and not HELD.keys() & LEFT_OUT.keys()
+    printed = "\n".join(what_the_rates_hold(run))
+    for part, entry in HELD.items():
+        assert entry in printed, part
+
+
+def test_the_figures_for_one_venue_are_made_from_the_factor_before_it_is_rounded():
+    fit = Fit("eng.1", DAY, FitSettings(240, 0.6, 0.4), {}, {}, 1.0149, 0.0, 0.3)
+    # Made from 1.01, the factor as printed, both figures would read 1.00.
+    last = sheet._in_the_rates(fit, [])[-1]
+    for part in ("1.01 home against away", "about 1.01 times", "0.99 times away"):
+        assert part in last
+
+
+def test_the_rates_and_the_probabilities_are_the_fit_and_nothing_else(run, monkeypatch):
+    fits, fit = [], model.fit
+
+    def kept(*args, **kwargs):
+        fits.append(fit(*args, **kwargs))
+        return fits[-1]
+
+    monkeypatch.setattr(model, "fit", kept)
+    sheet.build_sheet(run, today=DAY)
+    (found,) = fits
+    home, away = MATCH["home"]["id"], MATCH["away"]["id"]
+    rates = (
+        found.attack[home] * found.defence[away] * found.home_advantage,
+        found.attack[away] * found.defence[home],
+    )
+    baseline = json.loads((run / "baseline.json").read_text())
+    # What is put in between is not on the sheet's list of what the rates hold.
+    assert (baseline["rates"]["home"], baseline["rates"]["away"]) == rates
+    grid = markets(score_grid(*rates, found.rho))
+    assert baseline["probabilities"] == {
+        "home": grid.home,
+        "draw": grid.draw,
+        "away": grid.away,
+        "over25": grid.over25,
+        "btts": grid.btts,
+    }
 
 
 def test_a_priced_run_keeps_its_sheet(run, web, capsys):

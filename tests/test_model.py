@@ -1,6 +1,6 @@
 import json
-from dataclasses import replace
-from datetime import date
+from dataclasses import fields, replace
+from datetime import date, timedelta
 
 import pytest
 
@@ -300,3 +300,31 @@ def test_an_xg_of_zero_counts_in_the_fit():
 def test_an_xg_weight_must_be_a_share(xg_weight):
     with pytest.raises(GolazoError, match="^xG weight must be between 0 and 1$"):
         FitSettings(365, 0.6, xg_weight)
+
+
+def test_only_goals_shots_on_target_xg_the_sides_and_the_date_move_the_strengths():
+    first, *rest = ROWS
+
+    def strengths(changed):
+        found = model.fit("eng.1", [changed, *rest], AS_OF, FitSettings(240, 0.6, 0.4))
+        return found.attack, found.defence, found.home_advantage
+
+    def other(name):
+        value = getattr(first, name)
+        if name == "league":
+            return "ger.1"
+        if name == "date":
+            return value - timedelta(days=90)
+        if name in ("home", "away"):
+            return next(r.home for r in ROWS if r.home not in (first.home, first.away))
+        return (value or 0) + 3
+
+    moving = {
+        field.name
+        for field in fields(MatchRow)
+        if strengths(replace(first, **{field.name: other(field.name)})) != strengths(first)
+    }
+    # A new name here needs an entry in the sheet's list of what the rates hold.
+    assert moving == {"date", "home", "away"} | {
+        f"{side}_{figure}" for side in ("home", "away") for figure in ("goals", "sot", "xg")
+    }
