@@ -295,7 +295,7 @@ GAP = "Arsenal 0.88 goals against from 1.12 xG against, Arsenal's goals against 
 
 
 def test_each_warning_has_what_the_baseline_allows_for_under_it(tmp_path):
-    first, second = f"{GAP} | small-sample | nine matches", "a, likely to fall | other: set pieces | b"
+    first, second = f"{GAP} | small-sample | nine matches", "a, likely to fall | penalties, other: set pieces | b"
     assert warned(tmp_path, first, second) == (
         [
             formats.REASON_NOTE,
@@ -303,6 +303,7 @@ def test_each_warning_has_what_the_baseline_allows_for_under_it(tmp_path):
             "- in the baseline: goals far from xG",
             "- not in the baseline: a small sample",
             f"FRAGILE Scoring | {second}",
+            "- not in the baseline: penalties",
             "- not checked: set pieces",
         ],
         2,

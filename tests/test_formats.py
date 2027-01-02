@@ -1413,6 +1413,12 @@ def test_check_looks_for_the_lines_under_the_wild_card_only(tmp_path):
     assert fault.startswith("read.md:1: the ## headings")
 
 
+def test_check_compares_the_lines_in_a_live_read_too(tmp_path):
+    text = under("The wild card", "The route.", LIVE_READ)
+    [fault] = read_faults(tmp_path, text, state="live-60", fragile=SAID)
+    assert fault.endswith("; got: none")
+
+
 def test_check_asks_an_older_read_for_no_lines(tmp_path):
     assert read_faults(tmp_path, READ, fragile="FRAGILE Scoring | a | b\n") == []
 
