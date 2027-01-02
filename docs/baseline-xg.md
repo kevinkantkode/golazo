@@ -151,7 +151,7 @@ Its figures do not depend on the constants in `golazo/shotxg.py`, which it fits 
 ### When the weight changes
 
 - `xg_weight` in `golazo/fit_settings.json`.
-- `test_the_baseline_says_what_the_fit_uses` in `tests/test_sheet.py`, the only test that fails.
+- `test_the_baseline_says_what_the_fit_uses` in `tests/test_sheet.py`, the only test that fails. At a weight of 0 the two tests on the sheet's list fail as well, `test_the_baseline_ends_with_what_the_rates_hold` and `test_everything_in_the_fit_is_on_the_list_or_left_out_for_a_reason`.
 - `README.md`, Baseline check, in two places.
 - The main design, `docs/superpowers/specs/2026-12-28-golazo-design.md`, section 11, in two places.
 - The answer at the top of this page, and The cost.

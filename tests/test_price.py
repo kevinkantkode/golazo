@@ -9,6 +9,7 @@ import pytest
 from golazo import cli, live, price, record
 from golazo.data.espn import Event
 from golazo.errors import GolazoError
+from golazo.grid import markets, score_grid
 from tests.conftest import FIXTURES
 from tests.factory import (
     BASELINE,
@@ -767,3 +768,25 @@ def test_a_damaged_live_json_is_not_priced(tmp_path, monkeypatch):
     with pytest.raises(GolazoError, match="live.json is not as golazo live writes it .*; open a new run"):
         live_run(tmp_path, monkeypatch, at((45, 1)), reds=None)
     assert not list(tmp_path.glob("priced.*"))
+
+
+# The second has the away side at 80% and the third the home side at 65%, where a correction for favourites
+# would show.
+@pytest.mark.parametrize(("home", "away"), [(0.95, 1.70), (0.60, 2.60), (2.10, 0.90)])
+def test_with_nothing_applied_the_prices_are_the_grid_at_the_baseline_rates(tmp_path, home, away):
+    rates = {"rates": {"home": home, "away": away}}
+    run = write_run(tmp_path, baseline=rates, cases=NO_CASES, rulings="# no proposals\n")
+    price.price_run(run, now=NOW)
+    _, data = priced(run)
+    grid = markets(score_grid(home, away, BASELINE["rho"]))
+    column = {
+        "p_home": grid.home,
+        "p_draw": grid.draw,
+        "p_away": grid.away,
+        "p_over25": grid.over25,
+        "p_btts": grid.btts,
+        "rate_home": home,
+        "rate_away": away,
+    }
+    # What is put in between is not on the sheet's list of what the rates hold.
+    assert data["baseline"] == column and data["adjusted"] == column

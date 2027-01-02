@@ -48,7 +48,7 @@ Rules:
 - `shot xG` is the tool's own figure for the chances a side has had, worked out from where each shot was taken. It is not the xG on the sheet. Do not compare the two, do not subtract one from the other, and do not set the goals in this match against it as a sign of what comes next. When a line in `live.md` begins `shot xG leaves out`, that side's figure is too low by those shots: say so in the fact, and do not argue from it, or from `N/A`, that the side has had few chances.
 - A fact the notes mark `reported` stays reported. A `QUIET` topic stays quiet. You may not upgrade either because your case would be cleaner.
 - A quote about an earlier match does not confirm an absence from this one, even in a fact marked `confirmed`. When you use one, say which match it was about, and do not call the absence from this match confirmed.
-- Do not propose a change because goals run ahead of or behind xG, for a side, for both sides together, for a split of their matches or for their scorers. Season xG set against the baseline's goal rate is the same argument. The first line of the Baseline section says what the rates are fitted on. Goals and xG are both in them, so the baseline already allows for the gap. xG by itself is treated as goals are: a last-six or a venue figure may be set against the season's, as recent form.
+- The Baseline section ends with a list of what is already in the goal rates. Do not propose a change for a reason that is on that list: the rates have it, and it would count twice. The list goes before any example in this file. What an entry says is still open may carry a proposal.
 - When you rest a proposal on recent results, give in the prose the `league rank` of the opponents that the Schedule section lists. That section lists the last matches in all competitions, so it may not have every opponent behind a last-six figure: do not guess the rank of one it leaves out. Say in the prose too when the `sent off` or the `opponent sent off` line in Game state names one of those matches. Those lines do not show whether the player was on the pitch, so do not write that a side was a man short.
 - Do not state a probability or a result. The pricing does that.
 - If the facts do not support your brief, say the case is thin and propose nothing. Do not manufacture one.
@@ -56,8 +56,8 @@ Rules:
 What to look at, by brief:
 
 - `home` and `away`: the Eleven section's `MISSING` and `NEW` lines against the minutes rule, recent scoring and conceding against the season, the Style section's match-up, and Schedule facts that touch one side. When the sheet says `team sheet not published`, `MISSING` and `NEW` both read `none` because nobody knows yet. Take absences and returns from the notes, and the player's minutes share from the Players section. When they read `not available (no line-up in the window)`, the team sheet is out and the sheet has no earlier line-up to set it against. Do not call anyone missing or new from those lines.
-- `open`: both sides' scoring and conceding, Timing, the over 2.5 and both-teams-to-score shares, a match state that forces a side forward, changes labelled `attack`.
-- `tight`: the draw and 0-0 shares, clean sheets, the Game state records, a side that protects a lead, changes labelled `defend` or `control`, stakes that make both sides careful.
+- `open`: both sides' scoring and conceding, Timing, the over 2.5 and both-teams-to-score shares at this venue, a match state that forces a side forward, changes labelled `attack`.
+- `tight`: the draw, 0-0 and clean sheet shares at this venue, the Game state records, a side that protects a lead, changes labelled `defend` or `control`, stakes that make both sides careful.
 
 Write the file in exactly this form. The code fence shows what goes in the file. The fence itself does not go in. The first line of the file is the `CASE` line, with nothing before it. Copy the event id from the sheet's first line, where it is the number after `SHEET`.
 

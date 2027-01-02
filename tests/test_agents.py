@@ -507,23 +507,101 @@ def test_the_skill_describes_what_the_commands_print():
     assert "begins with `baseline.json` or `live.json`" in failing and f"ends with `{TRY_AGAIN}`" in failing
 
 
-def test_no_worker_argues_from_goals_against_xg():
-    prompts = {name: frontmatter(name)[1] for name in ("advocate", "judge", "wildcard", "gatherer")}
-    assert "Do not propose a change because goals run ahead of or behind xG" in prompts["advocate"]
-    assert "**Goals against xG.**" in prompts["judge"] and "goals run ahead of or behind xG" in prompts["judge"]
-    assert "The gap is no figure for the last section of the read either" in prompts["judge"]
-    assert "already allows for the gap" in prompts["wildcard"]
-    for gone in ("fair material", "finishing against xG", "goals against xG, ", "Finishing and recent form"):
-        assert gone not in prompts["advocate"], gone
-    # An example the new check would reject.
-    assert "sit well below its xG" not in prompts["judge"]
-    assert "tells the later workers the most" not in prompts["gatherer"]
-    for name in ("advocate", "judge"):
-        assert "for both sides together" in prompts[name], name
-    assert "never support for a proposal" in prompts["judge"] and "is never that figure" in prompts["judge"]
-    assert "the baseline already allows for this" in prompts["wildcard"]
-    assert "say with it that the baseline already allows for this" in prompts["judge"]
-    (example,) = re.findall(r"`(FRAGILE Scoring \|[^`]*)`", prompts["wildcard"])
+# What a worker's file may say about the baseline: the minutes rule, which is a test with its own exceptions,
+# the pointer to the sheet's list, and the caveat on a flag.
+MAY_SAY = (
+    "Otherwise the baseline already has his absence in it",
+    "the reason is that the baseline already has it",
+    "Do not write that the baseline already has his absence",
+    "**Already in the rates.**",
+    "list of what is already in the goal rates",
+    "the baseline already allows for this",
+)
+
+
+def says_what_the_fit_has(text):
+    for phrase in MAY_SAY:
+        text = text.replace(phrase, "")
+    return [
+        sentence
+        for sentence in re.split(r"(?<=[.:])\s+", text)
+        if re.search(
+            r"\bfitted\b|gap between goals and xG|goals against xG|ahead of or behind xG|[Ss]eason xG", sentence
+        )
+        or re.search(r"\bin the (goal )?rates?\b", sentence)
+        or re.search(r"a venue (xG )?figure\b.*\bset against the season's", sentence)
+        or (
+            re.search(r"[Bb]aseline|\brates?\b", sentence)
+            and re.search(r"\balready (in|has|have|allows?|includes?|contains?|counts?|knows?)\b", sentence)
+        )
+    ]
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_no_worker_is_told_by_hand_what_the_fit_has(name):
+    body = frontmatter(name)[1]
+    assert says_what_the_fit_has(body) == [], "the sheet's list says it, from the fit of the run"
+    assert "tells the later workers the most" not in body
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Do not propose a change because goals run ahead of or behind xG, for a side.",
+        "Goals and xG are both in them, so the baseline already allows for the gap.",
+        "The baseline is fitted on goals and on xG, so it already allows for the gap between them.",
+        "A flag on goals against xG is never support for a proposal.",
+        "When one is about goals against xG, say with it that the baseline already allows for this.",
+        "The gap between goals and xG is never that figure.",
+        "The baseline is fitted on both and already allows for the gap.",
+        "The strength of the opponents is already in the goal rates.",
+        "Season xG set against the baseline's goal rate is the same argument.",
+        "A case left it out because it is in the rate.",
+        "xG by itself is treated as goals are: a last-six or a venue figure may be set against the season's, as recent form.",
+        "A last-six or a venue xG figure set against the season's is recent form, and is tested as goals are.",
+        "The baseline already includes who starts.",
+        "The goal rates already contain the strength of the opponents.",
+    ],
+)
+def test_a_sentence_that_says_what_the_fit_has_is_found(sentence):
+    assert says_what_the_fit_has(sentence)
+
+
+def test_the_workers_point_to_the_list_on_the_sheet():
+    advocate, judge, wildcard = (frontmatter(name)[1] for name in ("advocate", "judge", "wildcard"))
+    source = (ROOT / "golazo" / "sheet.py").read_text()
+    assert '"already in the goal rates, so no reason to move them:"' in source and "Still open:" in source
+    for body in (advocate, judge, wildcard):
+        assert "ends with a list of what is already in the goal rates" in body
+    assert "Do not propose a change for a reason that is on that list" in advocate
+    assert "The list goes before any example in this file" in advocate
+    for body in (advocate, judge):
+        assert "What an entry says is still open" in body
+    assert "Reject a proposal whose reason is on that list, and name the entry." in judge
+    assert "shrink it to what that reason supports" in judge
+    assert "weak opponents behind a last-six figure are still a reason to shrink" in judge
+    assert "never makes a flag support for a proposal" in judge
+    for body in (wildcard, judge):
+        assert "the baseline already allows for this" in body
+    # The reason decides, and not the number: the price does not know that the scorer is out.
+    assert "leave those words out, also when the number itself is on the list" in wildcard
+    assert "Do not say it of any other." in judge
+    # With two reasons the line says which one the price does not have.
+    assert "the baseline already allows for this, apart from" in wildcard
+    assert "add `apart from` and that reason, also when the line does not" in judge
+    # The caveat is about the baseline, and the owner acts on the adjusted price.
+    assert "When a ruling you applied rests on the figure it flags, say so, with the size." in judge
+    # The match shows such a gap without a flag.
+    assert (
+        "say with it, once for the figures that share it, that the baseline already allows for this. Name the gap when you say it, and do not say it of any other."
+        in judge
+    )
+    # A season's shares are on the list, so the two briefs on tempo look at this venue.
+    assert (
+        "both-teams-to-score shares at this venue" in advocate
+        and "the draw, 0-0 and clean sheet shares at this venue, the Game state records" in advocate
+    )
+    (example,) = re.findall(r"`(FRAGILE Scoring \|[^`]*)`", wildcard)
     assert "xG" not in example
 
 
