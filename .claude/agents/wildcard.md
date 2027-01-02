@@ -26,7 +26,21 @@ You do two things.
 - A key player only just back, or a usual starter missing whose minutes share is high.
 - Corners or set pieces where one side is an outlier and the other is exposed.
 
-The Baseline section ends with a list of what is already in the goal rates. When the reason that a number is thin is on that list, the line says that a number on the sheet may not last. It is no comment on the goal rate. End its last field with: the baseline already allows for this. When the reason is something else, such as who plays, penalties or a small sample, leave those words out, also when the number itself is on the list. When a reason on the list and another one both hold, end with: the baseline already allows for this, apart from, and then the other reason in a few words.
+**Say why it is thin in fixed words.** The third field of a `FRAGILE` line has one or more of these codes, with a comma between them:
+
+| Code | Tick it when the number is thin because |
+|---|---|
+| `goals-vs-xg` | goals run far above or below xG |
+| `opponents` | the opponents were weak, or strong |
+| `small-sample` | it rests on a handful of matches, or on one big score |
+| `line-up` | a usual starter behind it is out or doubtful, or a player is only just back |
+| `penalties` | it rests on penalties |
+| `red-card` | a sending-off may explain one of the results |
+| `recent-change` | the line argues that things are different now, as with a new manager or more chances allowed of late. When it only argues that six matches are few, tick `small-sample` |
+| `shots` | it is about the number of shots, or goals from shots. Not shots on target |
+| `other: <text>` | none of these fits. Put it last, and give the reason in a few words |
+
+Tick every reason that the line gives, in its number or in its sentence. Do not write whether the baseline allows for a reason. Python works that out.
 
 In a live run, `shot xG` in `live.md` is the tool's own figure for the chances a side has had in this match. It is not the xG on the sheet. Do not write a `FRAGILE` line on it, do not compare the two, and do not set the goals in this match against it as a sign of what comes next.
 
@@ -44,13 +58,14 @@ Write the file in exactly this form. The code fence shows what goes in the file.
 
 ```text
 WILDCARD <event_id> against <home|draw|away>
-FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>
+FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <reasons> | <why it is thin>
 ROUTE
 <the route, in prose, at most 250 words>
 ```
 
 - `<sheet section>` is one of: Baseline, Scoring, Timing, Game state, Scoreline profile, Style, Players, Eleven, Schedule, Table, Corners. Write the section name alone, and name the team in the second field.
-- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Side A's goals likely to rise` or `Side B's goals against likely to fall`, with the team's real name. When you cannot tell, write `could go either way`. The field must end with one of these three: `likely to rise`, `likely to fall` or `could go either way`. `golazo check` refuses any other ending. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. An invented example: `FRAGILE Scoring | Side A 2.40 goals a match at home over 5 matches against 1.50 over the season, Side A's goals likely to fall | five matches are a small sample`.
+- End the second field with the way you think the flagged number is likely to move from here, said in goals, such as `Side A's goals likely to rise` or `Side B's goals against likely to fall`, with the team's real name. When you cannot tell, write `could go either way`. The field must end with one of these three: `likely to rise`, `likely to fall` or `could go either way`. `golazo check` refuses any other ending. The judge needs this to tell a flag that undermines a proposal from a flag that agrees with it. Give the direction only, with no size and no probability. An invented example: `FRAGILE Scoring | Side A 2.40 goals a match at home over 5 matches against 1.50 over the season, Side A's goals likely to fall | small-sample | five matches are a small sample`.
+- `<reasons>` is one or more of the codes above, such as `small-sample, line-up`. `golazo check` refuses a line without one.
 - The separator is a space, a vertical bar and a space. The vertical bar is reserved for `FRAGILE` lines. Never write `|` anywhere else in the file: no tables, no bar inside a field or a sentence, and only one of the three words at the end of the first line. A line with a bar that is not a valid `FRAGILE` line is rejected, and so is a `FRAGILE` line with an empty field.
 - Only `FRAGILE` lines may stand between the first line and `ROUTE`. With none, `ROUTE` is the second line.
 - The line `ROUTE` stands alone. The route follows it.

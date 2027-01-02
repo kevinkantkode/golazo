@@ -403,7 +403,7 @@ Section 10 lists the contents. `baseline.json` is the machine copy. It has these
 | `corners` | For each side, `won`, `conceded`, `rank_won`, `rank_conceded` and `flag`. Too few matches for a flag is `false` here | Yes |
 | `most_likely` | `home`, `draw` or `away` | Yes |
 | `fit` | `half_life_days`, `goal_weight`, `xg_weight` and `version` | Yes |
-| `reasons_in_the_rates` | The codes of a warning's reasons that the goal rates already allow for: `opponents`, and `goals-vs-xg` when the sheet's list names xG. A file from before this key has none | Yes |
+| `reasons_in_the_rates` | The codes of a warning's reasons that the goal rates already allow for: `opponents`, and `goals-vs-xg` when the sheet's list names xG. A file from before this key has none: `live`, `check` and `gap` read it, and `price` refuses it | Yes |
 | `league`, `state`, `as_of` | The league, the run's state and the date the sheet was written | No |
 | `home`, `away` | Each side's `id` and `name` | No |
 | `goals_per_sot` | The league's goals per shot on target, from the fit | No |
@@ -468,6 +468,7 @@ Validates whichever worker files exist in the folder against their formats: the 
 - a `SOFAR` line whose minute or score is not that of `live.json`
 - a `CHANGE` line whose first field is not, word for word, a line under Substitutions in `live.md`, a second line for one substitution, and a substitution with no line
 - a `FRAGILE` line whose second field does not end with `likely to rise`, `likely to fall` or `could go either way`
+- a `FRAGILE` line with no reason in its third field, with an unknown one before `other:`, or with `other:` and neither text nor a code after it. The message names the codes, also when the field is missing
 - a wild card against a result that is not the most likely one: the baseline's before kickoff, and the most likely final result of `live.md` in a live run
 
 It tests `read.md` when the folder has one:
@@ -476,6 +477,7 @@ It tests `read.md` when the folder has one:
 |---|---|---|
 | Headings | Always | The first line does not begin with `# `, the `## ` headings are not the sections of section 14 in their order, `State now` in a live run only, or the `### ` headings of The match are not its topics in their order. `Style` may be left out |
 | Prices | Always | In the Headline, or in a row of the branch table, a number with a decimal point, a whole number before a `%` or `percent`, or a whole number alone in a table's cell is not one of the decimals in `priced.md` |
+| Lines on the baseline | Always | The sentence and the lines on the baseline under The wild card are not those under Fragile in `priced.md`, each on a line of its own and in the same order. One left out, added, changed or moved is a fault. A line of The wild card counts when it is that sentence or begins with `in the baseline:`, `not in the baseline:` or `not checked:`. Capitals, bullets, quote marks, bold, backticks, typographic marks and a full stop at the end make no difference. Which warning the lines stand under is not tested |
 | Figures in a paragraph | Before kickoff | A paragraph of a counted topic has more than 4 |
 | Figures in all | Before kickoff | The counted topics have more than 60 between them |
 
@@ -511,7 +513,8 @@ PRICED_LATE the kickoff time, <YYYY-MM-DD HH:MM> UTC, has passed: these are pric
 
 - If `priced.md` already exists in that folder, the command exits 1. A run is priced once. A failed attempt writes nothing, so it can be repeated.
 - It refuses a `baseline.json` that is not as `golazo sheet` writes it, at any depth, or is of another match, and in a live run a `live.json` that is not as `golazo live` writes it. The rates must be above 0 and at most 10, the red-card factors above 0 and at most 1 (`own`) and 1.4 (`opp`), a player's figure from 0 to 10, `rho` within the fit's bound, and the six timing shares from 0 to 1 with a sum of 1. The state in `live.json` must have a minute from 0 to 90, no goals below zero, from 0 to 10 players sent off on each side, and no substitution of a team that is not playing.
-- It refuses a case or a wild card of another match, and a wild card against a result that is not the most likely one.
+- It refuses a case or a wild card of another match, a wild card that `check` refuses, and one against a result that is not the most likely one.
+- It refuses a `baseline.json` without `reasons_in_the_rates`, which an older `golazo` wrote, and says to start a new run. `golazo gap` still reads such a file. So a run that is open when this key arrives is finished before it, or started again.
 - It validates the rulings (section 13). A failure prints the line and the rule, and exits 1. Nothing is clamped silently.
 - In a live run it fetches the match state again at that moment and prices from it. It refuses a feed that `live` would refuse, after the same two waits for one that has not settled. `priced.md` is stamped with that minute and score. If the score, the players sent off or the substitutions differ from `live.json`, `priced.md` has one `CHANGED` line for each difference, directly under the `PRICED_AT` line. The rulings are still applied. The run is not repeated automatically.
 
@@ -528,6 +531,20 @@ The `CHANGED` lines go in both directions, because the feed can take something b
 A sending-off is matched by team and player, and a substitution by team and both players. A minute that the feed corrects is no difference and prints nothing.
 
 `priced.md` shows the baseline and the adjusted numbers side by side. Section 12 lists the markets. It repeats every ruling with its verdict, the `FRAGILE` lines, and the fit's parameters.
+
+Above the `FRAGILE` lines stands one sentence, and under each line what the baseline allows for:
+
+```text
+What follows says whether the baseline allows for a reason. It does not say that the baseline rests on the flagged number.
+FRAGILE <the worker's line, as it was written>
+- in the baseline: <the printed words of each ticked reason that the goal rates hold>
+- not in the baseline: <the printed words of each other ticked reason>
+- not checked: <the text after other:>
+```
+
+A line that would be empty is left out, and with no warning there is no sentence. The sentence is there because about half of the warnings are on a last-six or a venue figure: `not in the baseline: a small sample` could be read as a price that is too high because of six matches, and the baseline is fitted on two seasons. Which reasons the rates hold comes from `reasons_in_the_rates` in `baseline.json`, and section 14 has the codes and their words.
+
+Python adds `goals-vs-xg` to the ticks of a warning whose second field sets goals beside xG. It first takes off the ending of the field, which is a last clause with no digit, a phrase such as `'s goals against are likely to fall`, or the direction words alone. In what is left it looks for `xG` or `xGA`, together with a form of `goal`, `score` or `concede`. It goes by the words, so `1.33 goals from 1.35 xG` counts although there is no gap, and goals or xG named only in that last clause are missed. `wildcard.md` keeps the worker's own ticks.
 
 ### `golazo record RUN_DIR`
 
@@ -959,16 +976,32 @@ The one voice that assumes the consensus is wrong. It writes how the most likely
 |---|---|
 | Given | The same files as an advocate, and its output path. |
 | Target | The result with the highest baseline probability, from the sheet's Baseline section, or from `live.md` in a live run. |
-| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, and why it is thin. When it cannot tell which way, it writes `could go either way`. The second field ends with `likely to rise`, `likely to fall` or `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. Give both sides' figure in every step. When a step runs against its figure, say so in the step and give the figure. In added time, take the route through what is still to be played. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
-| Must not | Write a `FRAGILE` line with no sheet number behind it, or one on `shot xG`. Compare `shot xG` with the sheet's xG, or set this match's goals against it as a sign of what comes next. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Write as settled an absence that the notes report, doubt, or take from a quote about an earlier match. Write that a side was a man short because of a `sent off` line. Call a side weak that has no `league rank` on the sheet. Propose an adjustment or a size. State a probability. Search the web. Run `golazo`. |
+| Must | Always write the route: the sequence by which the unlikely result happens, tied to sheet facts. Write zero to three `FRAGILE` lines, each naming any number on the sheet, a venue split included, which way that number is likely to move from here, the codes for why it is thin, and why it is thin in words. Tick every reason that the line gives, in its number or in its sentence. When it cannot tell which way, it writes `could go either way`. The second field ends with `likely to rise`, `likely to fall` or `could go either way`. Check each step of the route against the sheet's figure for that step, for both sides: a goal in a spell against that band in Timing, what follows a goal or a half-time score against Game state. Give both sides' figure in every step. When a step runs against its figure, say so in the step and give the figure. In added time, take the route through what is still to be played. Name a sign to watch for only when the sheet shows it is unusual for the favourite, or, when the target is a draw, for the side the sign is about. |
+| Must not | Write a `FRAGILE` line with no sheet number behind it, or one on `shot xG`. Compare `shot xG` with the sheet's xG, or set this match's goals against it as a sign of what comes next. Rest a flag or a step of the route on a doubt in the notes that the published team sheet or `live.md` has settled. Write as settled an absence that the notes report, doubt, or take from a quote about an earlier match. Write that a side was a man short because of a `sent off` line. Call a side weak that has no `league rank` on the sheet. Propose an adjustment or a size. State a probability. Say whether the baseline allows for a reason. Search the web. Run `golazo`. |
 
-What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents by their `league rank`, a key player just back. When the reason that a number is thin is on the sheet's list of what is already in the goal rates, the line says that a number on the sheet may not last. It is no comment on the goal rate. Its last field ends with: the baseline already allows for this. With another reason beside it, the line goes on with: apart from, and that reason. No other flag has those words.
+What counts as thin: goals far above or below xG, a small sample, a scoring record that rests on penalties, a record that collapses after conceding first, a run of weak opponents by their `league rank`, a key player just back.
+
+The third field of a `FRAGILE` line has one or more of these codes, with a comma between them and `other:` last:
+
+| Code | Tick it when the number is thin because | Printed as |
+|---|---|---|
+| `goals-vs-xg` | goals run far above or below xG | goals far from xG |
+| `opponents` | the opponents were weak, or strong | the strength of the opponents |
+| `small-sample` | it rests on a handful of matches, or on one big score | a small sample |
+| `line-up` | a usual starter behind it is out or doubtful, or a player is only just back | who plays |
+| `penalties` | it rests on penalties | penalties |
+| `red-card` | a sending-off may explain one of the results | a sending-off |
+| `recent-change` | the line argues that things are different now, as with a new manager or more chances allowed of late. When it only argues that six matches are few, it is `small-sample` | a recent change |
+| `shots` | it is about the number of shots, or goals from shots. Not shots on target | shots |
+| `other: <text>` | none of these fits | the text itself |
+
+A code given twice counts once, and a code that stands between commas after `other:` is a tick like any other. A code is known by its letters alone, so `goals-vs-xG`, `lineup`, `**small-sample**` and `small sample` all count, because a refusal uses up the worker's one send-back. `line-up` is for a usual starter, because the minutes rule says that the baseline already has the absence of a player with less than half of the minutes. Set pieces, a record after conceding first, goals against shots on target and the normal gain from playing at home have no code, and go under `other`. The baseline can hold two reasons: `opponents` always, and `goals-vs-xg` when the sheet's list names xG. The definition of the worker does not say which, because Python prints it (section 9).
 
 Output:
 
 ```text
 WILDCARD <event_id> against <home|draw|away>
-FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>
+FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <reasons> | <why it is thin>
 ROUTE
 ```
 
@@ -989,7 +1022,7 @@ Rules, prices, and writes the read.
 
 If `price` exits 1, the judge reads the reason, corrects `rulings.md`, and runs it once more. A second failure ends the run.
 
-If `check` prints a line about `read.md`, the judge corrects the read for every such line, with `Edit`, and runs it once more. It replaces a wrong price with the one in `priced.md`. It takes a `shot xG` out of the Headline and the branch table. Where there are too many figures it takes out those that carry least, and does not write one as a word or move it to a topic that is not counted. It splits a crowded paragraph only when each half has a point of its own. The rules for the read hold for what it changes. What is left after that stays, and the dispatcher shows it to the owner. A line about another file is not the judge's to mend.
+If `check` prints a line about `read.md`, the judge corrects the read for every such line, with `Edit`, and runs it once more. It replaces a wrong price with the one in `priced.md`. It copies a missing or a changed line under The wild card from `priced.md` again, under the flag it belongs to, and moves a whole flag with its lines when only the order is wrong. It takes a `shot xG` out of the Headline and the branch table. Where there are too many figures it takes out those that carry least, and does not write one as a word or move it to a topic that is not counted. It splits a crowded paragraph only when each half has a point of its own. The rules for the read hold for what it changes. What is left after that stays, and the dispatcher shows it to the owner. A line about another file is not the judge's to mend.
 
 A `FRAGILE` line is a reason to shrink or reject a proposal only when the proposal relies on the flagged number staying as it is. A flag that expects the number to move the way the proposal argues agrees with the proposal, and is not a reason to shrink it. A flag that says `could go either way` is a reason to shrink. `check` refuses a flag with no direction. A flag is never a reason to add a proposal or to enlarge one.
 
@@ -1001,7 +1034,7 @@ A `FRAGILE` line is a reason to shrink or reject a proposal only when the propos
 4. **How it plays out.** The script in a few sentences, then the branches as a table, then which way the result and the total goals moved from the baseline. A live run begins with who is likelier to score next.
 5. **The match.** Five topics, each under its heading: Who is in and who is out, Where they stand and how they come in, How each side scores and concedes, What is around this match, and Style when there is a clear contrast. Where two figures are set side by side and the gap between them is on the sheet's list of what is already in the goal rates, it says once that the baseline already allows for this.
 6. **Scorers and corners.** The scorers as `priced.md` has them, or that they wait for the team sheets. The corners line, or that neither side is flagged for corners. A side with too few matches for a flag is said to have too few.
-7. **The wild card.** The route, the probability that the most likely result does not happen, and the `FRAGILE` lines. When the reason for one is on the sheet's list of what is already in the goal rates, say with it that the baseline already allows for this. With another reason beside it, add `apart from` and that reason. When an applied ruling rests on the flagged figure, the read says so, with the size.
+7. **The wild card.** The route, the probability that the most likely result does not happen, and the `FRAGILE` lines, in the order of `priced.md` and without their codes. The sentence of `priced.md` on what follows stands on a line of its own, and under each flag its lines from there, word for word, each as a bullet of its own. The read does not say there in its own words what the baseline allows for, because these lines say it. They are about the baseline and not about the rulings. So when an applied ruling rests on the flagged figure, or on the reason of the flag, such as the same absence, the read says so, with the size. When `priced.md` has flags and no such lines, the read says that it is not known whether the baseline allows for them, because the code of this run is older than the workers' files.
 8. **What would change this read.** Facts, such as the team sheet in a `pre-expected` run, a named substitution, or the first goal.
 9. **What the numbers do with that.** One sentence for each applied ruling, one for the rejections together, one for the players who are not in the numbers, and at most one for a figure on the sheet that no case used. What is on the sheet's list is never that figure.
 
@@ -1293,6 +1326,8 @@ The favourite scored first and still drew. Before kickoff the model gave that se
 | `golazo live` in a folder that has a live file | Exit 1. A new run is opened |
 | `golazo sheet` in a folder where a worker has written, or that has `live.md`, `rulings.md` or `priced.md` | Exit 1. A new run is opened |
 | `match.json`, `baseline.json` or `live.json` damaged, or a baseline of another match | Exit 1 in every command that reads it, naming the file and what is wrong |
+| A `baseline.json` with no `reasons_in_the_rates` | `price` exits 1 and says to start a new run. `live`, `check` and `gap` read it |
+| A checkout whose code is older than the workers' files, as in a desktop worktree | Its `check` refuses a warning with four fields and asks for three, and its `price` prints no lines on the baseline. The read then says that it is not known whether the baseline allows for the flags |
 | A run opened before kickoff and priced after it | Priced as before kickoff, with a `PRICED_LATE` line |
 | `golazo score` outside the repository | Exit 1, saying to go to the repository |
 | A play in the commentary ahead of the clock | Counted, in the band of its own minute |
@@ -1506,9 +1541,9 @@ Short. It says how to install and run, that the dispatcher only routes, that no 
 
 **Check, record, score, backtest**
 
-- `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, a missing first line, a case with no `KILL` line, notes that leave out a topic or have only the opponent's news for it, a `CHANGE` line that does not quote a substitution of `live.md` word for word, a substitution with no line, a `FRAGILE` line with no direction, and a first line that differs from the run's own files.
-- `check` flags a read with a heading missing, renamed or out of order, a price that `priced.md` does not have, a fifth figure in a paragraph and a sixty-first in all, each alone. Each form of a figure is counted as section 9 says. On the third real read it prints the eight lines the design was measured on.
-- `price`, `live` and `check` refuse a `baseline.json` with a key missing or a value of the wrong type at any depth, and one with a rate, `rho`, timing share or red-card factor out of range. `price` and `check` refuse a `live.json` with a minute, a number of goals or a number of players sent off out of range, and read every state that `live` writes from the two captured matches.
+- `check` flags a fourth proposal, a wrong direction, an `in-play` kind before kickoff, a source that is not on the list for the state, a missing first line, a case with no `KILL` line, notes that leave out a topic or have only the opponent's news for it, a `CHANGE` line that does not quote a substitution of `live.md` word for word, a substitution with no line, a `FRAGILE` line with no direction or no known reason, and a first line that differs from the run's own files.
+- `check` flags a read with a heading missing, renamed or out of order, a price that `priced.md` does not have, a fifth figure in a paragraph, a sixty-first in all, and a line on the baseline left out, added, changed or moved, each alone. Each form of a figure is counted as section 9 says. On the third real read it prints the eight lines the design was measured on.
+- `price`, `live` and `check` refuse a `baseline.json` with a key missing, apart from `reasons_in_the_rates`, which only `price` asks for, or a value of the wrong type at any depth, and one with a rate, `rho`, timing share or red-card factor out of range. `price` and `check` refuse a `live.json` with a minute, a number of goals or a number of players sent off out of range, and read every state that `live` writes from the two captured matches.
 - `record` writes once and refuses to overwrite.
 - `score` writes nothing and lists an unfinished match as pending.
 - `score` and `backtest` count the matches compared with earlier prices.
@@ -1653,3 +1688,4 @@ The workers, the adjustments and the dispatch do not change between phases. Only
 - `live.md` gives each side a `shot xG`, golazo's own figure from where each shot was taken, and `price` works out no price from it: it can move a price only through an `in-play` proposal that cites it and that the judge accepts. Over the matches of 2026/27 in the five leagues, per side and match, it had a correlation of 0.91 with the season file's xG. A fit for each league did no better on matches it had not seen, and past seasons count for less the older they are. It has to be refitted once a season: `docs/shot-xg.md` says how, and what was tried. The design is `docs/superpowers/specs/2026-12-29-live-shot-xg-design.md`.
 - A run ends by showing the owner how far its price is from the market's. For Hull City v Leeds United on 2026-12-29 the baseline was 18.8 points under the market on Leeds, and only the owner's own look at the odds showed it. He chose a command of its own, which the run starts by itself, over a part of `record`. The odds are read after the judge has finished and are written nowhere. The judge could still run the command on an earlier run, as it could run `score`: only its instructions keep it from both. The design is `docs/superpowers/specs/2027-01-01-market-gap-design.md`.
 - The Baseline section ends with a list of what is already in the goal rates, and the workers' files point to it. Each had said by hand what the fit has, and eleven findings came from such a sentence that was out of date or missing (issue 15). Tests fail when something enters the fit and the list does not say so. They also catch most of what is put in between the fit and a price before kickoff.
+- The wild card ticks fixed reasons for each warning, Python prints which of them the baseline has, and the read copies those lines. A caveat in the wild card's words, worded again by the judge, went wrong in eight findings (issue 16). The lines say `baseline` and not `price`, because a ruling can put a reason into the price that the baseline does not have. Python adds `goals-vs-xg` where goals stand beside xG, and `check` does not refuse a line without it, because a refusal uses up the one send-back. The design is `docs/superpowers/specs/2027-01-02-warning-reasons-design.md`.
