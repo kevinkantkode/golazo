@@ -35,6 +35,18 @@ FALLBACK_TIMING = (0.13, 0.15, 0.17, 0.16, 0.17, 0.22)
 MIN_TIMING_GOALS = 100
 # The standings and the roster cannot be cut off at the kickoff date, as the other figures are.
 PUBLISHED = "as published when this sheet was written; may include matches from kickoff day on"
+# What a warning's reason can be, with its printed words. The fit has shots on target and not shots, so `shots` is
+# never in the rates. A gap between goals and shots on target is on the sheet's list and belongs under `other`.
+REASONS = {
+    "goals-vs-xg": "goals far from xG",
+    "opponents": "the strength of the opponents",
+    "small-sample": "a small sample",
+    "line-up": "who plays",
+    "penalties": "penalties",
+    "red-card": "a sending-off in an earlier match",
+    "recent-change": "a recent change",
+    "shots": "shots",
+}
 
 
 @dataclass(frozen=True)
@@ -139,6 +151,7 @@ def build_sheet(run_dir: Path, *, today: date) -> None:
             "btts": priced.btts,
         },
         "most_likely": priced.most_likely,
+        "reasons_in_the_rates": reasons_in_the_rates(strengths, fitted),
         "fit": {
             "half_life_days": settings.half_life_days,
             "goal_weight": settings.goal_weight,
@@ -296,15 +309,27 @@ def _baseline(
     ]
 
 
-def _in_the_rates(strengths: model.Fit, fitted: Sequence[MatchRow]) -> list[str]:
-    """What the goal rates already contain, so that nothing is argued into them a second time."""
-    settings = strengths.settings
+def _measures(settings: model.FitSettings, fitted: Sequence[MatchRow]) -> list[str]:
+    """What this fit was made from."""
     measures = ["goals"]
     if settings.goal_weight < 1 and any(r.home_sot is not None or r.away_sot is not None for r in fitted):
         measures.append("shots on target")
     if settings.xg_weight > 0 and any(map(model.has_xg, fitted)):
         measures.append("xG")
-    *others, last = measures
+    return measures
+
+
+def reasons_in_the_rates(strengths: model.Fit, fitted: Sequence[MatchRow]) -> list[str]:
+    """The codes of REASONS that the goal rates already allow for, as the sheet's list has them."""
+    held = {"opponents"}
+    if "xG" in _measures(strengths.settings, fitted):
+        held.add("goals-vs-xg")
+    return [reason for reason in REASONS if reason in held]
+
+
+def _in_the_rates(strengths: model.Fit, fitted: Sequence[MatchRow]) -> list[str]:
+    """What the goal rates already contain, so that nothing is argued into them a second time."""
+    *others, last = _measures(strengths.settings, fitted)
     named = f"{', '.join(others)} and {last}" if others else last
     gap = "any gap between them or between one of them and" if others else "any gap between them and"
     factor = strengths.home_advantage
@@ -320,8 +345,9 @@ def _in_the_rates(strengths: model.Fit, fitted: Sequence[MatchRow]) -> list[str]
         " beyond what the last entry gives",
         "- how strong the opponents were",
         f"- playing at home or away, by the same factor for every side: {fmt(factor)} home against away."
-        f" So a side scores about {fmt(home)} times its season figure at home and {fmt(away)} times away, and concedes"
-        " the other way round. Still open: a side whose own figures differ from that",
+        f" So, with as many matches at home as away, a side scores about {fmt(home)} times its season figure at home"
+        f" and {fmt(away)} times away, and concedes the other way round."
+        " Still open: a side whose own figures differ from that",
     ]
 
 

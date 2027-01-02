@@ -363,6 +363,9 @@ CORNERS, PLAYER = BASELINE["corners"]["home"], BASELINE["players"]["home"][0]
         {"fit": {**BASELINE["fit"], "half_life_days": "365"}},
         {"fit": {**BASELINE["fit"], "version": None}},
         {"fit": {**BASELINE["fit"], "xg_weight": "0.4"}},
+        {"reasons_in_the_rates": "opponents"},
+        {"reasons_in_the_rates": [1]},
+        {"reasons_in_the_rates": None},
     ],
 )
 def test_a_baseline_with_a_wrong_value_at_any_depth_is_refused(tmp_path, damage):
@@ -399,6 +402,14 @@ def test_a_baseline_from_before_xg_was_used_reads_as_a_weight_of_zero(tmp_path):
     old = {key: value for key, value in BASELINE["fit"].items() if key != "xg_weight"}
     run = write_run(tmp_path, baseline={"fit": old})
     assert rundir.read_baseline(run, "401878735")["fit"] == old | {"xg_weight": 0.0}
+
+
+def test_a_baseline_from_before_the_reasons_were_saved_reads_as_none(tmp_path):
+    run = write_run(tmp_path)
+    assert rundir.read_baseline(run, "401878735")["reasons_in_the_rates"] == BASELINE["reasons_in_the_rates"]
+    old = {key: value for key, value in BASELINE.items() if key != "reasons_in_the_rates"}
+    (run / "baseline.json").write_text(json.dumps(old))
+    assert rundir.read_baseline(run, "401878735")["reasons_in_the_rates"] is None
 
 
 def test_a_missing_baseline_needs_only_the_sheet(tmp_path):

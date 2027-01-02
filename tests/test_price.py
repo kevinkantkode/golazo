@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from golazo import cli, live, price, record
+from golazo import cli, formats, live, price, record
 from golazo.data.espn import Event
 from golazo.errors import GolazoError
 from golazo.grid import markets, score_grid
@@ -280,6 +280,57 @@ def test_no_fragile_lines(tmp_path):
     price.price_run(run, now=NOW)
     text, data = priced(run)
     assert text.split("## Fragile")[1].split("## Fit")[0].strip() == "none" and data["fragile"] == 0
+
+
+def warned(tmp_path, *warnings, **changes):
+    """The Fragile section of priced.md, and what priced.json counts."""
+    lines = "".join(f"FRAGILE Scoring | {warning}\n" for warning in warnings)
+    run = write_run(tmp_path, wildcard=f"WILDCARD 401878735 against away\n{lines}ROUTE\nA set piece.\n", **changes)
+    price.price_run(run, now=NOW)
+    text, data = priced(run)
+    return section(text, "Fragile").splitlines(), data["fragile"]
+
+
+GAP = "Arsenal 0.88 goals against from 1.12 xG against, Arsenal's goals against likely to rise"
+
+
+def test_each_warning_has_what_the_baseline_allows_for_under_it(tmp_path):
+    first, second = f"{GAP} | small-sample | nine matches", "a, likely to fall | penalties, other: set pieces | b"
+    assert warned(tmp_path, first, second) == (
+        [
+            formats.REASON_NOTE,
+            f"FRAGILE Scoring | {first}",
+            "- in the baseline: goals far from xG",
+            "- not in the baseline: a small sample",
+            f"FRAGILE Scoring | {second}",
+            "- not in the baseline: penalties",
+            "- not checked: set pieces",
+        ],
+        2,
+    )
+
+
+def test_reasons_of_one_kind_share_a_line(tmp_path):
+    lines, _ = warned(tmp_path, "a, likely to fall | penalties, opponents, small-sample, goals-vs-xg | b")
+    assert lines[2:] == [
+        "- in the baseline: goals far from xG, the strength of the opponents",
+        "- not in the baseline: a small sample, penalties",
+    ]
+
+
+def test_goals_against_xg_is_not_in_a_baseline_without_xg(tmp_path):
+    lines, _ = warned(tmp_path, f"{GAP} | goals-vs-xg | b", baseline={"reasons_in_the_rates": ["opponents"]})
+    assert lines[2:] == ["- not in the baseline: goals far from xG"]
+
+
+def test_a_baseline_without_the_saved_reasons_is_not_priced(tmp_path):
+    run = write_run(tmp_path)
+    (run / "baseline.json").write_text(
+        json.dumps({key: value for key, value in BASELINE.items() if key != "reasons_in_the_rates"})
+    )
+    with pytest.raises(GolazoError, match="baseline.json does not say which reasons .*; open a new run"):
+        price.price_run(run, now=NOW)
+    assert not list(run.glob("priced.*"))
 
 
 def test_a_baseline_without_a_key_is_an_error(tmp_path):

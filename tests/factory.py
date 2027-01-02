@@ -109,6 +109,7 @@ BASELINE = {
     "probabilities": {"home": 0.2098, "draw": 0.24, "away": 0.5502, "over25": 0.494, "btts": 0.501},
     "most_likely": "away",
     "fit": {"half_life_days": 365, "goal_weight": 0.6, "xg_weight": 0.4, "version": "0.1.0"},
+    "reasons_in_the_rates": ["goals-vs-xg", "opponents"],
 }
 # One missing key and one wrong type, each inside a part of the baseline.
 DEEP_DAMAGE = [
@@ -140,7 +141,7 @@ RULINGS = (
 WILDCARD = (
     "WILDCARD 401878735 against away\n"
     "FRAGILE Scoring | goals minus xG -3.87 against, Arsenal's goals against likely to rise"
-    " | conceding far fewer than the chances allowed\n"
+    " | goals-vs-xg | conceding far fewer than the chances allowed\n"
     "ROUTE\nPalace sit deep, survive, and score from a set piece.\n"
 )
 

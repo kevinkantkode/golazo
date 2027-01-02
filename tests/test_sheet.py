@@ -20,6 +20,7 @@ from tests.factory import BETTING_KEYS, BOOKMAKER, with_betting
 
 KEYS = {
     "event_id",
+    "reasons_in_the_rates",
     "league",
     "state",
     "as_of",
@@ -824,6 +825,43 @@ def test_the_players_sent_off_are_named(run, web):
     ]
 
 
+# The entry of the sheet's list that covers each reason, or None for one that is never in the rates.
+# A new reason needs a row here.
+COVERED_BY = {
+    "goals-vs-xg": "and xG over the season",
+    "opponents": "- how strong the opponents were",
+    "small-sample": None,
+    "line-up": None,
+    "penalties": None,
+    "red-card": None,
+    "recent-change": None,
+    "shots": None,
+}
+
+
+def saved_reasons(run_dir) -> list[str]:
+    return json.loads((run_dir / "baseline.json").read_text())["reasons_in_the_rates"]
+
+
+def reasons_on_the_list(run_dir) -> list[str]:
+    printed = "\n".join(what_the_rates_hold(run_dir))
+    return [reason for reason, entry in COVERED_BY.items() if entry and entry in printed]
+
+
+def test_every_reason_has_a_row_and_its_words():
+    assert list(sheet.REASONS) == list(COVERED_BY)
+    assert list(sheet.REASONS.values()) == [
+        "goals far from xG",
+        "the strength of the opponents",
+        "a small sample",
+        "who plays",
+        "penalties",
+        "a sending-off in an earlier match",
+        "a recent change",
+        "shots",
+    ]
+
+
 def test_the_baseline_says_what_the_fit_uses(run, monkeypatch):
     lines = section_of_the_baseline(run)
     assert (
@@ -873,6 +911,7 @@ def test_the_baseline_shows_which_season_has_the_xg(run, web, monkeypatch):
         )
         for line in section_of_the_baseline(run)
     )
+    assert saved_reasons(run) == reasons_on_the_list(run) == ["goals-vs-xg", "opponents"]
 
 
 def section_of_the_baseline(run_dir) -> list[str]:
@@ -902,9 +941,10 @@ def test_the_baseline_ends_with_what_the_rates_hold(run):
         first_entry("goals, shots on target and xG"),
         "- how strong the opponents were",
         f"- playing at home or away, by the same factor for every side: {factor} home against away."
-        " So a side scores about 1.10 times its season figure at home and 0.90 times away, and concedes the other way"
-        " round. Still open: a side whose own figures differ from that",
+        " So, with as many matches at home as away, a side scores about 1.10 times its season figure at home and"
+        " 0.90 times away, and concedes the other way round. Still open: a side whose own figures differ from that",
     ]
+    assert saved_reasons(run) == reasons_on_the_list(run) == ["goals-vs-xg", "opponents"]
 
 
 @pytest.mark.parametrize(
@@ -928,6 +968,8 @@ def test_the_list_names_only_what_the_fit_had(run, web, monkeypatch, settings, g
     monkeypatch.setattr(model, "load_settings", lambda: (settings, (0.7, 1.4)))
     sheet.build_sheet(run, today=DAY)
     assert what_the_rates_hold(run)[0] == entry
+    assert saved_reasons(run) == reasons_on_the_list(run)
+    assert ("goals-vs-xg" in saved_reasons(run)) == ("xG" in entry)
 
 
 # Every part of the fit is on the sheet's list, or is left out of it for a reason. Something new in the fit

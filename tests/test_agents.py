@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from golazo import formats, live
+from golazo import formats, live, sheet
 from golazo.data.espn import TRY_AGAIN
 from golazo.errors import GolazoError
 from golazo.formats import (
@@ -127,7 +127,8 @@ def test_the_workers_are_told_what_check_holds_their_lines_to():
         "Give that name exactly as the sheet has it in the opponent's own `##` heading, and do not shorten it"
         in gatherer
     )
-    assert "FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <why it is thin>" in wildcard
+    form = "FRAGILE <sheet section> | <the number>, <which way it is likely to move> | <reasons> | <why it is thin>"
+    assert form in wildcard
     # The match-reader quotes the lines that live.py prints under this heading, and check compares the two.
     assert f"one `CHANGE` line for each line under `{live.SUBSTITUTIONS}` in `live.md`" in reader
     assert "`golazo check` holds the copy to `live.md` letter by letter" in reader
@@ -571,7 +572,7 @@ def test_the_workers_point_to_the_list_on_the_sheet():
     advocate, judge, wildcard = (frontmatter(name)[1] for name in ("advocate", "judge", "wildcard"))
     source = (ROOT / "golazo" / "sheet.py").read_text()
     assert '"already in the goal rates, so no reason to move them:"' in source and "Still open:" in source
-    for body in (advocate, judge, wildcard):
+    for body in (advocate, judge):
         assert "ends with a list of what is already in the goal rates" in body
     assert "Do not propose a change for a reason that is on that list" in advocate
     assert "The list goes before any example in this file" in advocate
@@ -581,21 +582,13 @@ def test_the_workers_point_to_the_list_on_the_sheet():
     assert "shrink it to what that reason supports" in judge
     assert "weak opponents behind a last-six figure are still a reason to shrink" in judge
     assert "never makes a flag support for a proposal" in judge
-    for body in (wildcard, judge):
-        assert "the baseline already allows for this" in body
-    # The reason decides, and not the number: the price does not know that the scorer is out.
-    assert "leave those words out, also when the number itself is on the list" in wildcard
-    assert "Do not say it of any other." in judge
-    # With two reasons the line says which one the price does not have.
-    assert "the baseline already allows for this, apart from" in wildcard
-    assert "add `apart from` and that reason, also when the line does not" in judge
-    # The caveat is about the baseline, and the owner acts on the adjusted price.
-    assert "When a ruling you applied rests on the figure it flags, say so, with the size." in judge
     # The match shows such a gap without a flag.
     assert (
         "say with it, once for the figures that share it, that the baseline already allows for this. Name the gap when you say it, and do not say it of any other."
         in judge
     )
+    # There the lines of priced.md say it.
+    assert "and do not say it of any other. Under The wild card do not say it at all." in judge
     # A season's shares are on the list, so the two briefs on tempo look at this venue.
     assert (
         "both-teams-to-score shares at this venue" in advocate
@@ -603,6 +596,31 @@ def test_the_workers_point_to_the_list_on_the_sheet():
     )
     (example,) = re.findall(r"`(FRAGILE Scoring \|[^`]*)`", wildcard)
     assert "xG" not in example
+
+
+def test_the_wild_card_is_told_the_reasons_check_accepts():
+    wildcard = frontmatter("wildcard")[1]
+    assert re.findall(r"^\| `([^`]+)` \|", wildcard, re.MULTILINE) == [*sheet.REASONS, "other: <text>"]
+    assert "Tick every reason that the line gives, in its number or in its sentence." in wildcard
+    assert "Do not write whether the baseline allows for a reason. Python works that out." in wildcard
+    # The live baseline has both, and no code says so.
+    assert "do not flag a number because of the minute or a sending-off in this match." in wildcard
+    # Python says it, from the fit of the run.
+    assert "the baseline already allows for this" not in wildcard
+    assert "already in the goal rates" not in wildcard
+
+
+def test_the_judge_copies_what_python_said_of_each_flag():
+    [item] = re.findall(r"^\d\. \*\*The wild card\.\*\* (.+)$", frontmatter("judge")[1], re.MULTILINE)
+    assert f"`{formats.REASON_NOTE.split(' whether')[0]}`" in item
+    for start in formats.REASON_STARTS:
+        assert f"`{start.removesuffix(': ')}`" in item
+    assert "each as a bullet of its own" in item
+    assert "Give them in the order of `priced.md` and leave their codes out." in item
+    assert "do not say in your own words what the baseline allows for" in item
+    assert "or on its reason, such as the same absence, say so, with the size" in item
+    assert "the code of this run is older than the workers' files" in item
+    assert "already allows for this" not in item and "apart from" not in item
 
 
 def test_the_skill_ends_with_the_gap_and_keeps_it_from_the_workers():

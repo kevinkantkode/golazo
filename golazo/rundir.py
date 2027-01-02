@@ -345,6 +345,10 @@ def _baseline(found: Mapping[str, Any]) -> dict[str, Any]:
             for side in sides
             for corners in [found["corners"][side]]
         },
+        # None for a folder from before the reasons were saved.
+        "reasons_in_the_rates": [typed(one, str) for one in typed(found["reasons_in_the_rates"], list)]
+        if "reasons_in_the_rates" in found
+        else None,
         "fit": {
             "half_life_days": _number(found["fit"]["half_life_days"]),
             "goal_weight": _number(found["fit"]["goal_weight"]),
