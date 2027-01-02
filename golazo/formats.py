@@ -6,7 +6,7 @@ not exactly in its format is an error that names the file and the line, never a 
 
 import re
 import unicodedata
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -768,10 +768,43 @@ def figures(text: str) -> list[str]:
     return [found[1] for found in FIGURE.finditer(text.replace("\u2013", "-")) if found[1]]
 
 
+# The typographic marks that a judge may write for the plain ones. _same has the apostrophes.
+_PLAIN_TYPOGRAPHY = str.maketrans(
+    {
+        "\u201c": '"',
+        "\u201d": '"',
+        **dict.fromkeys("\u2010\u2011\u2013\u2014\u2212", "-"),
+        "\u2026": "...",
+    }
+)
+
+
+def _compared(line: str) -> str:
+    """A line that Python printed, or its copy in the read, without its dress."""
+    plain = _same(re.sub(r"[*_`]", "", line).translate(_PLAIN_TYPOGRAPHY)).lower()
+    return re.sub(r"""^(?:[-+>•"' ]|\d+[.)] )+""", "", plain).rstrip(""" ."'""")
+
+
+def _said(lines: Sequence[tuple[int, str]], heading: str) -> list[tuple[str, str]]:
+    """The lines under a ## heading that say what the baseline allows for: as written, and as compared."""
+    note = _compared(REASON_NOTE)
+    said = []
+    section = ""
+    for _, line in lines:
+        if line.startswith("## "):
+            section = line[3:]
+        elif section == heading:
+            compared = _compared(line)
+            if compared == note or compared.startswith(REASON_STARTS):
+                said.append((re.sub(r"^\s*(?:(?:[-*+>•–]|\d+[.)]) +)*", "", line), compared))
+    return said
+
+
 def _read_faults(run_dir: Path, *, live: bool) -> list[str]:
     """What is wrong with read.md, a line for each fault. A file it cannot read raises."""
     lines = read_lines(run_dir / "read.md")
-    priced = {price for _, line in read_lines(run_dir / "priced.md") for price in re.findall(r"\d+\.\d+", line)}
+    priced_lines = read_lines(run_dir / "priced.md")
+    priced = {price for _, line in priced_lines for price in re.findall(r"\d+\.\d+", line)}
     sections: list[str] = []
     topics: list[str] = []
     prices: list[str] = []
@@ -818,6 +851,15 @@ def _read_faults(run_dir: Path, *, live: bool) -> list[str]:
         faults.append(
             f"read.md:{match_line}: the ### headings of The match must be, in this order:"
             f" {', '.join(MATCH_TOPICS)} ({MATCH_TOPICS[-1]} may be left out); got: {', '.join(topics)}"
+        )
+    printed, copied = _said(priced_lines, "Fragile"), _said(lines, "The wild card")
+    # A read without that heading has a fault already.
+    if "The wild card" in sections and [line for _, line in printed] != [line for _, line in copied]:
+        wanted_lines, got_lines = ("; ".join(line for line, _ in said) or "none" for said in (printed, copied))
+        number = next(number for number, line in lines if line == "## The wild card")
+        faults.append(
+            f"read.md:{number}: The wild card must have these lines of priced.md, each on a line of its own"
+            f" and in this order: {wanted_lines}; got: {got_lines}"
         )
     return faults + prices + ([] if live else _crowded(counted))
 

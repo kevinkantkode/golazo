@@ -1214,11 +1214,11 @@ def test_what_counts_as_a_figure(text, counted):
 STAND, SCORES = formats.COUNTED_TOPICS[:2]
 
 
-def read_faults(tmp_path, read, *, state="pre-confirmed"):
+def read_faults(tmp_path, read, *, state="pre-confirmed", fragile=""):
     """What check says of read.md, in a run with nothing else wrong."""
     run = run_folder(tmp_path, state=state)
     # A ruling's reason has whole numbers in it, and they are no prices.
-    write(run, "priced.md", "| Home win | 39.9 | 40.1 |\n\n40 of 41 matches\n")
+    write(run, "priced.md", f"| Home win | 39.9 | 40.1 |\n\n40 of 41 matches\n\n## Fragile\n\n{fragile}")
     write(run, "read.md", read)
     return formats.check_run(run)
 
@@ -1351,3 +1351,75 @@ def test_check_counts_the_third_real_read_as_the_design_does():
         "read.md:1: t",
         "read.md:25: ",
     ]
+
+
+SAID = (
+    f"{formats.REASON_NOTE}\n"
+    "FRAGILE Scoring | a | small-sample | b\n- in the baseline: goals far from xG\n- not in the baseline: a small sample\n"
+    "FRAGILE Scoring | c | small-sample | d\n- not in the baseline: a small sample\n"
+)
+COPIED = (
+    f"The route.\n\n{formats.REASON_NOTE}\n\n"
+    "- One flag.\n  - in the baseline: goals far from xG\n  - not in the baseline: a small sample\n"
+    "- Another flag.\n  - not in the baseline: a small sample"
+)
+LAST = "\n- Another flag.\n  - not in the baseline: a small sample"
+
+
+@pytest.mark.parametrize("read, state", [(READ, "pre-confirmed"), (LIVE_READ, "live-60")])
+def test_check_passes_a_read_with_the_lines_of_priced_md(tmp_path, read, state):
+    assert read_faults(tmp_path, under("The wild card", COPIED, read), state=state, fragile=SAID) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        COPIED.replace("  - in", "* **In").replace("baseline: goals", "baseline:** goals"),
+        COPIED.replace("  - ", "> "),
+        COPIED.replace("  - ", "  1. "),
+        COPIED.replace("  - ", ""),
+        COPIED.replace(formats.REASON_NOTE, f'"{formats.REASON_NOTE}"').replace("far from xG", "far from xG."),
+    ],
+)
+def test_check_takes_the_lines_in_another_dress(tmp_path, text):
+    assert read_faults(tmp_path, under("The wild card", text), fragile=SAID) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The route.",
+        COPIED.replace(formats.REASON_NOTE, ""),
+        COPIED.replace(LAST, "\n- Another flag."),
+        COPIED.replace("- in the baseline: goals", "- not in the baseline: goals"),
+        COPIED.replace("a small sample", "a small sample of matches", 1),
+        COPIED + "\n  - not checked: set pieces",
+        COPIED.replace("  - in the baseline: goals far from xG\n", "") + "\n  - in the baseline: goals far from xG",
+    ],
+)
+def test_check_refuses_a_read_that_changes_what_python_said_of_a_warning(tmp_path, text):
+    [fault] = read_faults(tmp_path, under("The wild card", text), fragile=SAID)
+    line = READ.splitlines().index("## The wild card") + 1
+    assert fault.startswith(
+        f"read.md:{line}: The wild card must have these lines of priced.md, each on a line of its own and in this order: "
+    )
+
+
+def test_check_looks_for_the_lines_under_the_wild_card_only(tmp_path):
+    [fault] = read_faults(tmp_path, under("What would change this read", COPIED), fragile=SAID)
+    assert fault.endswith("; got: none")
+    # A read without that heading has a fault already.
+    [fault] = read_faults(tmp_path, READ.replace("## The wild card\n", ""), fragile=SAID)
+    assert fault.startswith("read.md:1: the ## headings")
+
+
+def test_check_asks_an_older_read_for_no_lines(tmp_path):
+    assert read_faults(tmp_path, READ, fragile="FRAGILE Scoring | a | b\n") == []
+
+
+def test_check_takes_typographic_marks_inside_a_line(tmp_path):
+    line = 'not checked: a "new" set-piece keeper - the wind... and Hull\'s pitch'
+    printed = f"{formats.REASON_NOTE}\nFRAGILE Scoring | a | other | b\n- {line}\n"
+    typed = "not checked: a \u201cnew\u201d set\u2011piece keeper \u2013 the wind\u2026 and Hull\u2019s pitch"
+    copied = f"{formats.REASON_NOTE}\n\n- One flag.\n  - {typed}"
+    assert read_faults(tmp_path, under("The wild card", copied), fragile=printed) == []
