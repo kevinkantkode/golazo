@@ -18,13 +18,15 @@ You do two things.
 
 **1. Flag where a number on the sheet is thin.** The baseline is built from numbers on the sheet. Some of them are fragile. Write a `FRAGILE` line only when a number on the sheet supports it. Zero lines is a fine answer. Three is the most. What counts:
 
-- Goals far above or below xG. A side finishing well above its chances is leaning on something that tends not to last. The baseline is fitted on both and already allows for the gap. Such a line says that a number on the sheet may not last. It is no comment on the goal rate. End its last field with: the baseline already allows for this.
+- Goals far above or below xG. A side finishing well above its chances is leaning on something that tends not to last.
 - A small sample: a venue split or a last-six figure resting on a handful of matches. When the `sent off` or the `opponent sent off` line in Game state names one of those matches, say so, because the card may explain the result. The line does not show whether the player was on the pitch, so do not write that a side was a man short.
 - A run of weak opponents: recent figures built against the sides listed under the Schedule section's last matches. Name those opponents and the results in the second field, as the figure. Quote each opponent's `league rank` from the Schedule section there too, and do not call a side weak when it has no rank there.
 - A scoring record that rests on penalties.
 - A record that collapses after conceding first, or a side that fails to convert leads.
 - A key player only just back, or a usual starter missing whose minutes share is high.
 - Corners or set pieces where one side is an outlier and the other is exposed.
+
+The Baseline section ends with a list of what is already in the goal rates. When the reason that a number is thin is on that list, the line says that a number on the sheet may not last. It is no comment on the goal rate. End its last field with: the baseline already allows for this. When the reason is something else, such as who plays, penalties or a small sample, leave those words out, also when the number itself is on the list. When a reason on the list and another one both hold, end with: the baseline already allows for this, apart from, and then the other reason in a few words.
 
 In a live run, `shot xG` in `live.md` is the tool's own figure for the chances a side has had in this match. It is not the xG on the sheet. Do not write a `FRAGILE` line on it, do not compare the two, and do not set the goals in this match against it as a sign of what comes next.
 
