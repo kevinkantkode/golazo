@@ -74,6 +74,17 @@ def test_the_command_prints_one_line_and_writes_nothing(web, tmp_path, capsys, s
     assert files(run) == before and not (tmp_path / "cache").exists()
 
 
+def test_a_baseline_without_the_saved_reasons_still_has_a_gap(web, tmp_path, capsys):
+    web.add(ROUTE, "summary_pre.json")
+    run = recorded(tmp_path / "run")
+    path = run / "baseline.json"
+    old = json.loads(path.read_text())
+    del old["reasons_in_the_rates"]
+    path.write_text(json.dumps(old))
+    assert cli.main(["gap", str(run)]) == 0
+    assert capsys.readouterr().out.startswith("GAP")
+
+
 def test_no_odds_is_said(web, tmp_path, capsys):
     web.add(ROUTE, "summary_post.json")
     assert cli.main(["gap", str(recorded(tmp_path / "run"))]) == 0

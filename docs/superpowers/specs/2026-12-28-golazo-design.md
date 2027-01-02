@@ -403,6 +403,7 @@ Section 10 lists the contents. `baseline.json` is the machine copy. It has these
 | `corners` | For each side, `won`, `conceded`, `rank_won`, `rank_conceded` and `flag`. Too few matches for a flag is `false` here | Yes |
 | `most_likely` | `home`, `draw` or `away` | Yes |
 | `fit` | `half_life_days`, `goal_weight`, `xg_weight` and `version` | Yes |
+| `reasons_in_the_rates` | The codes of a warning's reasons that the goal rates already allow for: `opponents`, and `goals-vs-xg` when the sheet's list names xG. A file from before this key has none | Yes |
 | `league`, `state`, `as_of` | The league, the run's state and the date the sheet was written | No |
 | `home`, `away` | Each side's `id` and `name` | No |
 | `goals_per_sot` | The league's goals per shot on target, from the fit | No |
