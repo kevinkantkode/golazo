@@ -20,7 +20,7 @@ from golazo.remainder import (
     pre_match_branches,
     remainder,
 )
-from golazo.sheet import fmt, table_lines
+from golazo.sheet import REASONS, fmt, table_lines
 
 # ponytail: one share of a side's goals for its starters, and the same minutes for each of them;
 # the rest is for substitutes and own goals. Upgrade: each player's expected minutes.
@@ -127,7 +127,7 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
     baseline = rundir.read_baseline(run_dir, match["event_id"])
     earlier = live.read_state(run_dir, match) if is_live else {}
     applied = rulings.load(run_dir, live=is_live)
-    fragile = _fragile(run_dir, match)
+    fragile, warnings = _fragile(run_dir, match, baseline)
 
     rates = (baseline["rates"]["home"], baseline["rates"]["away"])
     adjusted_rates = rulings.adjusted_rates(*rates, applied)
@@ -208,7 +208,7 @@ def price_run(run_dir: Path, *, now: datetime) -> None:
             }
             for ruling in applied.rulings
         ],
-        "fragile": len(fragile),
+        "fragile": warnings,
         "fit": baseline["fit"],
     }
     # priced.md goes last: it is what marks a run as priced.
@@ -225,7 +225,13 @@ def _lines(path: Path, start: str) -> list[str]:
     return [line for _, line in formats.read_lines(path) if line.startswith(start)]
 
 
-def _fragile(run_dir: Path, match: Mapping[str, Any]) -> list[str]:
+def _fragile(run_dir: Path, match: Mapping[str, Any], baseline: Mapping[str, Any]) -> tuple[list[str], int]:
+    """The warnings as the worker wrote them, each with what the baseline allows for, and their number."""
+    if (held := baseline["reasons_in_the_rates"]) is None:
+        raise GolazoError(
+            f"{run_dir}: baseline.json does not say which reasons the goal rates hold,"
+            f" so an older golazo wrote it; {rundir.NEW_RUN}"
+        )
     if not rundir.has_file(run_dir, "wildcard.md"):
         raise GolazoError(f"{run_dir}: wildcard.md is missing")
     path = run_dir / "wildcard.md"
@@ -235,7 +241,25 @@ def _fragile(run_dir: Path, match: Mapping[str, Any]) -> list[str]:
         raise GolazoError("\n".join(faults))
     if fault := formats.target_fault(run_dir, match, wildcard.against):
         raise GolazoError(fault)
-    return _lines(path, "FRAGILE ")
+    lines = [formats.REASON_NOTE] if wildcard.fragile else []
+    for written, warning in zip(_lines(path, "FRAGILE "), wildcard.fragile, strict=True):
+        lines += [written, *_allowed_for(warning, held)]
+    return lines, len(wildcard.fragile)
+
+
+def _allowed_for(warning: formats.Fragile, held: Sequence[str]) -> list[str]:
+    ticked = set(warning.reasons)
+    # Added here and not by the parser, so that Fragile.reasons stays what the worker ticked.
+    if formats.goals_beside_xg(warning.number):
+        ticked.add("goals-vs-xg")
+    held_start, not_held_start, unchecked_start = formats.REASON_STARTS
+    lines = []
+    for start, in_baseline in ((held_start, True), (not_held_start, False)):
+        if named := [name for code, name in REASONS.items() if code in ticked and (code in held) is in_baseline]:
+            lines.append(f"- {start}{', '.join(named)}")
+    if warning.other:
+        lines.append(f"- {unchecked_start}{warning.other}")
+    return lines
 
 
 def _rates(

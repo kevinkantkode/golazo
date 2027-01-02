@@ -19,7 +19,7 @@ from golazo import rundir
 from golazo.data import names
 from golazo.errors import GolazoError
 from golazo.grid import markets
-from golazo.sheet import BANDS, SECTIONS
+from golazo.sheet import BANDS, REASONS, SECTIONS
 
 TARGETS = ("home_rate", "away_rate", "tempo")
 KIND_CAPS = {"lineup": 12.0, "tactics": 8.0, "context": 4.0, "in-play": 10.0}
@@ -45,6 +45,19 @@ CHANGE_LABELS = ("attack", "defend", "control", "like-for-like", "forced")
 FRAGILE_SECTIONS = ("Baseline", *SECTIONS)
 # How the second field of a FRAGILE line ends: the way the wild card thinks the number will move.
 DIRECTIONS = ("likely to rise", "likely to fall", "could go either way")
+# The end of a second field, which holds the word "goals" without being a figure: "Arsenal's away goals are likely
+# to fall", or a last clause with no digit.
+ENDING = re.compile(
+    rf"(?:,[^,\d]*|(?:['’]s?(?:\s+[\w-]+){{0,2}}\s+goals(?:\s+(?:against|are))*)?\s*)(?:{'|'.join(DIRECTIONS)})$"
+)
+# The start of the text no code covers, with the marks a worker may put round the word.
+OTHER = re.compile(r"[\s*`_]*other[\s*`_]*:[*`_]*", re.IGNORECASE)
+# How price.py starts the lines under a warning, and the sentence above the warnings.
+REASON_STARTS = ("in the baseline: ", "not in the baseline: ", "not checked: ")
+REASON_NOTE = (
+    "What follows says whether the baseline allows for a reason."
+    " It does not say that the baseline rests on the flagged number."
+)
 # What a proposal may cite. By name and state only: a live run's notes are in an earlier run's folder.
 SOURCES = (
     *(f"sheet: {section}" for section in ("Match", *FRAGILE_SECTIONS)),
@@ -181,10 +194,21 @@ class SoFar:
 
 
 @dataclass(frozen=True)
+class Fragile:
+    """A warning. reasons are the codes of REASONS the worker ticked, each once and in their order."""
+
+    section: str
+    number: str
+    reasons: tuple[str, ...]
+    other: str | None
+    why: str
+
+
+@dataclass(frozen=True)
 class Wildcard:
     event_id: str
     against: str
-    fragile: tuple[tuple[str, str, str], ...]
+    fragile: tuple[Fragile, ...]
     route: str
 
 
@@ -521,6 +545,48 @@ def _read_sofar(path: Path, errors: list[GolazoError]) -> SoFar:
     )
 
 
+def _letters(text: str) -> str:
+    return "".join(filter(str.isalpha, text.lower()))
+
+
+def _reasons(path: Path, number: int, field: str) -> tuple[tuple[str, ...], str | None]:
+    """The codes ticked in the third field of a warning, and the text after `other:` that is no code."""
+    codes = {_letters(code): code for code in REASONS}
+    ticked: set[str] = set()
+    texts: list[str] = []
+    unknown = in_other = said_after_other = False
+    for part in field.split(","):
+        if marked := OTHER.match(part):
+            in_other, part = True, part[marked.end() :]
+        # Marks round the whole field, as in **a, other: b**, are not part of a code or a text.
+        if not (part := re.sub(r"^[\s*`_]+|[\s*`_]+$", "", part)):
+            continue
+        said_after_other = in_other
+        if code := codes.get(_letters(part)):
+            ticked.add(code)
+        elif in_other:
+            texts.append(part)
+        else:
+            unknown = True
+    if unknown or not (ticked or texts) or in_other != said_after_other:
+        raise _error(
+            path,
+            number,
+            f"the third field must have one or more of: {', '.join(REASONS)}, other: <text>; got {field!r}",
+        )
+    return tuple(code for code in REASONS if code in ticked), ", ".join(texts) or None
+
+
+def goals_beside_xg(number: str) -> bool:
+    """Whether the number of a warning gives goals and xG, so that its reason may be the gap between them."""
+    # ponytail: goes by the words, so 1.33 goals from 1.35 xG is called a gap too, and so can an ending in unusual
+    # words. Goals or xG named only in a last clause with no digit are missed. Upgrade: a field for each figure.
+    said = ENDING.sub("", number)
+    # Not \b before xG: "1.31xG" counts too.
+    words = (r"(?<![^\W\d_])xga?\b", r"\b(?:goals?|scor(?:e|es|ed|ing)|conced(?:e|es|ed|ing))\b")
+    return all(re.search(word, said, re.IGNORECASE) for word in words)
+
+
 def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
     first, header, lines = _open(
         path,
@@ -531,7 +597,7 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
     )
     event_id, against = header or ("", "")
     has_route = any(_marked(line, WILDCARD_KEYWORDS) == "ROUTE" for _, line in lines)
-    fragile: list[tuple[str, str, str]] = []
+    fragile: list[Fragile] = []
     count = 0
     route_line = None
     route: list[str] = []
@@ -555,14 +621,16 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
                 if count > 3:
                     raise _error(path, number, "more than three FRAGILE lines, at most three are allowed")
                 _exact(path, number, line, "FRAGILE")
-                section, figure, why = _fields(
+                section, figure, ticks, why = _fields(
                     path,
                     number,
                     line,
                     r"FRAGILE (\S.*)",
-                    "FRAGILE <section> | <number>, <direction> | <why>",
+                    "FRAGILE <section> | <number>, <direction> | "
+                    f"<one or more of: {', '.join(REASONS)}, other: <text>> | <why>",
                 )
                 _known(path, number, "section", section, FRAGILE_SECTIONS)
+                reasons, other = _reasons(path, number, ticks)
                 # Without it the judge cannot tell a flag that agrees with a proposal from one against it.
                 if not re.search(rf"(?<!\w)(?:{'|'.join(DIRECTIONS)})$", figure):
                     rise, fall, either = DIRECTIONS
@@ -571,7 +639,7 @@ def _read_wildcard(path: Path, errors: list[GolazoError]) -> Wildcard:
                         number,
                         f"the second field must end with '{rise}', '{fall}' or '{either}', got {figure!r}",
                     )
-                fragile.append((section, figure, why))
+                fragile.append(Fragile(section, figure, reasons, other, why))
             # With no ROUTE line this prose is the route, and the missing line is the one error.
             elif keyword or has_route:
                 raise _error(path, number, f"expected a FRAGILE line or a line that is only ROUTE, got {line!r}")

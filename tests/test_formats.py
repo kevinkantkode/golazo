@@ -5,6 +5,7 @@ import pytest
 
 from golazo import cli, formats, live, rundir, sheet
 from golazo.errors import GolazoError
+from golazo.sheet import REASONS
 from tests.factory import (
     BASELINE,
     LIVE_READ,
@@ -213,15 +214,17 @@ def test_parse_wildcard(tmp_path):
     text = (
         "WILDCARD 401878735 against away\n"
         "FRAGILE Scoring | goals minus xG -3.87 against, Arsenal's goals against likely to rise"
-        " | conceding far fewer than the chances allowed\n"
+        " | small-sample | conceding far fewer than the chances allowed\n"
         "ROUTE\nPalace sit deep and score from a set piece.\n"
     )
     wild = formats.parse_wildcard(write(tmp_path, "wildcard.md", text))
     assert (wild.event_id, wild.against) == ("401878735", "away")
     assert wild.fragile == (
-        (
+        formats.Fragile(
             "Scoring",
             "goals minus xG -3.87 against, Arsenal's goals against likely to rise",
+            ("small-sample",),
+            None,
             "conceding far fewer than the chances allowed",
         ),
     )
@@ -232,12 +235,14 @@ def test_parse_wildcard(tmp_path):
     "text, reason",
     [
         ("WILDCARD 1 against nobody\nROUTE\nText.\n", "against"),
-        ("WILDCARD 1 against away\nFRAGILE Vibes | a | b\nROUTE\nText.\n", "section"),
+        ("WILDCARD 1 against away\nFRAGILE Vibes | a | small-sample | b\nROUTE\nText.\n", "section"),
         (
-            "WILDCARD 1 against away\n" + "FRAGILE Scoring | a, could go either way | b\n" * 4 + "ROUTE\nText.\n",
+            "WILDCARD 1 against away\n"
+            + "FRAGILE Scoring | a, could go either way | small-sample | b\n" * 4
+            + "ROUTE\nText.\n",
             "three",
         ),
-        ("WILDCARD 1 against away\nFRAGILE Scoring | a, could go either way | b\n", "ROUTE"),
+        ("WILDCARD 1 against away\nFRAGILE Scoring | a, could go either way | small-sample | b\n", "ROUTE"),
         ("WILDCARD 1 against away\nROUTE\n", "route"),
         ("WILDCARD 1 against away\nROUTE\n" + "word " * 251, "250"),
     ],
@@ -249,10 +254,10 @@ def test_bad_wildcard(tmp_path, text, reason):
 
 @pytest.mark.parametrize("direction", ["likely to rise", "likely to fall", "could go either way"])
 def test_a_fragile_line_ends_its_second_field_with_a_direction(tmp_path, direction):
-    text = "WILDCARD 1 against away\nFRAGILE Scoring | {} | b\nROUTE\nText.\n"
+    text = "WILDCARD 1 against away\nFRAGILE Scoring | {} | small-sample | b\nROUTE\nText.\n"
     figure = f"Arsenal 0.88 goals, Arsenal's goals {direction}"
     [flag] = formats.parse_wildcard(write(tmp_path, "wildcard.md", text.format(figure))).fragile
-    assert flag == ("Scoring", figure, "b")
+    assert (flag.section, flag.number, flag.why) == ("Scoring", figure, "b")
     for without in (
         "Arsenal 0.88 goals",
         f"{direction}, Arsenal 0.88 goals",
@@ -266,8 +271,98 @@ def test_a_fragile_line_ends_its_second_field_with_a_direction(tmp_path, directi
             f" or 'could go either way', got {without!r}"
         )
     # A worker sent back for another fault in the line is shown a form that passes.
-    with pytest.raises(GolazoError, match=r"got 2: 'FRAGILE <section> \| <number>, <direction> \| <why>'$"):
+    with pytest.raises(GolazoError) as err:
         formats.parse_wildcard(write(tmp_path, "wildcard.md", text.format("a").replace(" | b", "")))
+    assert str(err.value) == (
+        "wildcard.md:2: expected four fields separated by ' | ', got 3: 'FRAGILE <section> | <number>, <direction>"
+        " | <one or more of: goals-vs-xg, opponents, small-sample, line-up, penalties, red-card, recent-change,"
+        " shots, other: <text>> | <why>'"
+    )
+
+
+def ticks(tmp_path, reasons, number="a, likely to fall"):
+    text = f"WILDCARD 1 against away\nFRAGILE Scoring | {number} | {reasons} | b\nROUTE\nText.\n"
+    [flag] = formats.parse_wildcard(write(tmp_path, "wildcard.md", text)).fragile
+    return flag
+
+
+def test_each_reason_is_read_alone_and_with_others(tmp_path):
+    for code in REASONS:
+        assert ticks(tmp_path, code).reasons == (code,) and ticks(tmp_path, code).other is None
+    found = ticks(tmp_path, "line-up, small-sample, line-up, other: one big score, at home")
+    assert (found.reasons, found.other) == (("small-sample", "line-up"), "one big score, at home")
+
+
+@pytest.mark.parametrize("text", ["goals-vs-xG", "`goals-vs-xg`", "**goals-vs-xg**", "Goals vs xG", "goals_vs_xg,"])
+def test_small_slips_in_a_code_are_read(tmp_path, text):
+    assert ticks(tmp_path, text).reasons == ("goals-vs-xg",)
+    assert ticks(tmp_path, "lineup").reasons == ("line-up",)
+
+
+@pytest.mark.parametrize(
+    "text", ["Other: set pieces", "**other:** set pieces", "`other`: set pieces", "**other: set pieces**, **"]
+)
+def test_small_slips_in_other_are_read(tmp_path, text):
+    found = ticks(tmp_path, text)
+    assert (found.reasons, found.other) == ((), "set pieces")
+
+
+def test_a_code_after_other_is_a_tick(tmp_path):
+    found = ticks(tmp_path, "other: set pieces, goals-vs-xg")
+    assert (found.reasons, found.other) == (("goals-vs-xg",), "set pieces")
+    found = ticks(tmp_path, "other: penalties")
+    assert (found.reasons, found.other) == (("penalties",), None)
+    found = ticks(tmp_path, "other:, goals-vs-xg")
+    assert (found.reasons, found.other) == (("goals-vs-xg",), None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "luck",
+        "small-sample, luck",
+        "small-sample; line-up",
+        "other",
+        "other:",
+        "small-sample, other:",
+        ",",
+        "other: **",
+    ],
+)
+def test_a_warning_without_a_known_reason_is_refused(tmp_path, text):
+    with pytest.raises(GolazoError) as err:
+        ticks(tmp_path, text)
+    assert str(err.value) == (
+        f"wildcard.md:2: the third field must have one or more of: {', '.join(REASONS)}, other: <text>; got {text!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("number", "beside"),
+    [
+        ("Fulham 2.00 goals against at home from 1.46 xG against, Fulham's goals against likely to fall", True),
+        ("Hull City conceded 17 from 27.24 xG against, Hull City's goals against likely to rise", True),
+        ("Everton have scored 18 from 22.28 xG, could go either way", True),
+        ("Fulham 1.46 xG against, with 2.00 goals against likely to fall", True),
+        ("Arsenal 1.72 xG against in the last six and 1.12 before, Arsenal's goals against likely to rise", False),
+        ("Wolves 1.72 xG in the last six and 1.12 before, Wolves\u2019 goals likely to fall", False),
+        ("Aston Villa 2.83 goals a match over the last six, Aston Villa's goals likely to fall", False),
+        ("Arsenal 1.72 xG against in the last six, Arsenal's away goals against likely to rise", False),
+        ("Arsenal 1.72 xG in the last six, Arsenal's goals are likely to fall", False),
+        ("Fulham 1 goal from 4.1 xG, Fulham's goals likely to rise", True),
+        (
+            "Arsenal concede 0.88 a match against 1.12 xG over the season, 0.89 against 1.25 away,"
+            " Arsenal's goals against likely to rise",
+            True,
+        ),
+        ("Fulham score 1.00 a match at home against 1.69 xG, Fulham's goals likely to rise", True),
+        ("Everton 1.06 goals from 1.31xG, Everton's goals likely to rise", True),
+        ("Arsenal 1.72 xG, Arsenal goals likely to fall", False),
+        ("Arsenal 1.72 xG, Arsenal's goals at home likely to fall", False),
+    ],
+)
+def test_goals_beside_xg_is_found_without_the_ending(number, beside):
+    assert formats.goals_beside_xg(number) is beside
 
 
 def run_folder(tmp_path, state="pre-confirmed"):
@@ -467,7 +562,7 @@ def test_a_machine_line_may_quote_a_target_or_another_keyword(tmp_path):
     text = "CASE home 1\nPROPOSE away_rate -6 lineup | a KILL | sheet: Style\nKILL | the home_rate case, and what I PROPOSE, falls\n"
     case = formats.parse_case(write(tmp_path, "case-home.md", text))
     assert case.proposals[0].fact == "a KILL" and case.kill == "the home_rate case, and what I PROPOSE, falls"
-    text = "WILDCARD 1 against away\nFRAGILE Scoring | a, likely to fall | no ROUTE back\nText.\n"
+    text = "WILDCARD 1 against away\nFRAGILE Scoring | a, likely to fall | small-sample | no ROUTE back\nText.\n"
     with pytest.raises(GolazoError, match=r"^wildcard\.md:3: no ROUTE line"):
         formats.parse_wildcard(write(tmp_path, "wildcard.md", text))
 
@@ -481,7 +576,7 @@ HEADS = {
     formats.parse_case: "CASE home 1\nPROPOSE NONE\n",
     parse_notes: "NOTES Arsenal 1\nQUIET other | a\n",
     parse_sofar: "SOFAR 1 60 0-0\nCHANGE 56' Arsenal: a for b | forced | c\n",
-    formats.parse_wildcard: "WILDCARD 1 against away\nFRAGILE Scoring | a, likely to rise | b\n",
+    formats.parse_wildcard: "WILDCARD 1 against away\nFRAGILE Scoring | a, likely to rise | small-sample | b\n",
     formats.parse_rulings: "# a comment\n# another\n",
 }
 
@@ -494,7 +589,7 @@ HEADS = {
         (parse_notes, "FACT availability confirmed | a | b | 2026-12-26"),
         (parse_notes, "QUIET other | x"),
         (parse_sofar, "CHANGE 56' Arsenal: a for b | forced | c"),
-        (formats.parse_wildcard, "FRAGILE Scoring | a, likely to rise | b"),
+        (formats.parse_wildcard, "FRAGILE Scoring | a, likely to rise | small-sample | b"),
         (formats.parse_rulings, "RULING accept away_rate -6 lineup | r | case-home.md#1"),
     ],
 )
@@ -631,9 +726,9 @@ def test_bad_change_lines(tmp_path, line):
     "body, line",
     [
         ("Some prose.\nROUTE\nText.\n", 2),
-        ("FRAGILE Scoring | a | b | c\nROUTE\nText.\n", 2),
+        ("FRAGILE Scoring | a | small-sample | b | c\nROUTE\nText.\n", 2),
         ("ROUTE\nText.\nROUTE\nMore.\n", 4),
-        ("ROUTE\nText.\nFRAGILE Scoring | a | b\n", 4),
+        ("ROUTE\nText.\nFRAGILE Scoring | a | small-sample | b\n", 4),
         ("## ROUTE\nText.\n", 2),
     ],
 )
@@ -686,7 +781,7 @@ def test_check_lists_every_bad_line_of_a_file(tmp_path, capsys):
 def test_check_lists_the_bad_lines_of_every_file(tmp_path):
     run = run_folder(tmp_path)
     write(run, "notes-home.md", f"NOTES Crystal Palace 401878735\nProse.\n{NOTHING_FOUND}")
-    write(run, "wildcard.md", "WILDCARD 401878735 against away\nFRAGILE Vibes | a | b\nROUTE\nText.\n")
+    write(run, "wildcard.md", "WILDCARD 401878735 against away\nFRAGILE Vibes | a | small-sample | b\nROUTE\nText.\n")
     first, second = formats.check_run(run)
     assert first.startswith("notes-home.md:2: ") and second.startswith("wildcard.md:2: ")
 

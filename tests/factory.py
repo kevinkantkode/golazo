@@ -141,7 +141,7 @@ RULINGS = (
 WILDCARD = (
     "WILDCARD 401878735 against away\n"
     "FRAGILE Scoring | goals minus xG -3.87 against, Arsenal's goals against likely to rise"
-    " | conceding far fewer than the chances allowed\n"
+    " | goals-vs-xg | conceding far fewer than the chances allowed\n"
     "ROUTE\nPalace sit deep, survive, and score from a set piece.\n"
 )
 
