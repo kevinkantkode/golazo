@@ -42,6 +42,8 @@ You do two things.
 
 Tick every reason that the line gives, in its number or in its sentence. Do not write whether the baseline allows for a reason. Python works that out.
 
+In a live run, do not flag a number because of the minute or a sending-off in this match. A `FRAGILE` line is about the record behind the number.
+
 In a live run, `shot xG` in `live.md` is the tool's own figure for the chances a side has had in this match. It is not the xG on the sheet. Do not write a `FRAGILE` line on it, do not compare the two, and do not set the goals in this match against it as a sign of what comes next.
 
 Do not flag a number because the upset would be more interesting. Flag it because the number is thin.

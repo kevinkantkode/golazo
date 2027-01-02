@@ -603,6 +603,8 @@ def test_the_wild_card_is_told_the_reasons_check_accepts():
     assert re.findall(r"^\| `([^`]+)` \|", wildcard, re.MULTILINE) == [*sheet.REASONS, "other: <text>"]
     assert "Tick every reason that the line gives, in its number or in its sentence." in wildcard
     assert "Do not write whether the baseline allows for a reason. Python works that out." in wildcard
+    # The live baseline has both, and no code says so.
+    assert "do not flag a number because of the minute or a sending-off in this match." in wildcard
     # Python says it, from the fit of the run.
     assert "the baseline already allows for this" not in wildcard
     assert "already in the goal rates" not in wildcard

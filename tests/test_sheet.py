@@ -856,7 +856,7 @@ def test_every_reason_has_a_row_and_its_words():
         "a small sample",
         "who plays",
         "penalties",
-        "a sending-off",
+        "a sending-off in an earlier match",
         "a recent change",
         "shots",
     ]

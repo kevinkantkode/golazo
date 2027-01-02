@@ -43,7 +43,7 @@ REASONS = {
     "small-sample": "a small sample",
     "line-up": "who plays",
     "penalties": "penalties",
-    "red-card": "a sending-off",
+    "red-card": "a sending-off in an earlier match",
     "recent-change": "a recent change",
     "shots": "shots",
 }
